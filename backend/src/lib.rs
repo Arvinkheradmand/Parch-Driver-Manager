@@ -762,11 +762,19 @@ fn gpu_repair()->String{
         let block_end=((index+1)..gpu_lines.len()).find(|next|!gpu_lines[*next].starts_with(' ')&&!gpu_lines[*next].starts_with('\t')).unwrap_or(gpu_lines.len());
         let block=gpu_lines[index..block_end].join("\n");
         if lower.contains("[1002:")||lower.contains("advanced micro devices")||lower.contains("radeon")||lower.contains("amd"){
-            let active_radeon=block.lines().any(|entry|entry.trim()=="Kernel driver in use: radeon");
-            let chosen=if active_radeon||!host_command("modinfo",&["amdgpu"]).status.success(){"radeon"}else{"amdgpu"};
+            let active=block.lines().find_map(|entry|entry.trim().strip_prefix("Kernel driver in use:").map(str::trim)).unwrap_or("");
+            let advertised=block.lines().find_map(|entry|entry.trim().strip_prefix("Kernel modules:").map(str::trim)).unwrap_or("");
+            let chosen=if active=="amdgpu"||active=="radeon"{active}else{
+                let has_amdgpu=advertised.split(',').any(|module|module.trim()=="amdgpu");
+                let has_radeon=advertised.split(',').any(|module|module.trim()=="radeon");
+                if has_amdgpu&&!has_radeon{"amdgpu"}
+                else if has_radeon&&!has_amdgpu{"radeon"}
+                else{return result(false,"The AMD adapter does not report one unambiguous supported kernel module. No module was loaded.");}
+            };
             if !modules.contains(&chosen){modules.push(chosen);}
         }else if lower.contains("[8086:")||lower.contains("intel"){
-            let preferred=if ["arc","dg1","dg2","meteor lake","alchemist","battlemage"].iter().any(|token|lower.contains(token)){"xe"}else{"i915"};
+            let active=block.lines().find_map(|entry|entry.trim().strip_prefix("Kernel driver in use:").map(str::trim)).unwrap_or("");
+            let preferred=if active=="xe"||active=="i915"{active}else if ["arc","dg1","dg2","meteor lake","alchemist","battlemage"].iter().any(|token|lower.contains(token)){"xe"}else{"i915"};
             let fallback=if preferred=="xe"{"i915"}else{"xe"};
             let chosen=if host_command("modinfo",&[preferred]).status.success(){preferred}else{fallback};
             if !host_command("modinfo",&[chosen]).status.success(){return result(false,&format!("Neither supported Intel graphics module is available for this kernel (tried {preferred} and {fallback})."));}
