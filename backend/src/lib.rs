@@ -913,6 +913,11 @@ fn validate_nvidia_post_transaction(action: &str) -> Result<(), String> {
     const CONFIG: &str = "/etc/modprobe.d/parch-driver-manager-nvidia.conf";
     const MARKER: &str = "# Managed by Parch Driver Manager";
     let exists = host_command("test", &["-e", CONFIG]).status.success();
+    if host_command("test", &["-L", CONFIG]).status.success()
+        || (exists && !host_command("test", &["-f", CONFIG]).status.success())
+    {
+        return Err("The NVIDIA configuration path is not a regular file; it was left untouched. No packages were changed.".into());
+    }
     let managed = host_file_text(CONFIG).lines().any(|line| line.trim() == MARKER);
     if action == "install" && exists && !managed {
         return Err("The NVIDIA configuration path already contains unmanaged content; it was left untouched. No packages were changed.".into());
@@ -929,6 +934,11 @@ fn nvidia_post_transaction(action: &str) -> Result<(), String> {
     const MARKER: &str = "# Managed by Parch Driver Manager";
     let previous = host_file_text(CONFIG);
     let exists = host_command("test", &["-e", CONFIG]).status.success();
+    if host_command("test", &["-L", CONFIG]).status.success()
+        || (exists && !host_command("test", &["-f", CONFIG]).status.success())
+    {
+        return Err("The NVIDIA configuration path is not a regular file; it was left untouched".into());
+    }
     let managed = previous.lines().any(|line| line.trim() == MARKER);
 
     if action == "install" {
