@@ -812,6 +812,22 @@ void database_page() {
         }
         gtk_box_append(GTK_BOX(box),group);
     }
+    if(root) {
+        GtkWidget* fallback_group=adw_preferences_group_new();
+        adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(fallback_group),_("System-provided fallback files"));
+        adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(fallback_group),_("These operating-system files are used when a downloaded ID cache is unavailable."));
+        const std::array<std::pair<const char*,const char*>,2> system_files{{
+            {"system_pci",_("System PCI IDs")},
+            {"system_usb",_("System USB IDs")}
+        }};
+        for(const auto& item:system_files) {
+            JsonObject* metadata=json_object_get_object_member(root,item.first);
+            const bool available=member(metadata,"available","false")=="true";
+            const std::string path=member(metadata,"path","");
+            add_status_row(fallback_group,item.second,available?path:_("Not found"),available);
+        }
+        gtk_box_append(GTK_BOX(box),fallback_group);
+    }
     if(!root) {
         GtkWidget* empty=adw_status_page_new();
         adw_status_page_set_title(ADW_STATUS_PAGE(empty),_("Database status unavailable"));
