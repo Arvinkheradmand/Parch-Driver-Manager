@@ -376,9 +376,30 @@ fn matching_kernel_headers()->Result<Vec<String>,String>{
     let kernel=kernel_release();
     if !kernel.is_empty()&&host_path_exists(&format!("/usr/lib/modules/{kernel}/build")){return Ok(Vec::new());}
     let installed=installed_packages();
-    let mappings=[("linux","linux-headers"),("linux-lts","linux-lts-headers"),("linux-zen","linux-zen-headers"),("linux-hardened","linux-hardened-headers"),("linux-cachyos","linux-cachyos-headers"),("linux-cachyos-lts","linux-cachyos-lts-headers"),("linux-cachyos-bore","linux-cachyos-bore-headers"),("linux-cachyos-server","linux-cachyos-server-headers"),("linux-cachyos-hardened","linux-cachyos-hardened-headers"),("linux-cachyos-rc","linux-cachyos-rc-headers"),("linux-parch","linux-parch-headers"),("linux-xanmod","linux-xanmod-headers")];
-    let headers:Vec<String>=mappings.iter().filter(|(kernel_pkg,_)|installed.contains(*kernel_pkg)).map(|(_,header)|(*header).to_string()).collect();
-    if headers.is_empty(){Err(format!("Cannot identify matching kernel headers for running kernel {kernel}. Install the exact headers package for this kernel before using a DKMS driver."))}else{Ok(headers)}
+    let mappings=[
+        ("cachyos-lts","linux-cachyos-lts","linux-cachyos-lts-headers"),
+        ("cachyos-bore","linux-cachyos-bore","linux-cachyos-bore-headers"),
+        ("cachyos-hardened","linux-cachyos-hardened","linux-cachyos-hardened-headers"),
+        ("cachyos-rc","linux-cachyos-rc","linux-cachyos-rc-headers"),
+        ("cachyos-server","linux-cachyos-server","linux-cachyos-server-headers"),
+        ("cachyos","linux-cachyos","linux-cachyos-headers"),
+        ("parch","linux-parch","linux-parch-headers"),
+        ("xanmod","linux-xanmod","linux-xanmod-headers"),
+        ("hardened","linux-hardened","linux-hardened-headers"),
+        ("zen","linux-zen","linux-zen-headers"),
+        ("lts","linux-lts","linux-lts-headers"),
+        ("arch","linux","linux-headers"),
+    ];
+    let lower=kernel.to_ascii_lowercase();
+    let selected=mappings.iter().find(|(token,package,_)|lower.contains(token)&&installed.contains(*package));
+    if let Some((_,_,header))=selected{return Ok(vec![(*header).to_string()]);}
+    if !lower.contains("cachyos")&&!lower.contains("parch")&&!lower.contains("xanmod")&&!lower.contains("hardened")&&!lower.contains("zen")&&!lower.contains("lts"){
+        if installed.contains("linux"){return Ok(vec!["linux-headers".into()]);}
+    }
+    let candidates:Vec<String>=mappings.iter().filter(|(_,package,_)|installed.contains(*package)).map(|(_,_,header)|(*header).to_string()).collect();
+    if candidates.len()==1{return Ok(candidates);}
+    if candidates.is_empty(){Err(format!("Cannot identify a matching headers package for running kernel {kernel}. Install the exact headers package for this kernel before using a DKMS driver."))}
+    else{Err(format!("Several kernel variants are installed, but the running kernel {kernel} could not be matched to one of them. Install the exact headers package for this kernel before using a DKMS driver."))}
 }
 fn rebuild_initramfs()->Result<(),String>{
     if executable_exists("mkinitcpio"){
