@@ -175,15 +175,27 @@ fn configure_nvidia()->Result<(),String>{
 }
 fn remove_nvidia_configuration()->Result<(),String>{
     let app_path="/etc/modprobe.d/parch-dm-nvidia.conf";
-    privileged(&["/usr/bin/rm","-f",app_path],None)?;
+    let app_previous=fs::read_to_string(app_path).ok();
     let legacy_path="/etc/modprobe.d/blacklist-nouveau.conf";
-    if let Ok(legacy)=fs::read_to_string(legacy_path){
+    let legacy_previous=fs::read_to_string(legacy_path).ok();
+    let legacy_managed=legacy_previous.as_ref().map(|legacy|{
         let active:Vec<&str>=legacy.lines().map(str::trim).filter(|line|!line.is_empty()&&!line.starts_with('#')).collect();
-        if active.len()==2&&active.contains(&"blacklist nouveau")&&active.contains(&"options nouveau modeset=0"){
-            privileged(&["/usr/bin/rm","-f",legacy_path],None)?;
+        active.len()==2&&active.contains(&"blacklist nouveau")&&active.contains(&"options nouveau modeset=0")
+    }).unwrap_or(false);
+    privileged(&["/usr/bin/rm","-f",app_path],None)?;
+    if legacy_managed{
+        if let Err(error)=privileged(&["/usr/bin/rm","-f",legacy_path],None){
+            if let Some(old)=app_previous.as_ref(){let _=privileged(&["/usr/bin/tee",app_path],Some(old));}
+            return Err(error);
         }
     }
-    rebuild_initramfs()
+    if let Err(error)=rebuild_initramfs(){
+        if let Some(old)=app_previous.as_ref(){let _=privileged(&["/usr/bin/tee",app_path],Some(old));}
+        if legacy_managed{if let Some(old)=legacy_previous.as_ref(){let _=privileged(&["/usr/bin/tee",legacy_path],Some(old));}}
+        let _=rebuild_initramfs();
+        return Err(error);
+    }
+    Ok(())
 }
 fn nvidia_json_from(raw:&str)->String{
     let detected=nvidia_detected(raw);
@@ -355,14 +367,21 @@ fn operate(action:&str,id:usize)->String {
                 }
             }
         }else{
-            let packages:Vec<&str>=profile.packages.iter().copied().filter(|p|installed.contains(*p)).collect();
+            let packages:Vec<String>=profile.packages.iter().filter(|p|installed.contains(**p)).map(|p|(*p).to_string()).collect();
+            if profile.name.starts_with("NVIDIA")&&!executable_exists("mkinitcpio")&&!executable_exists("dracut"){
+                return result(false,"Neither mkinitcpio nor dracut is available. NVIDIA packages were not removed because the initramfs cannot be updated safely.");
+            }
             if !packages.is_empty(){
                 let mut args=vec!["/usr/bin/pacman","-Rns","--noconfirm"];
-                args.extend(packages);
+                args.extend(packages.iter().map(|p|p.as_str()));
                 if let Err(error)=privileged(&args,None){return result(false,&error);}
             }
             if profile.name.starts_with("NVIDIA"){
-                if let Err(error)=remove_nvidia_configuration(){return result(false,&format!("Packages were removed, but NVIDIA boot configuration cleanup failed: {error}"));}
+                if let Err(error)=remove_nvidia_configuration(){
+                    let rollback=if packages.is_empty(){Ok(())}else{install_packages(&packages)};
+                    let suffix=if rollback.is_ok(){" Driver packages were restored."}else{" WARNING: package rollback also failed; do not reboot until the NVIDIA configuration is repaired."};
+                    return result(false,&format!("NVIDIA boot configuration cleanup failed: {error}.{suffix}"));
+                }
             }
         }
         if profile.category=="Bluetooth"{
