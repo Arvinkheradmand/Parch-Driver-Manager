@@ -157,10 +157,29 @@ void add_status_row(GtkWidget* group,const std::string& title,const std::string&
     GtkWidget* row=adw_action_row_new();adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row),title.c_str());adw_action_row_set_subtitle(ADW_ACTION_ROW(row),subtitle.c_str());
     GtkWidget* icon=gtk_image_new_from_icon_name(ok?"emblem-ok-symbolic":"dialog-warning-symbolic");gtk_widget_add_css_class(icon,ok?"success-icon":"warning-icon");adw_action_row_add_prefix(ADW_ACTION_ROW(row),icon);adw_preferences_group_add(ADW_PREFERENCES_GROUP(group),row);
 }
-std::vector<Profile> load_profiles(const char* category) {
-    std::vector<Profile> out;JsonNode* root=parse_json(pdm_profiles_json(category));if(!root||!JSON_NODE_HOLDS_ARRAY(root)){if(root)json_node_unref(root);return out;}
-    JsonArray* arr=json_node_get_array(root);for(guint i=0;i<json_array_get_length(arr);++i){JsonObject* o=json_array_get_object_element(arr,i);Profile p;p.id=static_cast<guint>(json_object_get_int_member(o,"id"));p.category=member(o,"category");p.name=member(o,"name");p.description=member(o,"description");p.module=member(o,"module","");p.installed=json_object_get_boolean_member(o,"installed");p.module_disabled=json_object_get_boolean_member(o,"module_disabled");if(json_object_has_member(o,"packages")){JsonArray* a=json_object_get_array_member(o,"packages");for(guint j=0;j<json_array_get_length(a);++j){if(j)p.packages+=" ";p.packages+=json_array_get_string_element(a,j);}}out.push_back(std::move(p));}json_node_unref(root);return out;
+std::vector<Profile> parse_profiles(char* raw) {
+    std::vector<Profile> out;
+    JsonNode* root=parse_json(raw);
+    if(!root||!JSON_NODE_HOLDS_ARRAY(root)){if(root)json_node_unref(root);return out;}
+    JsonArray* arr=json_node_get_array(root);
+    for(guint i=0;i<json_array_get_length(arr);++i){
+        JsonObject* o=json_array_get_object_element(arr,i);
+        Profile p;
+        p.id=static_cast<guint>(json_object_get_int_member(o,"id"));
+        p.category=member(o,"category");p.name=member(o,"name");p.description=member(o,"description");
+        p.module=member(o,"module","");p.installed=json_object_get_boolean_member(o,"installed");
+        p.module_disabled=json_object_get_boolean_member(o,"module_disabled");
+        if(json_object_has_member(o,"packages")){
+            JsonArray* packages=json_object_get_array_member(o,"packages");
+            for(guint j=0;j<json_array_get_length(packages);++j){if(j)p.packages+=" ";p.packages+=json_array_get_string_element(packages,j);}
+        }
+        out.push_back(std::move(p));
+    }
+    json_node_unref(root);
+    return out;
 }
+std::vector<Profile> load_profiles(const char* category){return parse_profiles(pdm_profiles_json(category));}
+
 void profile_page(const char* category,const char* title,const char* description,JsonObject* root) {
     GtkWidget* scroll=page_shell();
     GtkWidget* box=GTK_WIDGET(g_object_get_data(G_OBJECT(scroll),"page-box"));
@@ -385,13 +404,9 @@ void refresh_backups(){
 }
 void logs_page(){GtkWidget* scroll=page_shell();GtkWidget* box=GTK_WIDGET(g_object_get_data(G_OBJECT(scroll),"page-box"));GtkWidget* header=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);GtkWidget* label=gtk_label_new(_("Operation Log"));gtk_widget_add_css_class(label,"title-3");gtk_widget_set_hexpand(label,TRUE);gtk_label_set_xalign(GTK_LABEL(label),0);gtk_box_append(GTK_BOX(header),label);GtkWidget* clear=gtk_button_new_with_label(_("Clear Logs"));g_signal_connect(clear,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){state.logs.clear();save_logs();gtk_text_buffer_set_text(state.log_buffer,"",0);}),nullptr);gtk_box_append(GTK_BOX(header),clear);gtk_box_append(GTK_BOX(box),header);GtkWidget* frame=gtk_scrolled_window_new();gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(frame),360);gtk_widget_add_css_class(frame,"card");GtkWidget* view=gtk_text_view_new();gtk_text_view_set_editable(GTK_TEXT_VIEW(view),FALSE);gtk_text_view_set_monospace(GTK_TEXT_VIEW(view),TRUE);gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(view),GTK_WRAP_WORD_CHAR);gtk_text_view_set_top_margin(GTK_TEXT_VIEW(view),12);gtk_text_view_set_bottom_margin(GTK_TEXT_VIEW(view),12);gtk_text_view_set_left_margin(GTK_TEXT_VIEW(view),12);gtk_text_view_set_right_margin(GTK_TEXT_VIEW(view),12);state.log_buffer=gtk_text_view_get_buffer(GTK_TEXT_VIEW(view));gtk_text_buffer_set_text(state.log_buffer,state.logs.c_str(),-1);gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(frame),view);gtk_box_append(GTK_BOX(box),frame);gtk_stack_add_named(state.stack,scroll,"Logs");}
 void update_sidebar();
-void refresh_all(){
-    const char* visible=gtk_stack_get_visible_child_name(state.stack);
-    std::string selected=visible?visible:"GPU";
+void render_all(JsonNode* snapshot,const std::string& selected){
     while(GtkWidget* child=gtk_widget_get_first_child(GTK_WIDGET(state.stack)))gtk_stack_remove(state.stack,child);
     state.backup_list=nullptr;
-    state.profiles=load_profiles("ALL");
-    JsonNode* snapshot=parse_json(pdm_snapshot_json());
     JsonObject* root=snapshot&&JSON_NODE_HOLDS_OBJECT(snapshot)?json_node_get_object(snapshot):nullptr;
     if(root){
         JsonObject* gpu=json_object_get_object_member(root,"gpu");
@@ -400,17 +415,16 @@ void refresh_all(){
         const std::string model=member(gpu,"model","");
         if(!model.empty())state.sidebar_subtitles[0]+=" ("+model+")";
         JsonArray* devices=json_object_get_array_member(root,"devices");
-        guint networks=0;
-        bool bluetooth_active=false;
+        guint networks=0;bool bluetooth_active=false;
         if(devices)for(guint i=0;i<json_array_get_length(devices);++i){
-            JsonObject* d=json_array_get_object_element(devices,i);
-            const std::string cat=member(d,"category","");
-            if(cat=="Network")++networks;
-            if(cat=="Bluetooth"&&(member(d,"service_active","")=="true"||member(d,"driver","")!=""))bluetooth_active=true;
+            JsonObject* device=json_array_get_object_element(devices,i);
+            const std::string category=member(device,"category","");
+            if(category=="Network")++networks;
+            if(category=="Bluetooth"&&(member(device,"service_active","")=="true"||member(device,"driver","")!=""))bluetooth_active=true;
         }
         state.sidebar_subtitles[1]=std::to_string(networks)+" "+_("device(s)");
         state.sidebar_subtitles[2]="PipeWire / ALSA";
-        if(!bluetooth_active)bluetooth_active=std::any_of(state.profiles.begin(),state.profiles.end(),[](const Profile& p){return p.category=="Bluetooth"&&p.installed;});
+        if(!bluetooth_active)bluetooth_active=std::any_of(state.profiles.begin(),state.profiles.end(),[](const Profile& profile){return profile.category=="Bluetooth"&&profile.installed;});
         state.sidebar_subtitles[3]=bluetooth_active?_("Active"):_("Disabled");
         state.sidebar_subtitles[4]=member(sys,"os","Parch GNU/Linux");
         state.sidebar_subtitles[5]=_("Driver backups");
@@ -421,12 +435,45 @@ void refresh_all(){
     profile_page("Audio",_("Audio"),_("Audio cards and controllers detected"),root);
     profile_page("Bluetooth",_("Bluetooth"),_("Bluetooth controllers and USB adapters"),root);
     info_page(root);
-    if(snapshot)json_node_unref(snapshot);
     backup_page();
     logs_page();
     update_sidebar();
     if(gtk_stack_get_child_by_name(state.stack,selected.c_str()))gtk_stack_set_visible_child_name(state.stack,selected.c_str());
 }
+void refresh_all(){
+    if(state.busy||state.shutting_down.load())return;
+    if(state.worker.joinable())state.worker.join();
+    const char* visible=gtk_stack_get_visible_child_name(state.stack);
+    const std::string selected=visible?visible:"GPU";
+    set_busy(true);
+    try{
+        state.worker=std::thread([selected](){
+            char* profiles=nullptr;char* snapshot=nullptr;
+            try{profiles=pdm_profiles_json("ALL");snapshot=pdm_snapshot_json();}catch(...){}
+            struct RefreshResult{char* profiles;char* snapshot;std::string selected;};
+            auto* data=new RefreshResult{profiles,snapshot,selected};
+            if(state.shutting_down.load()){
+                if(profiles)pdm_free_string(profiles);if(snapshot)pdm_free_string(snapshot);delete data;return;
+            }
+            g_idle_add_full(G_PRIORITY_DEFAULT,+[](gpointer ptr)->gboolean{
+                auto* result=static_cast<RefreshResult*>(ptr);
+                if(state.shutting_down.load()){
+                    if(result->profiles)pdm_free_string(result->profiles);
+                    if(result->snapshot)pdm_free_string(result->snapshot);
+                    delete result;return G_SOURCE_REMOVE;
+                }
+                state.profiles=parse_profiles(result->profiles);
+                JsonNode* root=parse_json(result->snapshot);
+                render_all(root,result->selected);
+                if(root)json_node_unref(root);
+                set_busy(false);
+                delete result;
+                return G_SOURCE_REMOVE;
+            },data,nullptr);
+        });
+    }catch(...){set_busy(false);toast(_("Unable to start hardware discovery."));}
+}
+
 void select_page(GtkListBoxRow* row){if(!row)return;GtkWidget* child=gtk_list_box_row_get_child(row);const char* name=adw_preferences_row_get_title(ADW_PREFERENCES_ROW(child));gtk_stack_set_visible_child_name(state.stack,name);const char* subtitle=_("Parch Driver Manager");if(g_str_equal(name,_("GPU")))subtitle=_("Graphics Drivers");else if(g_str_equal(name,_("Network")))subtitle=_("Network Interfaces");else if(g_str_equal(name,_("Audio")))subtitle=_("Audio Stack");else if(g_str_equal(name,_("Bluetooth")))subtitle=_("Bluetooth Services");else if(g_str_equal(name,_("System Info")))subtitle=_("Hardware and OS Details");else if(g_str_equal(name,_("Backup")))subtitle=_("Manage driver backups");else if(g_str_equal(name,_("Logs")))subtitle=_("Activity and Event Logs");adw_window_title_set_title(state.content_title,name);adw_window_title_set_subtitle(state.content_title,subtitle);if(adw_overlay_split_view_get_collapsed(state.split))adw_overlay_split_view_set_show_sidebar(state.split,FALSE);}
 void build_sidebar(){
     state.sidebar=GTK_LIST_BOX(gtk_list_box_new());
