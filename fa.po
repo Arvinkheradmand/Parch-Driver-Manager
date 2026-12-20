@@ -1016,3 +1016,9 @@ msgstr "بسته‌ها"
  
 msgid "Unknown / not supported"
 msgstr "نامشخص یا پشتیبانی‌نشده"
+
+msgid "Search backups by name or date"
+msgstr "جست‌وجوی پشتیبان بر اساس نام یا تاریخ"
+
+msgid "Search operation logs"
+msgstr "جست‌وجو در گزارش عملیات"
