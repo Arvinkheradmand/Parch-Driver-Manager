@@ -165,7 +165,15 @@ fn database_metadata(name: &str, source: &str) -> String {
         .unwrap_or_default();
     format!(
         "{{\"name\":{},\"source\":{},\"size_bytes\":{},\"updated_at\":{},\"sha256\":{},\"available\":{}}}",
-        quote(name), quote(source), size, modified, quote(&digest), size > 0
+        quote(name), quote(source), size, modified, quote(&digest), cached_database(name).is_some()
+    )
+}
+
+pub fn status_json() -> String {
+    format!(
+        "{{\"ok\":true,\"pci\":{},\"usb\":{}}}",
+        database_metadata("pci.ids", PCI_URL),
+        database_metadata("usb.ids", USB_URL)
     )
 }
 
