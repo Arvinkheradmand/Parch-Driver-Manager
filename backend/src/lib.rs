@@ -877,10 +877,10 @@ fn operate(action:&str,id:usize)->String {
                 }
             }
             if (profile.category=="Network"||profile.category=="Bluetooth")&&!profile.module.is_empty()&&!host_path_exists(&format!("/sys/module/{}",profile.module)){
-                if !host_command("modinfo",&[&profile.module]).status.success(){
+                if !host_command("modinfo",&[profile.module]).status.success(){
                     return result(false,&format!("The {} package set was installed, but kernel module {} is unavailable for this kernel.",profile.category,profile.module));
                 }
-                if let Err(error)=privileged(&["/usr/bin/modprobe",&profile.module],None){
+                if let Err(error)=privileged(&["/usr/bin/modprobe",profile.module],None){
                     let hint=if secure_boot_state()==Some(true){" Secure Boot may require signing this third-party module."}else{""};
                     return result(false,&format!("The packages were installed, but module {} could not be loaded: {}.{}",profile.module,error,hint));
                 }
