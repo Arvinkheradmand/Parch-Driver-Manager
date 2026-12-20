@@ -510,6 +510,31 @@ void connect_cancel_on_close(GtkWidget* dialog) {
     }),nullptr);
 }
 
+void confirm_profile_service_action(const Profile& profile,bool enable) {
+    if(!state.window) return;
+    GtkWidget* dialog=gtk_message_dialog_new(GTK_WINDOW(state.window),GTK_DIALOG_DESTROY_WITH_PARENT,GTK_MESSAGE_WARNING,GTK_BUTTONS_NONE,"%s",enable?_("Enable profile services?"):_("Disable profile services?"));
+    const char* warning=enable?_("Related services will be enabled and started."):
+        profile.category=="Network"?_("Related network services will be stopped and disabled. Network connectivity may be interrupted."):
+        profile.category=="Audio"?_("Related audio services will be stopped and disabled. Audio playback may be interrupted."):
+        _("The related Bluetooth service will be stopped and disabled.");
+    gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),"%s",warning);
+    gtk_dialog_add_buttons(GTK_DIALOG(dialog),_("Cancel"),GTK_RESPONSE_CANCEL,enable?_("Enable services"):_("Disable services"),GTK_RESPONSE_ACCEPT,nullptr);
+    struct Payload { guint id; std::string action; };
+    auto* payload=new Payload{profile.id,enable?"enable":"disable"};
+    g_signal_connect(dialog,"response",G_CALLBACK(+[](GtkDialog* dialog,int response,gpointer data) {
+        auto* payload=static_cast<Payload*>(data);
+        if(response==GTK_RESPONSE_ACCEPT) {
+            const guint id=payload->id;
+            const auto action=payload->action;
+            run_async([id,action](){return pdm_profile_service_action_json(id,action.c_str());},action=="enable"?_("Services enabled: "):_("Services disabled: "),true,true);
+        }
+        delete payload;
+        gtk_window_destroy(GTK_WINDOW(dialog));
+    }),payload);
+    connect_cancel_on_close(dialog);
+    gtk_window_present(GTK_WINDOW(dialog));
+}
+
 void confirm_backup_restore(const std::string& path) {
     if(!state.window) return;
     if(state.operation_planning) {
