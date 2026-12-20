@@ -5,6 +5,7 @@ use std::{
     path::{Path, PathBuf},
     collections::{HashMap,HashSet},
     process::{Command, Output, Stdio},
+    sync::{Mutex,OnceLock},
     ptr,
     time::{SystemTime, UNIX_EPOCH},
     panic::{catch_unwind, AssertUnwindSafe},
@@ -74,6 +75,19 @@ fn command_text(program:&str,args:&[&str])->String { let o=host_command(program,
 fn installed_packages()->HashSet<String> { let out=host_command("pacman", &["-Qq"]); if out.status.success(){String::from_utf8_lossy(&out.stdout).lines().map(str::to_owned).collect()}else{HashSet::new()} }
 fn packages_json(pkgs:&[&str])->String { pkgs.iter().map(|p|quote(p)).collect::<Vec<_>>().join(",") }
 fn get_lspci()->String { command_text("lspci", &["-nnk"]) }
+static LSPCI_CACHE:OnceLock<Mutex<Option<String>>>=OnceLock::new();
+fn cached_lspci()->String{
+    let cache=LSPCI_CACHE.get_or_init(||Mutex::new(None));
+    if let Ok(mut guard)=cache.lock(){
+        if let Some(raw)=guard.as_ref(){return raw.clone();}
+        let raw=get_lspci();
+        *guard=Some(raw.clone());
+        raw
+    }else{get_lspci()}
+}
+fn invalidate_lspci_cache(){
+    if let Some(cache)=LSPCI_CACHE.get(){if let Ok(mut guard)=cache.lock(){*guard=None;}}
+}
 fn device_category(line:&str)->&'static str { let s=line.to_ascii_lowercase(); if s.contains("vga compatible controller")||s.contains("3d controller")||s.contains("display controller"){"GPU"}else if s.contains("audio device")||s.contains("audio controller")||s.contains("multimedia audio"){"Audio"}else if s.contains("network controller")||s.contains("ethernet controller")||s.contains("wireless"){"Network"}else if s.contains("bluetooth"){"Bluetooth"}else{"Other"} }
 fn bluetooth_rfkill_status(raw:&str)->Option<&'static str>{
     if raw.trim().is_empty(){return None;}
@@ -402,9 +416,9 @@ fn nvidia_json_from(raw:&str)->String{
 fn hardware_json()->String{hardware_json_from(&get_lspci())}
 fn gpu_json()->String{gpu_json_from(&get_lspci())}
 fn system_json()->String{system_json_from(&get_lspci())}
-fn snapshot()->String { let raw=get_lspci();let devices=hardware_json_from(&raw);let gpu=gpu_json_from(&raw);let sys=system_json_from(&raw);let nvidia=nvidia_json_from(&raw);let usb_count=devices.matches("\"category\":\"USB\"").count();format!("{{\"devices\":{},\"gpu\":{},\"system\":{},\"nvidia\":{},\"usb\":{{\"count\":{}}}}}",devices,gpu,sys,nvidia,usb_count) }
+fn snapshot()->String { let raw=cached_lspci();let devices=hardware_json_from(&raw);let gpu=gpu_json_from(&raw);let sys=system_json_from(&raw);let nvidia=nvidia_json_from(&raw);let usb_count=devices.matches("\"category\":\"USB\"").count();format!("{{\"devices\":{},\"gpu\":{},\"system\":{},\"nvidia\":{},\"usb\":{{\"count\":{}}}}}",devices,gpu,sys,nvidia,usb_count) }
 fn profiles_json(category:&str)->String {
-    let raw=get_lspci().to_ascii_lowercase();
+    let raw=cached_lspci().to_ascii_lowercase();
     let installed=installed_packages();
     let updates=command_text("pacman",&["-Qu"]);
     let modules=command_text("lsmod",&[]);
@@ -830,6 +844,7 @@ fn guarded<F:FnOnce()->String>(operation:F)->*mut c_char{
 }
 unsafe fn arg<'a>(p:*const c_char)->&'a str{if p.is_null(){""}else{unsafe{CStr::from_ptr(p)}.to_str().unwrap_or("")}}
 #[no_mangle] pub extern "C" fn pdm_free_string(p:*mut c_char){if !p.is_null(){unsafe{drop(CString::from_raw(p));}}}
+#[no_mangle] pub extern "C" fn pdm_invalidate_hardware_cache(){invalidate_lspci_cache();}
 #[no_mangle] pub extern "C" fn pdm_snapshot_json()->*mut c_char{guarded(snapshot)}
 #[no_mangle] pub unsafe extern "C" fn pdm_profiles_json(category:*const c_char)->*mut c_char{guarded(||profiles_json(unsafe{arg(category)}))}
 #[no_mangle] pub unsafe extern "C" fn pdm_operation_json(action:*const c_char,id:u32)->*mut c_char{guarded(||operate(unsafe{arg(action)},id as usize))}
