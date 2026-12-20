@@ -408,7 +408,7 @@ void show_device_details_async(std::string device_name,std::string modalias) {
                 GtkWidget* actions=gtk_flow_box_new();
                 gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(actions),GTK_SELECTION_NONE);
                 gtk_flow_box_set_min_children_per_line(GTK_FLOW_BOX(actions),1);
-                gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(actions),3);
+                gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(actions),2);
                 gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(actions),8);
                 gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(actions),8);
                 gtk_widget_set_margin_start(actions,12);
@@ -830,7 +830,6 @@ void refresh_all_with(char* snapshot_raw) {
         if(devices)for(guint i=0;i<json_array_get_length(devices);++i){
             JsonObject* d=json_array_get_object_element(devices,i);
             if(device_has_category(d,"Network"))++networks;
-            if(device_has_category(d,"Audio"))++audio_devices;
             if(device_has_category(d,"Bluetooth")&&(member(d,"service_active","")=="true"||member(d,"driver","")!=""))bluetooth_active=true;
         }
         state.sidebar_subtitles[1]=std::to_string(networks)+" "+_("device(s)");
