@@ -92,7 +92,7 @@ void toast(const std::string& text) {
 void set_busy(bool busy) { state.busy=busy;gtk_widget_set_sensitive(GTK_WIDGET(state.split),!busy);gtk_widget_set_visible(GTK_WIDGET(state.progress),busy);if(busy){gtk_progress_bar_pulse(state.progress);if(!state.pulse_id)state.pulse_id=g_timeout_add(100,+[](gpointer)->gboolean{if(!state.busy){state.pulse_id=0;return G_SOURCE_REMOVE;}gtk_progress_bar_pulse(state.progress);return G_SOURCE_CONTINUE;},nullptr);}else if(state.pulse_id){g_source_remove(state.pulse_id);state.pulse_id=0;} }
 void show_result(char* raw,const std::string& success_prefix) {
     JsonNode* node=parse_json(raw); if(!node||!JSON_NODE_HOLDS_OBJECT(node)){toast(_("Unable to read operation result"));if(node)json_node_unref(node);set_busy(false);return;}
-    JsonObject* o=json_node_get_object(node);bool ok=json_object_get_boolean_member(o,"ok");std::string message=member(o,"message",_("Unknown result"));
+    JsonObject* o=json_node_get_object(node);bool ok=json_object_get_boolean_member(o,"ok");std::string message=member(o,"message",_("Unknown result"));message=gettext(message.c_str());
     log_line((ok?"✓ ":"✗ ")+message);toast((ok?success_prefix:std::string(_("Operation failed: ")))+message);json_node_unref(node);set_busy(false);
 }
 void refresh_all();
