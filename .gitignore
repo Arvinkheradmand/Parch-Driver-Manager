@@ -1,0 +1,7 @@
+/build/
+/cargo-target/
+/backend/target/
+/AppDir/
+*.AppImage
+*.deb
+*.rpm

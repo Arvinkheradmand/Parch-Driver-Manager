@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.parchlinux.DriverManager</id>
+  <name>Parch Driver Manager</name>
+  <summary>Native hardware driver management for Parch Linux</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <developer_name>Parch GNU/Linux</developer_name>
+  <launchable type="desktop-id">com.parchlinux.DriverManager.desktop</launchable>
+  <url type="homepage">https://github.com/Arvinkheradmand/Parch-Driver-Manager</url>
+  <description><p>Detect hardware and manage graphics, network, audio and Bluetooth driver profiles, system information, backups and operation logs.</p></description>
+  <releases><release version="2.0.0" date="2026-12-20"><description><p>Native C++ interface and Rust system core. Reworked packaging and runtime delivery.</p></description></release></releases>
+  <content_rating type="oars-1.1"/>
+</component>

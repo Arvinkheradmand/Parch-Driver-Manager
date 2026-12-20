@@ -1,0 +1,31 @@
+app-id: com.parchlinux.DriverManager
+runtime: org.gnome.Platform
+runtime-version: '48'
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: parch-driver-manager
+finish-args:
+  - --share=ipc
+  - --socket=fallback-x11
+  - --socket=wayland
+  - --device=dri
+  - --device=all
+  - --filesystem=home
+  - --filesystem=host:ro
+  - --talk-name=org.freedesktop.Flatpak
+  - --system-talk-name=org.freedesktop.PolicyKit1
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+  env:
+    CARGO_HOME: /run/build/parch-driver-manager/cargo
+modules:
+  - name: parch-driver-manager
+    buildsystem: simple
+    build-commands:
+      - cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/app
+      - cmake --build build --parallel ${FLATPAK_BUILDER_N_JOBS}
+      - cmake --install build --prefix=/app
+    sources:
+      - type: dir
+        path: ..

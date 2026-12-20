@@ -1,0 +1,167 @@
+use std::{
+    ffi::{CStr, CString},
+    fs, io::Write,
+    os::raw::c_char,
+    path::{Path, PathBuf},
+    collections::HashSet,
+    process::{Command, Output, Stdio},
+    ptr,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+const BACKUP_PREFIX: &str = "parch-driver-backup-";
+
+#[derive(Clone)]
+struct Profile { name: &'static str, description: &'static str, category: &'static str, packages: &'static [&'static str], module: &'static str }
+const PROFILES: &[Profile] = &[
+    Profile{name:"NVIDIA Open Kernel Modules",description:"Open-source NVIDIA GPU driver (nvidia-open)",category:"GPU",packages:&["nvidia-open-dkms","nvidia-utils","nvidia-settings"],module:"nvidia"},
+    Profile{name:"AMD Open Source",description:"Open-source AMDGPU stack (Mesa, Xorg and Vulkan)",category:"GPU",packages:&["mesa","xf86-video-amdgpu","vulkan-radeon"],module:"amdgpu"},
+    Profile{name:"Intel Open Source",description:"Open-source Intel graphics stack (Mesa, Xorg and Vulkan)",category:"GPU",packages:&["mesa","xf86-video-intel","vulkan-intel"],module:"i915"},
+    Profile{name:"NetworkManager",description:"NetworkManager, connection editor and basic networking tools",category:"Network",packages:&["networkmanager","nm-connection-editor"],module:""},
+    Profile{name:"iwd + NetworkManager",description:"NetworkManager with iwd backend for Wi-Fi",category:"Network",packages:&["networkmanager","iwd"],module:""},
+    Profile{name:"Broadcom Wi-Fi (broadcom-wl)",description:"Broadcom proprietary Wi-Fi driver via DKMS",category:"Network",packages:&["broadcom-wl-dkms"],module:"wl"},
+    Profile{name:"RTL8821CE Wi-Fi",description:"Realtek RTL8821CE driver",category:"Network",packages:&["rtl8821ce-dkms-git"],module:"8821ce"},
+    Profile{name:"PipeWire Audio",description:"PipeWire with ALSA, PulseAudio compatibility and WirePlumber",category:"Audio",packages:&["pipewire","pipewire-alsa","pipewire-pulse","wireplumber"],module:""},
+    Profile{name:"Parch Bluetooth Stack",description:"Parch Bluetooth meta-package with BlueZ and Bluedevil",category:"Bluetooth",packages:&["parch-bluetooth","bluez","bluez-utils","bluedevil"],module:"btusb"},
+    Profile{name:"BlueZ + KDE Bluedevil",description:"Standard Bluetooth stack with KDE integration",category:"Bluetooth",packages:&["bluez","bluez-utils","bluedevil"],module:"btusb"},
+    Profile{name:"BlueZ + Blueman",description:"Standard Bluetooth stack with GTK Blueman",category:"Bluetooth",packages:&["bluez","bluez-utils","blueman"],module:"btusb"},
+];
+
+fn quote(s: &str) -> String {
+    let mut out=String::with_capacity(s.len()+2); out.push('"');
+    for c in s.chars() { match c {'"'=>out.push_str("\\\""),'\\'=>out.push_str("\\\\"),'\n'=>out.push_str("\\n"),'\r'=>out.push_str("\\r"),'\t'=>out.push_str("\\t"),c if c<' '=>out.push(' '),_=>out.push(c)} }
+    out.push('"'); out
+}
+fn run(program: &str, args: &[&str]) -> Output {
+    Command::new(program).args(args).output().unwrap_or_else(|_| Output{status: std::process::ExitStatus::from_raw(127 << 8),stdout:vec![],stderr:format!("{program} not found").into_bytes()})
+}
+use std::os::unix::process::ExitStatusExt;
+fn output_text(o: &Output) -> String { String::from_utf8_lossy(&o.stdout).trim().to_owned() }
+fn host_command(program:&str,args:&[&str])->Output {
+    if std::env::var_os("FLATPAK_ID").is_some(){let mut a=vec!["--host",program];a.extend_from_slice(args);run("flatpak-spawn",&a)}else{run(program,args)}
+}
+fn command_text(program:&str,args:&[&str])->String { let o=host_command(program,args); if o.status.success(){output_text(&o)}else{String::new()} }
+fn installed_packages()->HashSet<String> { let out=host_command("pacman", &["-Qq"]); if out.status.success(){String::from_utf8_lossy(&out.stdout).lines().map(str::to_owned).collect()}else{HashSet::new()} }
+fn packages_json(pkgs:&[&str])->String { pkgs.iter().map(|p|quote(p)).collect::<Vec<_>>().join(",") }
+fn get_lspci()->String { command_text("lspci", &["-nnk"]) }
+fn device_category(line:&str)->&'static str { let s=line.to_ascii_lowercase(); if s.contains("vga compatible controller")||s.contains("3d controller")||s.contains("display controller"){"GPU"}else if s.contains("audio device")||s.contains("audio controller")||s.contains("multimedia audio"){"Audio"}else if s.contains("network controller")||s.contains("ethernet controller")||s.contains("wireless"){"Network"}else if s.contains("bluetooth"){"Bluetooth"}else{"Other"} }
+fn hardware_json_from(raw:&str)->String { let mut devices=Vec::new();let bt_service=host_command("systemctl", &["is-active","bluetooth"]).status.success();let rfkill=command_text("rfkill", &["list"]).to_ascii_lowercase();let bt_rfkill=if rfkill.contains("hard blocked: yes"){"hard-blocked"}else if rfkill.contains("soft blocked: yes"){"soft-blocked"}else{"unblocked"}; let mut current:Option<(String,String,String,String)>=None;
+    for line in raw.lines(){
+        if !line.starts_with(' ') && !line.starts_with('\t') && !line.trim().is_empty(){
+            if let Some((pci,name,cat,driver))=current.take(){devices.push(format!("{{\"pci\":{},\"name\":{},\"category\":{},\"driver\":{}{} }}",quote(&pci),quote(&name),quote(&cat),if driver.is_empty(){"null".into()}else{quote(&driver)},if cat=="Bluetooth"{format!(",\"service_active\":{},\"rfkill_status\":{}",bt_service,quote(bt_rfkill))}else{String::new()}));}
+            let mut parts=line.splitn(2,": "); let left=parts.next().unwrap_or(""); let name=parts.next().unwrap_or(line);
+            let pci=left.split_whitespace().next().unwrap_or("").to_string(); current=Some((pci,name.to_string(),device_category(line).to_string(),String::new()));
+        } else if let Some((_,_,_,driver))=current.as_mut(){let t=line.trim();if let Some(v)=t.strip_prefix("Kernel driver in use:"){*driver=v.trim().to_string();}}
+    }
+    if let Some((pci,name,cat,driver))=current{devices.push(format!("{{\"pci\":{},\"name\":{},\"category\":{},\"driver\":{}{} }}",quote(&pci),quote(&name),quote(&cat),if driver.is_empty(){"null".into()}else{quote(&driver)},if cat=="Bluetooth"{format!(",\"service_active\":{},\"rfkill_status\":{}",bt_service,quote(bt_rfkill))}else{String::new()}));}
+    let usb=command_text("lsusb", &[]); for line in usb.lines(){let l=line.to_ascii_lowercase();let cat=if l.contains("bluetooth"){"Bluetooth"}else if l.contains("wireless")||l.contains("wifi")||l.contains("wlan"){"Network"}else{continue};devices.push(format!("{{\"pci\":\"\",\"name\":{},\"category\":{},\"driver\":null{}}}",quote(line),quote(cat),if cat=="Bluetooth"{format!(",\"service_active\":{},\"rfkill_status\":{}",bt_service,quote(bt_rfkill))}else{String::new()}));}
+    if !devices.iter().any(|d|d.contains("Bluetooth")) && fs::read_dir("/sys/class/bluetooth").map(|mut x|x.next().is_some()).unwrap_or(false){devices.push(format!("{{\"pci\":\"\",\"name\":{},\"category\":\"Bluetooth\",\"driver\":null,\"service_active\":{},\"rfkill_status\":{}}}",quote("Bluetooth Adapter"),bt_service,quote(bt_rfkill)));}
+    format!("[{}]",devices.join(","))
+}
+fn gpu_json_from(raw:&str)->String { let mut vendors=Vec::new();let mut models=Vec::new();
+    for line in raw.lines(){let l=line.to_ascii_lowercase();if !(l.contains("vga compatible controller")||l.contains("3d controller")||l.contains("display controller")){continue;}
+        let v=if l.contains("nvidia")||l.contains("[10de:"){"NVIDIA"}else if l.contains("intel")||l.contains("[8086:"){"Intel"}else if l.contains("amd")||l.contains("ati")||l.contains("[1002:"){"AMD"}else{""};
+        if !v.is_empty()&&!vendors.contains(&v){vendors.push(v);} let name=line.split_once(": ").map(|x|x.1.split('[').next().unwrap_or("").trim()).unwrap_or("");if !name.is_empty(){models.push(name.to_string());}
+    }
+    format!("{{\"vendor\":{},\"model\":{},\"vendors\":[{}]}}",quote(&if vendors.is_empty(){"Unknown".into()}else{vendors.join(", ")}),quote(&models.join(", ")),vendors.iter().map(|v|quote(v)).collect::<Vec<_>>().join(","))
+}
+fn system_json_from(raw:&str)->String {
+    let cpu=fs::read_to_string("/proc/cpuinfo").unwrap_or_default().lines().find_map(|l|l.strip_prefix("model name\t:").map(str::trim).map(str::to_owned)).unwrap_or_else(||"Unknown".into());
+    let mem=fs::read_to_string("/proc/meminfo").unwrap_or_default().lines().find_map(|l|l.strip_prefix("MemTotal:").and_then(|v|v.split_whitespace().next()).and_then(|v|v.parse::<f64>().ok()).map(|v|format!("{:.1} GB",v/1024.0/1024.0))).unwrap_or_else(||"Unknown".into());
+    let host=command_text("hostnamectl", &["hostname"]);let host_info=command_text("hostnamectl", &[]);let field=|key:&str|host_info.lines().find_map(|line|line.strip_prefix(key).map(str::trim).map(str::to_owned)).unwrap_or_default();let vendor=field("Hardware Vendor:");let model=field("Hardware Model:");let os=command_text("sh", &["-c",". /etc/os-release 2>/dev/null; printf '%s' \"${PRETTY_NAME:-Unknown}\""]);
+    let kernel=command_text("uname", &["-r"]);let session=std::env::var("XDG_SESSION_TYPE").unwrap_or_else(|_|if std::env::var_os("WAYLAND_DISPLAY").is_some(){"wayland".into()}else{"x11".into()});
+    let mut gpu_vendors=HashSet::new();for line in raw.lines(){let l=line.to_ascii_lowercase();if l.contains("vga compatible controller")||l.contains("3d controller")||l.contains("display controller"){if l.contains("nvidia"){gpu_vendors.insert("nvidia");}else if l.contains("intel"){gpu_vendors.insert("intel");}else if l.contains("amd")||l.contains("ati"){gpu_vendors.insert("amd");}}}let hybrid=gpu_vendors.len()>1;
+    let secure_path=Path::new("/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c");let secure=fs::read(secure_path).ok().and_then(|v|v.get(4).copied()).unwrap_or(0)==1;
+    format!("{{\"cpu\":{},\"memory\":{},\"hostname\":{},\"os\":{},\"kernel\":{},\"session\":{},\"vendor\":{},\"model\":{},\"secure_boot\":{},\"hybrid_graphics\":{}}}",quote(&cpu),quote(&mem),quote(&host),quote(&os),quote(&kernel),quote(&session),quote(&vendor),quote(&model),secure,hybrid)
+}
+fn hardware_json()->String{hardware_json_from(&get_lspci())}
+fn gpu_json()->String{gpu_json_from(&get_lspci())}
+fn system_json()->String{system_json_from(&get_lspci())}
+fn snapshot()->String { let raw=get_lspci();let devices=hardware_json_from(&raw);let gpu=gpu_json_from(&raw);let sys=system_json_from(&raw);format!("{{\"devices\":{},\"gpu\":{},\"system\":{}}}",devices,gpu,sys) }
+fn profiles_json(category:&str)->String {
+    let raw=get_lspci().to_ascii_lowercase();let installed=installed_packages();let rows:Vec<String>=PROFILES.iter().enumerate().filter(|(_,p)|(category=="ALL" || p.category==category) && (p.category!="GPU" || (p.name.starts_with("NVIDIA")&&raw.contains("nvidia")) || (p.name.starts_with("AMD")&&(raw.contains("amd")||raw.contains("ati")||raw.contains("[1002:"))) || (p.name.starts_with("Intel")&&(raw.contains("intel")||raw.contains("[8086:"))))).map(|(i,p)|format!("{{\"id\":{},\"category\":{},\"name\":{},\"description\":{},\"module\":{},\"packages\":[{}],\"installed\":{},\"module_disabled\":{}}}",i,quote(p.category),quote(p.name),quote(p.description),quote(p.module),packages_json(p.packages),p.packages.iter().any(|pkg|installed.contains(*pkg)),if p.module.is_empty(){false}else{fs::read_to_string("/etc/modprobe.d/parch-dm-blacklist.conf").unwrap_or_default().lines().any(|l|l.trim()==format!("blacklist {}",p.module))})).collect();format!("[{}]",rows.join(","))
+}
+fn privileged(args:&[&str],input:Option<&str>)->Result<String,String>{
+    let mut cmd=if std::env::var_os("FLATPAK_ID").is_some(){let mut c=Command::new("flatpak-spawn");c.args(["--host","pkexec"]);c.args(args);c}else{let mut c=Command::new("pkexec");c.args(args);c};
+    if input.is_some(){cmd.stdin(Stdio::piped());}cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut child=cmd.spawn().map_err(|e|format!("Unable to start pkexec: {e}"))?;
+    if let Some(data)=input{if let Some(mut stdin)=child.stdin.take(){stdin.write_all(data.as_bytes()).map_err(|e|e.to_string())?;}}
+    let out=child.wait_with_output().map_err(|e|e.to_string())?;if out.status.success(){Ok(output_text(&out))}else{Err({let message=String::from_utf8_lossy(&out.stderr).trim().to_string();if message.is_empty(){"Authentication cancelled or command failed".into()}else{message}})}
+}
+fn result(ok:bool,message:&str)->String{format!("{{\"ok\":{},\"message\":{}}}",ok,quote(message))}
+fn operate(action:&str,id:usize)->String {
+    let Some(p)=PROFILES.get(id) else{return result(false,"Unknown driver profile")};
+    let installed=installed_packages();let pkgs:Vec<&str>=p.packages.iter().copied().filter(|x|installed.contains(*x)==(action=="remove")).collect();
+    if action=="install"||action=="remove"{
+        if !pkgs.is_empty(){let mut args=vec!["/usr/bin/pacman",if action=="install"{"-S"}else{"-Rns"},"--noconfirm"];if action=="install"{args.push("--needed");}args.extend(pkgs.iter().copied());if let Err(e)=privileged(&args,None){return result(false,&e);}}
+        if p.name.starts_with("NVIDIA")&&action=="remove"{let _=privileged(&["/usr/bin/rm","-f","/etc/modprobe.d/blacklist-nouveau.conf"],None);let _=privileged(&["/usr/bin/mkinitcpio","-P"],None);}
+        if p.name.starts_with("NVIDIA")&&action=="install"{if let Err(e)=privileged(&["/usr/bin/tee","/etc/modprobe.d/blacklist-nouveau.conf"],Some("blacklist nouveau\noptions nouveau modeset=0\n")){return result(false,&e)}if let Err(e)=privileged(&["/usr/bin/mkinitcpio","-P"],None){return result(false,&e)}}
+        if p.category=="Bluetooth"{let args=if action=="install"{["/usr/bin/systemctl","enable","--now","bluetooth.service"]}else{["/usr/bin/systemctl","disable","--now","bluetooth.service"]};if let Err(e)=privileged(&args,None){return result(false,&e)}}
+        return result(true,if action=="install"{"Driver profile installed"}else{"Driver profile removed"});
+    }
+    if action=="enable"||action=="disable"{
+        if p.module.is_empty(){return result(false,"This profile has no kernel module")};
+        if !p.module.chars().all(|c|c.is_ascii_alphanumeric()||c=='_'||c=='-'){return result(false,"Invalid module name")};
+        let path="/etc/modprobe.d/parch-dm-blacklist.conf";let old=fs::read_to_string(path).unwrap_or_default();let line=format!("blacklist {}",p.module);
+        let next=if action=="disable"{if old.lines().any(|x|x.trim()==line){old}else{format!("{}{}{}\n",old,if old.is_empty()||old.ends_with('\n'){""}else{"\n"},line)}}else{old.lines().filter(|x|x.trim()!=line).collect::<Vec<_>>().join("\n")};
+        if let Err(e)=privileged(&["/usr/bin/tee",path],Some(&next)){return result(false,&e)};
+        if action=="disable"&&!command_text("lsmod",&[]).lines().any(|l|l.starts_with(&format!("{} ",p.module))){return result(true,"Kernel module blacklisted")}
+        let cmd="/usr/bin/modprobe";let args=if action=="disable"{vec![cmd,"-r",p.module]}else{vec![cmd,p.module]};
+        return match privileged(&args,None){Ok(_)=>result(true,"Kernel module state updated"),Err(e)=>result(false,&e)};
+    }
+    result(false,"Unsupported operation")
+}
+fn backup_dir()->PathBuf{std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(||PathBuf::from("/tmp")).join("ParchDriverBackups")}
+fn backup_create()->String{
+    let dir=backup_dir();if let Err(e)=fs::create_dir_all(&dir){return result(false,&e.to_string())};let ts=SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();let path=dir.join(format!("{BACKUP_PREFIX}{ts}"));if let Err(e)=fs::create_dir_all(&path){return result(false,&e.to_string())};
+    let installed=installed_packages();let mut pkgs=Vec::new();for p in PROFILES{for pkg in p.packages{if installed.contains(*pkg)&&!pkgs.contains(pkg){pkgs.push(*pkg)}}}pkgs.sort_unstable();
+    let raw=get_lspci();let sys=system_json_from(&raw);let gpu=gpu_json_from(&raw);let hardware=hardware_json_from(&raw);let write=fs::write(path.join("pkglist.txt"),format!("{}\n",pkgs.join("\n"))).and_then(|_|fs::write(path.join("modules.txt"),command_text("lsmod",&[]))).and_then(|_|fs::write(path.join("hardware.json"),hardware)).and_then(|_|fs::write(path.join("metadata.json"),format!("{{\"date\":{},\"driver_count\":{},\"system\":{},\"gpu\":{}}}",quote(&ts.to_string()),pkgs.len(),sys,gpu)));
+    match write{Ok(_)=>result(true,&path.to_string_lossy()),Err(e)=>result(false,&e.to_string())}
+}
+fn dir_size(path:&Path)->u64{let mut total=0; if let Ok(entries)=fs::read_dir(path){for e in entries.flatten(){let p=e.path();if let Ok(m)=fs::metadata(&p){if m.is_file(){total+=m.len()}else if m.is_dir(){total+=dir_size(&p)}}}} total}
+fn backup_list()->String{
+    let dir=backup_dir();let mut rows=Vec::new();if let Ok(items)=fs::read_dir(&dir){for item in items.flatten(){let path=item.path();let name=item.file_name().to_string_lossy().to_string();if !name.starts_with(BACKUP_PREFIX)||!path.is_dir(){continue;}let pkgs=fs::read_to_string(path.join("pkglist.txt")).unwrap_or_default();let count=pkgs.lines().filter(|x|!x.trim().is_empty()).count();let date=name.trim_start_matches(BACKUP_PREFIX);rows.push(format!("{{\"name\":{},\"path\":{},\"date\":{},\"driver_count\":{},\"size_bytes\":{}}}",quote(&name),quote(&path.to_string_lossy()),quote(date),count,dir_size(&path)));}}rows.sort();format!("[{}]",rows.into_iter().rev().collect::<Vec<_>>().join(","))
+}
+fn backup_action(action:&str,path:&str)->String{
+    let root=backup_dir();let candidate=Path::new(path);if !candidate.starts_with(&root)||!candidate.file_name().map(|x|x.to_string_lossy().starts_with(BACKUP_PREFIX)).unwrap_or(false){return result(false,"Invalid backup path")};
+    if action=="delete"{return match fs::remove_dir_all(candidate){Ok(_)=>result(true,"Backup deleted"),Err(e)=>result(false,&e.to_string())};}
+    if action=="restore"{let data=match fs::read_to_string(candidate.join("pkglist.txt")){Ok(v)=>v,Err(e)=>return result(false,&e.to_string())};let mut args=vec!["/usr/bin/pacman","-S","--needed","--noconfirm"];let pkgs:Vec<&str>=data.lines().filter(|p|!p.is_empty()&&p.chars().all(|c|c.is_ascii_alphanumeric()||"@._+-".contains(c))).collect();if pkgs.is_empty(){return result(true,"No packages to restore")};args.extend(pkgs);return match privileged(&args,None){Ok(_)=>result(true,"Backup restored"),Err(e)=>result(false,&e)}}
+    result(false,"Unsupported backup action")
+}
+
+fn c_string(s:String)->*mut c_char{CString::new(s.replace('\0',"")).map(CString::into_raw).unwrap_or(ptr::null_mut())}
+unsafe fn arg<'a>(p:*const c_char)->&'a str{if p.is_null(){""}else{CStr::from_ptr(p).to_str().unwrap_or("")}}
+#[no_mangle] pub extern "C" fn pdm_free_string(p:*mut c_char){if !p.is_null(){unsafe{drop(CString::from_raw(p));}}}
+#[no_mangle] pub extern "C" fn pdm_snapshot_json()->*mut c_char{c_string(snapshot())}
+#[no_mangle] pub unsafe extern "C" fn pdm_profiles_json(category:*const c_char)->*mut c_char{c_string(profiles_json(arg(category)))}
+#[no_mangle] pub unsafe extern "C" fn pdm_operation_json(action:*const c_char,id:u32)->*mut c_char{c_string(operate(arg(action),id as usize))}
+#[no_mangle] pub extern "C" fn pdm_backup_create_json()->*mut c_char{c_string(backup_create())}
+#[no_mangle] pub extern "C" fn pdm_backup_list_json()->*mut c_char{c_string(backup_list())}
+#[no_mangle] pub unsafe extern "C" fn pdm_backup_action_json(action:*const c_char,path:*const c_char)->*mut c_char{c_string(backup_action(arg(action),arg(path)))}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_profile_has_a_supported_category_and_packages() {
+        for p in PROFILES {
+            assert!(matches!(p.category, "GPU" | "Network" | "Audio" | "Bluetooth"));
+            assert!(!p.name.is_empty());
+            assert!(!p.packages.is_empty());
+            assert!(p.packages.iter().all(|pkg| pkg.chars().all(|c| c.is_ascii_alphanumeric() || "@._+-".contains(c))));
+        }
+    }
+
+    #[test]
+    fn module_names_are_safe_for_argument_based_execution() {
+        for p in PROFILES.iter().filter(|p| !p.module.is_empty()) {
+            assert!(p.module.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'));
+        }
+    }
+
+    #[test]
+    fn json_quoting_escapes_control_characters() {
+        assert_eq!(quote("a\nb\"c"), "\"a\\nb\\\"c\"");
+    }
+}

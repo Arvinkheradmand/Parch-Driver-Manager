@@ -1,0 +1,12 @@
+[Desktop Entry]
+Name=Parch Driver Manager
+Name[fa]=مدیریت درایور پارچ
+Comment=Manage hardware drivers on Parch Linux
+Comment[fa]=مدیریت درایورهای سخت‌افزار در پارچ لینوکس
+Exec=parch-driver-manager
+Icon=com.parchlinux.DriverManager
+Terminal=false
+Type=Application
+Categories=System;Settings;HardwareSettings;
+StartupNotify=true
+DBusActivatable=true
