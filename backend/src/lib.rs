@@ -8,7 +8,7 @@ use std::{
     process::{Command, Output, Stdio},
     ptr,
     time::{SystemTime, UNIX_EPOCH},
-    sync::{Mutex, atomic::{AtomicU64, Ordering}},
+    sync::{Mutex, OnceLock, atomic::{AtomicU64, Ordering}},
     hash::{Hash, Hasher},
     collections::hash_map::DefaultHasher,
 };
@@ -26,11 +26,12 @@ struct PendingPlan {
     token: String,
     created_at: u64,
 }
-static PENDING_PLANS: Mutex<HashMap<String, PendingPlan>> = Mutex::new(HashMap::new());
+static PENDING_PLANS: OnceLock<Mutex<HashMap<String, PendingPlan>>> = OnceLock::new();
+fn pending_plans() -> &'static Mutex<HashMap<String, PendingPlan>> { PENDING_PLANS.get_or_init(|| Mutex::new(HashMap::new())) }
 static PLAN_NONCE: AtomicU64 = AtomicU64::new(0);
 
 fn store_pending_plan(plan: PendingPlan) -> Result<(), String> {
-    let mut pending = PENDING_PLANS.lock().map_err(|_| "Unable to lock the operation planner".to_owned())?;
+    let mut pending = pending_plans().lock().map_err(|_| "Unable to lock the operation planner".to_owned())?;
     let current = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
     pending.retain(|_, entry| current.saturating_sub(entry.created_at) <= 300);
     if pending.len() >= 64 {
@@ -43,7 +44,7 @@ fn store_pending_plan(plan: PendingPlan) -> Result<(), String> {
 }
 
 fn take_pending_plan(token: &str) -> Result<PendingPlan, String> {
-    PENDING_PLANS.lock()
+    pending_plans().lock()
         .map_err(|_| "Unable to lock the operation planner".to_owned())?
         .remove(token)
         .ok_or_else(|| "The operation plan is missing or expired. Review it again.".to_owned())
@@ -285,7 +286,7 @@ fn sysfs_gpu_vendor_present(devices_json: &str, vendor_id: &str) -> bool {
 
 fn gpu_json_from(raw: &str, devices_json: &str) -> String {
     let mut vendors = Vec::new();
-    let mut models = Vec::new();
+    let mut models: Vec<String> = Vec::new();
     for line in raw.lines() {
         let lower = line.to_ascii_lowercase();
         if !(lower.contains("vga compatible controller")
@@ -693,7 +694,8 @@ fn ensure_no_pending_system_upgrade() -> Result<(), String> {
     if !output.status.success() {
         return Err("Could not check pending system upgrades. Package installation was blocked to avoid an unsafe partial upgrade.".into());
     }
-    let pending = String::from_utf8_lossy(&output.stdout)
+    let output_text = String::from_utf8_lossy(&output.stdout);
+    let pending = output_text
         .lines()
         .map(str::trim)
         .filter(|line| !line.is_empty())
@@ -732,7 +734,8 @@ fn available_disk_bytes(path: &str) -> Result<u64, String> {
     if !output.status.success() {
         return Err(format!("Could not inspect free disk space for {path}"));
     }
-    let row = String::from_utf8_lossy(&output.stdout)
+    let output_text = String::from_utf8_lossy(&output.stdout);
+    let row = output_text
         .lines()
         .filter(|line| !line.trim().is_empty())
         .last()
