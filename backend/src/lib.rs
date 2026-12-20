@@ -553,15 +553,17 @@ fn profiles_json(category:&str)->String {
             } else if p.name.starts_with("Apple Mobile") {
                 installed.contains("libimobiledevice")||installed.contains("ifuse")||installed.contains("usbmuxd")
             } else { false };
-            // Partial profiles remain actionable: missing packages can be installed without reinstalling shared components.
-            let is_installed=all_packages_installed||key_installed;
+            // Installed packages are not automatically considered app-owned. Ownership records protect packages that predate this application.
+            let owned=profile_owned_packages(i);
+            let managed=owned.iter().any(|package|installed.contains(package));
+            let is_installed=all_packages_installed||key_installed||managed;
             let module=if p.name.starts_with("AMD"){active_gpu_module(&raw,"AMD",&blacklist)}else if p.name.starts_with("Intel"){active_gpu_module(&raw,"Intel",&blacklist)}else{p.module.to_string()};
             let module_disabled=if module.is_empty(){false}else{
                 blacklist.lines().any(|line|line.trim()==format!("blacklist {}",module))
             };
             let update_available=p.packages.iter().any(|package|updates.lines().any(|line|line.split_whitespace().next()==Some(*package)));
-            format!("{{\"id\":{},\"category\":{},\"name\":{},\"description\":{},\"module\":{},\"packages\":[{}],\"installed\":{},\"complete\":{},\"module_disabled\":{},\"update_available\":{}}}",
-                i,quote(p.category),quote(p.name),quote(p.description),quote(&module),packages_json(p.packages),is_installed,all_packages_installed,module_disabled,update_available)
+            format!("{{\"id\":{},\"category\":{},\"name\":{},\"description\":{},\"module\":{},\"packages\":[{}],\"installed\":{},\"complete\":{},\"managed\":{},\"module_disabled\":{},\"update_available\":{}}}",
+                i,quote(p.category),quote(p.name),quote(p.description),quote(&module),packages_json(p.packages),is_installed,all_packages_installed,managed,module_disabled,update_available)
         }).collect();
     format!("[{}]",rows.join(","))
 }
