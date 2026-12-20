@@ -1246,6 +1246,9 @@ fn dir_size(path: &Path) -> u64 {
 
 fn backup_list()->String{
     let dir=backup_dir();let mut rows=Vec::new();
+    let root_metadata=match fs::symlink_metadata(&dir){Ok(value)=>value,Err(_)=>return "[]".into()};
+    if !root_metadata.is_dir() || root_metadata.file_type().is_symlink(){return "[]".into();}
+    let _=fs::set_permissions(&dir,fs::Permissions::from_mode(0o700));
     if let Ok(items)=fs::read_dir(&dir){for item in items.flatten(){
         let path=item.path();let name=item.file_name().to_string_lossy().to_string();
         let metadata=match fs::symlink_metadata(&path){Ok(value)=>value,Err(_)=>continue};
