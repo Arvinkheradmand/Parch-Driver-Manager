@@ -170,6 +170,7 @@ The C++ port should preserve the original Python application's visual language a
 - Preserve the original Adwaita navigation-row appearance, page titles, subtitles, icon choices, status emblems, and pill-style action buttons.
 - Driver-row actions use a wrapping flow container: three items fit on wide layouts; on narrow layouts they wrap without forcing the row wider than the viewport.
 - Use the active GTK icon theme as the source of symbolic icons. Check icon availability through GtkIconTheme; if a requested name is unavailable, log the issue and use a known available fallback rather than silently showing a missing-image glyph.
+- Do not depend on the legacy emblem-ok-symbolic name: it was removed from the Adwaita 48 theme. Use the current changes-allow-symbolic status icon and the standard bluetooth-symbolic device icon instead of the legacy preferences-system-bluetooth-symbolic name.
 - RTL layout must use direction-aware margins and alignment. Avoid hard-coded right/left spacing.
 
 The native layout has been updated toward this contract. The exact visual result still requires the final, user-approved runtime verification at the viewport sizes listed above.
