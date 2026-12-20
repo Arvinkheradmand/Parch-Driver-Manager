@@ -60,3 +60,27 @@ PCI and USB vendor/device names are resolved from the upstream PCI ID and USB ID
 The application checks the cached database age in the background at startup and periodically while it is running. Successful refreshes are cached under the user's XDG cache directory and are used on the next hardware inventory refresh. The Settings menu also provides a manual refresh action. Downloads are restricted to HTTPS, have connection/total timeouts, are checked for plausible database structure, and replace the previous cache atomically only after validation. If the network is unavailable or a download is invalid, the last known-good cache is retained and the installed system hwdata files remain a fallback.
 
 These ID databases provide names and identifiers, not a guarantee that a compatible driver package exists. Kernel modalias/module data and the host distribution's package repositories must be checked separately before recommending or installing anything. The application does not download executable driver installers from search results.
+
+
+## Driver matching and package safety
+
+The application deliberately keeps four different data sources separate:
+
+- **PCI/USB ID names:** the upstream PCI ID and USB ID text databases are used only to translate numeric vendor/device IDs into readable names.
+- **Running-kernel driver matching:** device modalias values are matched against the host's installed kernel module alias database with modprobe resolve-alias. Candidate module details and firmware requirements are inspected with modinfo; this is the relevant source for the currently installed kernel.
+- **Firmware packages:** required firmware names come from module metadata. Existing files are checked on the host, and missing files are looked up in the pacman file database. A suggested package is not installed until the user reviews the resolved pacman transaction.
+- **Package availability:** package names are checked against the configured official pacman repositories and dependency plans are resolved by pacman. AUR packages are not silently treated as official packages and are not built or installed automatically.
+
+LKDDb is a useful kernel-version support reference, but it is not a package repository and does not prove that a driver is available in the running kernel or the configured distribution repositories. The live module-alias database is used for current-kernel matching; LKDDb data must remain supplemental rather than an installation authority.
+
+## Automatic database refresh
+
+The application itself refreshes the PCI and USB ID caches. It checks on startup and then periodically while open; a successful cache is considered fresh for 24 hours, while failed updates are retried after one hour. Settings also has a manual update action. This runtime approach updates existing installations directly and does not depend on a GitHub Actions run or a new application release.
+
+Each download uses a fixed HTTPS source, bounded connection and total timeouts, a 32 MiB size ceiling, structural validation, SHA-256 metadata, and an atomic replacement. A failed or invalid download leaves the last known-good file in place. The installed host hwdata files are the fallback when no cache is available.
+
+## Transaction and recovery guarantees
+
+Driver and firmware package actions show the resolved package list before confirmation. The reviewed plan expires after five minutes and is resolved again immediately before commit; if the package plan changes, the transaction is cancelled and must be reviewed again. Removal does not cascade-remove dependencies. Only packages available in configured official pacman repositories are eligible for these automatic actions.
+
+Driver backups are versioned and checksummed. They contain a complete installed-package inventory for reference plus a separate restorable list of driver packages recognized by the application's profiles. Restoring a backup is **not** a full-system image restore: it does not restore arbitrary system files, package versions, bootloader configuration, or guarantee recovery from an unbootable kernel. Architecture and file integrity are checked before restore; a kernel mismatch is reported after package restoration.
