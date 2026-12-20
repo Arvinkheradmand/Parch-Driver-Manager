@@ -63,6 +63,6 @@ When adding a new icon:
 
 ## Concurrency presentation
 
-A background operation may show progress, a queue count, and a toast, but must not disable navigation or unrelated page controls. Only genuinely conflicting package-manager transactions are serialized. Read-only inspection and unrelated UI interaction remain available while a package transaction runs.
+A background operation may show progress, a queue count, and a toast, but must not disable navigation or unrelated page controls. Driver/profile mutations that share package-manager or kernel-module state are serialized through the operation queue. Read-only inspection, database refreshes, logs, navigation, and unrelated UI interaction remain available while a driver transaction runs. Transaction review dialogs are non-modal.
 
 A refresh requested while another refresh is in progress is coalesced and performed afterward. This prevents a completed install or database update from leaving the visible device/profile lists stale.
