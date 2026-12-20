@@ -653,14 +653,19 @@ fn profiles_json(category:&str)->String {
             let mut owned_sorted:Vec<&str>=owned.iter().map(String::as_str).collect();
             owned_sorted.sort_unstable();
             let owned_json=owned_sorted.iter().map(|package|quote(package)).collect::<Vec<_>>().join(",");
+            let mut shared:Vec<String>=owned.iter().filter(|package|{
+                PROFILES.iter().enumerate().any(|(other_id,other)|other_id!=i&&other.packages.contains(&package.as_str())&&other.packages.iter().any(|required|*required!=package.as_str()&&installed.contains(*required)))
+            }).cloned().collect();
+            shared.sort();shared.dedup();
+            let shared_json=shared.iter().map(|package|quote(package)).collect::<Vec<_>>().join(",");
             let mut missing:Vec<String>=p.packages.iter().filter(|package|!installed.contains(**package)).map(|package|(*package).to_string()).collect();
             if uses_dkms&&!kernel_build_ready{missing.extend(header_packages.iter().filter(|package|!installed.contains(*package)).cloned());}
             missing.sort();missing.dedup();
             let missing_json=missing.iter().map(|package|quote(package)).collect::<Vec<_>>().join(",");
             let headers_json=header_packages.iter().map(|package|quote(package)).collect::<Vec<_>>().join(",");
             let complete=all_packages_installed&&dkms_ready;
-            format!("{{\"id\":{},\"category\":{},\"name\":{},\"description\":{},\"module\":{},\"packages\":[{}],\"owned_packages\":[{}],\"missing_packages\":[{}],\"header_packages\":[{}],\"dkms_ready\":{},\"headers_identified\":{},\"installed\":{},\"complete\":{},\"managed\":{},\"module_disabled\":{},\"update_available\":{}}}",
-                i,quote(p.category),quote(p.name),quote(p.description),quote(&module),packages_json(p.packages),owned_json,missing_json,headers_json,dkms_ready,headers_identified,is_installed,complete,managed,module_disabled,update_available)
+            format!("{{\"id\":{},\"category\":{},\"name\":{},\"description\":{},\"module\":{},\"packages\":[{}],\"owned_packages\":[{}],\"shared_packages\":[{}],\"missing_packages\":[{}],\"header_packages\":[{}],\"dkms_ready\":{},\"headers_identified\":{},\"installed\":{},\"complete\":{},\"managed\":{},\"module_disabled\":{},\"update_available\":{}}}",
+                i,quote(p.category),quote(p.name),quote(p.description),quote(&module),packages_json(p.packages),owned_json,shared_json,missing_json,headers_json,dkms_ready,headers_identified,is_installed,complete,managed,module_disabled,update_available)
         }).collect();
     format!("[{}]",rows.join(","))
 }
