@@ -980,3 +980,33 @@ msgstr "مجموعه استاندارد بلوتوث همراه با Blueman م�
  
 msgid "Remove installed packages"
 msgstr "حذف بسته‌های نصب‌شده"
+
+msgid "Enable profile services?"
+msgstr "سرویس‌های این پروفایل فعال شوند؟"
+
+msgid "Disable profile services?"
+msgstr "سرویس‌های این پروفایل غیرفعال شوند؟"
+
+msgid "Related services will be enabled and started."
+msgstr "سرویس‌های مرتبط فعال و اجرا می‌شوند."
+
+msgid "Related network services will be stopped and disabled. Network connectivity may be interrupted."
+msgstr "سرویس‌های شبکه مرتبط متوقف و غیرفعال می‌شوند. ممکن است اتصال شبکه قطع شود."
+
+msgid "Related audio services will be stopped and disabled. Audio playback may be interrupted."
+msgstr "سرویس‌های صوتی مرتبط متوقف و غیرفعال می‌شوند. ممکن است پخش صدا قطع شود."
+
+msgid "The related Bluetooth service will be stopped and disabled."
+msgstr "سرویس بلوتوث مرتبط متوقف و غیرفعال می‌شود."
+
+msgid "Enable services"
+msgstr "فعال‌کردن سرویس‌ها"
+
+msgid "Disable services"
+msgstr "غیرفعال‌کردن سرویس‌ها"
+
+msgid "Services enabled: "
+msgstr "سرویس‌ها فعال شدند: "
+
+msgid "Services disabled: "
+msgstr "سرویس‌ها غیرفعال شدند: "
