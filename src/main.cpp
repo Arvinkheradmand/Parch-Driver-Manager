@@ -712,7 +712,7 @@ void profile_page(const char* category,const char* title,const char* description
             if(profile.category!=category)continue;
             GtkWidget* row=adw_action_row_new();
             adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row),profile.name.c_str());
-            std::string subtitle=profile.description+(profile.installed?std::string(" • ")+_("Installed"):profile.any_installed?std::string(" • ")+_("Partially installed"):"");
+            std::string subtitle=profile.description+(profile.installed?std::string(" • ")+_("Installed"):profile.any_installed?std::string(" • ")+_("Partially installed")+" ("+std::to_string(profile.installed_count)+")":"");
             if(profile.source=="aur-review") subtitle+=" • "+std::string(_("AUR • manual PKGBUILD review required"));
             adw_action_row_set_subtitle(ADW_ACTION_ROW(row),subtitle.c_str());
             const std::string search_text=profile.name+" "+profile.description+" "+profile.packages+" "+profile.module+" "+profile.aur_package;
@@ -764,7 +764,11 @@ void profile_page(const char* category,const char* title,const char* description
                     if(profile.removable_count==0) gtk_widget_set_tooltip_text(remove,_("All packages are shared with other installed profiles."));
                     g_signal_connect_data(remove,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){
                         auto* selected=static_cast<Profile*>(data);
-                        confirm_action(GTK_WINDOW(state.window),_("Remove driver?"),_("This will remove the selected driver packages."),"remove",selected->id);
+                        const char* warning=selected->category=="Network"?_("This will stop related network services and remove the selected packages. Your network connection may be interrupted."):
+                            selected->category=="Audio"?_("This will stop related audio services and remove the selected packages. Audio playback may be interrupted."):
+                            selected->category=="Bluetooth"?_("This will stop the Bluetooth service and remove the selected packages."):
+                            _("This will remove the selected driver packages.");
+                        confirm_action(GTK_WINDOW(state.window),_("Remove driver?"),warning,"remove",selected->id);
                     }),new Profile(profile),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);
                     gtk_flow_box_append(GTK_FLOW_BOX(actions),remove);
                 }
