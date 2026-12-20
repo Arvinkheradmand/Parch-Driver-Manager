@@ -2042,7 +2042,7 @@ unsafe fn arg<'a>(p:*const c_char)->&'a str{if p.is_null(){""}else{CStr::from_pt
 #[no_mangle] pub unsafe extern "C" fn pdm_operation_plan_json(action:*const c_char,id:u32)->*mut c_char{c_string(operation_plan(arg(action),id as usize))}
 #[no_mangle] pub unsafe extern "C" fn pdm_package_plan_json(package:*const c_char)->*mut c_char{c_string(package_plan(arg(package)))}
 #[no_mangle] pub unsafe extern "C" fn pdm_package_commit_json(package:*const c_char,token:*const c_char)->*mut c_char{c_string(package_commit(arg(package),arg(token)))}
-#[no_mangle] pub extern "C" fn pdm_profile_service_action_json(id:usize,action:*const c_char)->*mut c_char{c_string(profile_service_action(id,arg(action)))}
+#[no_mangle] pub unsafe extern "C" fn pdm_profile_service_action_json(id:usize,action:*const c_char)->*mut c_char{c_string(profile_service_action(id,arg(action)))}
 #[no_mangle] pub extern "C" fn pdm_dkms_rebuild_json()->*mut c_char{c_string(dkms_rebuild_json())}
 #[no_mangle] pub unsafe extern "C" fn pdm_operation_commit_json(action:*const c_char,id:u32,token:*const c_char)->*mut c_char{c_string(operate(arg(action),id as usize,arg(token)))}
 #[no_mangle] pub extern "C" fn pdm_backup_create_json()->*mut c_char{c_string(backup_create())}
