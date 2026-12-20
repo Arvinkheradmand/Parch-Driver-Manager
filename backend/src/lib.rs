@@ -83,13 +83,11 @@ fn secure_boot_state()->Option<bool>{
 fn system_json_from(raw:&str)->String {
     let cpu=fs::read_to_string("/proc/cpuinfo").unwrap_or_default().lines().find_map(|line|line.strip_prefix("model name\t:").map(str::trim).map(str::to_owned)).unwrap_or_else(||"Unknown".into());
     let mem=fs::read_to_string("/proc/meminfo").unwrap_or_default().lines().find_map(|line|line.strip_prefix("MemTotal:").and_then(|v|v.split_whitespace().next()).and_then(|v|v.parse::<f64>().ok()).map(|v|format!("{:.1} GB",v/1024.0/1024.0))).unwrap_or_else(||"Unknown".into());
-    let host=command_text("hostnamectl",&["hostname"]);
-    let host_info=command_text("hostnamectl",&[]);
-    let field=|key:&str|host_info.lines().find_map(|line|line.strip_prefix(key).map(str::trim).map(str::to_owned)).unwrap_or_default();
-    let vendor=field("Hardware Vendor:");
-    let model=field("Hardware Model:");
-    let chassis_raw=field("Chassis:");
-    let chassis=chassis_raw.split_whitespace().next().unwrap_or("desktop").to_owned();
+    let host=fs::read_to_string("/etc/hostname").unwrap_or_else(|_|command_text("hostname",&[])).trim().to_owned();
+    let vendor=fs::read_to_string("/sys/class/dmi/id/sys_vendor").unwrap_or_default().trim().to_owned();
+    let model=fs::read_to_string("/sys/class/dmi/id/product_name").unwrap_or_default().trim().to_owned();
+    let chassis_code=fs::read_to_string("/sys/class/dmi/id/chassis_type").unwrap_or_default();
+    let chassis=match chassis_code.trim(){"3"|"4"|"5"|"6"|"7"=>"desktop","8"|"9"|"10"|"11"|"14"=>"laptop","30"|"31"|"32"=>"tablet",_=>"Unknown"};
     let os_release=fs::read_to_string("/etc/os-release").unwrap_or_default();
     let os=os_release.lines().find_map(|line|line.strip_prefix("PRETTY_NAME=").map(|v|v.trim().trim_matches('"').to_owned())).unwrap_or_else(||"Unknown".into());
     let kernel=command_text("uname",&["-r"]);
