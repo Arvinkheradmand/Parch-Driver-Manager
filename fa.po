@@ -704,3 +704,6 @@ msgstr "شاخه قدیمی درایور برای کارت‌های گرافیک
 
 msgid "Operation started."
 msgstr "عملیات شروع شد."
+
+msgid "Ctrl + R  Refresh hardware\nCtrl + Q  Quit application\nF1 / Ctrl + ?  Show keyboard shortcuts"
+msgstr "Ctrl + R  تازه‌سازی سخت‌افزار\nCtrl + Q  خروج از برنامه\nF1 / Ctrl + ?  نمایش میانبرهای صفحه‌کلید"
