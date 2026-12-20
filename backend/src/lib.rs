@@ -395,7 +395,7 @@ fn privileged(args:&[&str],input:Option<&str>)->Result<String,String>{
                 cmd.arg("--").args(args);cmd
             }
             "doas"=>{
-                let mut cmd=if flatpak{let mut c=Command::new("flatpak-spawn");c.args(["--host","doas"]);c}else{Command::new("doas")};
+                let mut cmd=if flatpak{let mut c=Command::new("flatpak-spawn");c.args(["--host","doas","-n"]);c}else{let mut c=Command::new("doas");c.arg("-n");c};
                 cmd.args(args);cmd
             }
             "none"=>return Err("PARCH_DM_BACKEND=none is allowed only when the application already runs as root.".into()),
