@@ -621,10 +621,14 @@ fn backup_create()->String{
     let sys=system_json_from(&raw);
     let gpu=gpu_json_from(&raw);
     let hardware=hardware_json_from(&raw);
+    let kernel=kernel_release();
+    let flavor=if kernel.contains("-lts"){"lts"}else if kernel.contains("-zen"){"zen"}else if kernel.contains("-hardened"){"hardened"}else if kernel.contains("cachyos"){"cachyos"}else if kernel.contains("parch"){"parch"}else if kernel.contains("xanmod"){"xanmod"}else if kernel.contains("tkg"){"tkg"}else{"default"};
+    let kernel_json=format!("{{\"version\":{},\"flavor\":{}}}",quote(&kernel),quote(flavor));
+    let metadata=format!("{{\"date\":{},\"driver_count\":{},\"kernel\":{},\"system\":{},\"gpu\":{}}}",quote(&date),pkgs.len(),kernel_json,sys,gpu);
     let write=fs::write(path.join("pkglist.txt"),format!("{}\n",pkgs.join("\n")))
         .and_then(|_|fs::write(path.join("modules.txt"),command_text("lsmod",&[])))
         .and_then(|_|fs::write(path.join("hardware.json"),hardware))
-        .and_then(|_|fs::write(path.join("metadata.json"),format!("{{\"date\":{},\"driver_count\":{},\"system\":{},\"gpu\":{}}}",quote(&date),pkgs.len(),sys,gpu)));
+        .and_then(|_|fs::write(path.join("metadata.json"),metadata));
     match write{Ok(_)=>result(true,&path.to_string_lossy()),Err(e)=>{let _=fs::remove_dir_all(&path);result(false,&e.to_string())}}
 }
 fn dir_size(path:&Path)->u64{let mut total=0u64;if let Ok(entries)=fs::read_dir(path){for entry in entries.flatten(){let p=entry.path();if let Ok(meta)=fs::symlink_metadata(&p){if meta.file_type().is_symlink(){continue;}if meta.is_file(){total=total.saturating_add(meta.len());}else if meta.is_dir(){total=total.saturating_add(dir_size(&p));}}}}total}
