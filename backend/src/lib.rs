@@ -7,6 +7,7 @@ use std::{
     process::{Command, Output, Stdio},
     ptr,
     time::{SystemTime, UNIX_EPOCH},
+    panic::{catch_unwind, AssertUnwindSafe},
 };
 
 const BACKUP_PREFIX: &str = "parch-driver-backup-";
@@ -14,7 +15,9 @@ const BACKUP_PREFIX: &str = "parch-driver-backup-";
 #[derive(Clone)]
 struct Profile { name: &'static str, description: &'static str, category: &'static str, packages: &'static [&'static str], module: &'static str }
 const PROFILES: &[Profile] = &[
-    Profile{name:"NVIDIA Open Kernel Modules",description:"Open-source NVIDIA GPU driver (nvidia-open)",category:"GPU",packages:&["nvidia-open-dkms","nvidia-utils","nvidia-settings"],module:"nvidia"},
+    Profile{name:"NVIDIA Open Kernel Modules",description:"Open NVIDIA kernel modules for supported Turing-generation and newer GPUs; requires matching kernel headers",category:"GPU",packages:&["nvidia-open-dkms","nvidia-utils","nvidia-settings"],module:"nvidia"},
+    Profile{name:"NVIDIA Proprietary DKMS",description:"Proprietary NVIDIA kernel driver for supported GPUs; requires matching kernel headers",category:"GPU",packages:&["nvidia-dkms","nvidia-utils","nvidia-settings"],module:"nvidia"},
+    Profile{name:"NVIDIA Legacy 390xx",description:"Legacy driver branch for older NVIDIA GPUs; compatibility depends on the kernel and repositories",category:"GPU",packages:&["nvidia-390xx-dkms","nvidia-390xx-utils"],module:"nvidia"},
     Profile{name:"AMD Open Source",description:"Open-source AMDGPU stack (Mesa, Xorg and Vulkan)",category:"GPU",packages:&["mesa","xf86-video-amdgpu","vulkan-radeon"],module:"amdgpu"},
     Profile{name:"Intel Open Source",description:"Open-source Intel graphics stack (Mesa, Xorg and Vulkan)",category:"GPU",packages:&["mesa","xf86-video-intel","vulkan-intel"],module:"i915"},
     Profile{name:"NetworkManager",description:"NetworkManager, connection editor and basic networking tools",category:"Network",packages:&["networkmanager","nm-connection-editor"],module:""},
