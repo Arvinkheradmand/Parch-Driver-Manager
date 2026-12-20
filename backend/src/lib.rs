@@ -506,11 +506,7 @@ fn profiles_json(category:&str)->String {
         .filter(|(_,p)|(category=="ALL" || p.category==category) && (p.category!="GPU" || (p.name.starts_with("NVIDIA")&&(raw.contains("nvidia")||raw.contains("[10de:"))) || (p.name.starts_with("AMD")&&(raw.contains("amd")||raw.contains("ati")||raw.contains("radeon")||raw.contains("advanced micro devices")||raw.contains("[1002:")) || (p.name.starts_with("Intel")&&(raw.contains("intel")||raw.contains("[8086:")))) && (p.name!="Intel SOF Audio Firmware" || raw.contains("intel")))
         .map(|(i,p)|{
             let all_packages_installed=p.packages.iter().all(|pkg|installed.contains(*pkg));
-            let key_installed=if p.category=="Bluetooth" {
-                p.packages.iter().all(|x|installed.contains(*x))
-            } else if p.category=="Network" {
-                p.packages.iter().all(|x|installed.contains(*x))
-            } else if p.name.starts_with("NVIDIA Proprietary (Prebuilt)") {
+            let key_installed=if p.name.starts_with("NVIDIA Proprietary (Prebuilt)") {
                 installed.contains("nvidia")
             } else if p.name.starts_with("NVIDIA Open (Prebuilt)") {
                 installed.contains("nvidia-open")
@@ -525,19 +521,41 @@ fn profiles_json(category:&str)->String {
             } else if p.name.starts_with("NVIDIA Legacy 390") {
                 installed.contains("nvidia-390xx-dkms")
             } else if p.name.starts_with("AMD") {
-                ["xf86-video-amdgpu","vulkan-radeon"].iter().any(|x|installed.contains(*x))
-            } else if p.name.starts_with("Intel") {
-                ["xf86-video-intel","vulkan-intel"].iter().any(|x|installed.contains(*x))
+                installed.contains("vulkan-radeon")
+            } else if p.name.starts_with("Intel Open") {
+                installed.contains("vulkan-intel")
+            } else if p.name.starts_with("NetworkManager + WPA") {
+                installed.contains("networkmanager")
+            } else if p.name.starts_with("iwd + NetworkManager") {
+                installed.contains("iwd")
+            } else if p.name.starts_with("Broadcom") {
+                installed.contains("broadcom-wl-dkms")
+            } else if p.name.starts_with("RTL8821CE") {
+                installed.contains("rtl8821ce-dkms-git")
+            } else if p.name.starts_with("PipeWire") {
+                installed.contains("pipewire")
+            } else if p.name.starts_with("Intel SOF") {
+                installed.contains("sof-firmware")
+            } else if p.name.starts_with("Parch Bluetooth") {
+                installed.contains("parch-bluetooth")
+            } else if p.name.starts_with("BlueZ + KDE") {
+                installed.contains("bluedevil")
+            } else if p.name.starts_with("BlueZ + Blueman") {
+                installed.contains("blueman")
+            } else if p.name.starts_with("Android MTP") {
+                installed.contains("gvfs-mtp")
+            } else if p.name.starts_with("Apple Mobile") {
+                installed.contains("libimobiledevice")||installed.contains("ifuse")||installed.contains("usbmuxd")
             } else { false };
-            // Installation state is based on package ownership, never on a running service or attached hardware.
+            // Partial profiles remain actionable: missing packages can be installed without reinstalling shared components.
             let is_installed=all_packages_installed||key_installed;
             let module=if p.name.starts_with("AMD"){active_gpu_module(&raw,"AMD",&blacklist)}else if p.name.starts_with("Intel"){active_gpu_module(&raw,"Intel",&blacklist)}else{p.module.to_string()};
             let module_disabled=if module.is_empty(){false}else{
                 blacklist.lines().any(|line|line.trim()==format!("blacklist {}",module))
             };
             let update_available=p.packages.iter().any(|package|updates.lines().any(|line|line.split_whitespace().next()==Some(*package)));
-            format!("{{\"id\":{},\"category\":{},\"name\":{},\"description\":{},\"module\":{},\"packages\":[{}],\"installed\":{},\"module_disabled\":{},\"update_available\":{}}}",
-                i,quote(p.category),quote(p.name),quote(p.description),quote(&module),packages_json(p.packages),is_installed,module_disabled,update_available)
+            format!("{{\"id\":{},\"category\":{},\"name\":{},\"description\":{},\"module\":{},\"packages\":[{}],\"installed\":{},\"complete\":{},\"module_disabled\":{},\"update_available\":{}}}",
+                i,quote(p.category),quote(p.name),quote(p.description),quote(&module),packages_json(p.packages),is_installed,all_packages_installed,module_disabled,update_available)
         }).collect();
     format!("[{}]",rows.join(","))
 }
