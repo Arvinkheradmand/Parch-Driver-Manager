@@ -505,7 +505,120 @@ void connect_cancel_on_close(GtkWidget* dialog) {
     }),nullptr);
 }
 
-void confirm_backup(const char* action,const std::string& path){const bool restore=std::string(action)=="restore";GtkWidget* dialog=gtk_message_dialog_new(GTK_WINDOW(state.window),GTK_DIALOG_DESTROY_WITH_PARENT,GTK_MESSAGE_WARNING,GTK_BUTTONS_NONE,"%s",restore?_("Restore this backup?") :_("Delete this backup?"));gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),"%s",restore?_("Packages listed in this backup will be installed.") :_("This backup folder will be permanently deleted."));gtk_dialog_add_buttons(GTK_DIALOG(dialog),_("Cancel"),GTK_RESPONSE_CANCEL,restore?_("Restore"):_("Delete"),GTK_RESPONSE_ACCEPT,nullptr);struct Payload{std::string action,path;};auto* p=new Payload{action,path};g_signal_connect(dialog,"response",G_CALLBACK(+[](GtkDialog* d,int response,gpointer data){auto* p=static_cast<Payload*>(data);if(response==GTK_RESPONSE_ACCEPT){auto action=p->action;auto path=p->path;run_async([action,path](){return pdm_backup_action_json(action.c_str(),path.c_str());},action=="restore"?_("Restored: "):_("Deleted: "),action=="restore",action=="restore");}delete p;gtk_window_destroy(GTK_WINDOW(d));}),p);connect_cancel_on_close(dialog);gtk_window_present(GTK_WINDOW(dialog));}
+void confirm_backup_restore(const std::string& path) {
+    if(!state.window) return;
+    if(state.operation_planning) {
+        toast(_("Another package transaction is being prepared. Other parts of the application remain available."));
+        return;
+    }
+    state.operation_planning=true;
+    g_application_hold(G_APPLICATION(state.app));
+    std::thread([path]() {
+        char* raw=pdm_backup_plan_json(path.c_str());
+        struct PlanResult { char* raw; std::string path; };
+        auto* result=new PlanResult{raw,path};
+        g_main_context_invoke(nullptr,+[](gpointer data)->gboolean {
+            auto* result=static_cast<PlanResult*>(data);
+            JsonNode* node=parse_json(result->raw);
+            if(!state.window || !node || !JSON_NODE_HOLDS_OBJECT(node)) {
+                state.operation_planning=false;
+                if(state.window && state.split) toast(_("Unable to prepare a safe backup restore plan."));
+                if(node) json_node_unref(node);
+                delete result;
+                g_application_release(G_APPLICATION(state.app));
+                return G_SOURCE_REMOVE;
+            }
+            JsonObject* object=json_node_get_object(node);
+            const bool ok=json_object_get_boolean_member(object,"ok");
+            const std::string message=member(object,"message",_("The package manager did not return a restore plan."));
+            const std::string token=member(object,"token","");
+            if(!ok || token.empty()) {
+                state.operation_planning=false;
+                toast(std::string(_("Cannot restore backup: "))+message);
+                json_node_unref(node);
+                delete result;
+                g_application_release(G_APPLICATION(state.app));
+                return G_SOURCE_REMOVE;
+            }
+            std::string packages_text;
+            JsonArray* packages=json_object_get_array_member(object,"packages");
+            for(guint index=0;packages && index<json_array_get_length(packages);++index) {
+                const char* package=json_array_get_string_element(packages,index);
+                if(package) packages_text+="• "+std::string(package)+"\n";
+            }
+            GtkWidget* dialog=gtk_dialog_new();
+            gtk_window_set_title(GTK_WINDOW(dialog),_("Review backup restore"));
+            gtk_window_set_transient_for(GTK_WINDOW(dialog),GTK_WINDOW(state.window));
+            gtk_window_set_modal(GTK_WINDOW(dialog),TRUE);
+            gtk_window_set_default_size(GTK_WINDOW(dialog),560,480);
+            GtkWidget* content=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+            GtkWidget* summary=gtk_label_new(_("The following packages and dependencies will be installed. No packages will be removed."));
+            gtk_label_set_wrap(GTK_LABEL(summary),TRUE);
+            gtk_label_set_xalign(GTK_LABEL(summary),0.0f);
+            gtk_widget_set_margin_top(summary,12);
+            gtk_widget_set_margin_start(summary,12);
+            gtk_widget_set_margin_end(summary,12);
+            gtk_box_append(GTK_BOX(content),summary);
+            GtkWidget* scroll=gtk_scrolled_window_new();
+            gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),GTK_POLICY_AUTOMATIC,GTK_POLICY_AUTOMATIC);
+            gtk_widget_set_vexpand(scroll,TRUE);
+            gtk_widget_set_size_request(scroll,320,260);
+            gtk_widget_set_margin_top(scroll,12);
+            gtk_widget_set_margin_bottom(scroll,12);
+            gtk_widget_set_margin_start(scroll,12);
+            gtk_widget_set_margin_end(scroll,12);
+            GtkWidget* view=gtk_text_view_new();
+            gtk_text_view_set_editable(GTK_TEXT_VIEW(view),FALSE);
+            gtk_text_view_set_cursor_visible(GTK_TEXT_VIEW(view),FALSE);
+            gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(view),GTK_WRAP_WORD_CHAR);
+            gtk_text_buffer_set_text(gtk_text_view_get_buffer(GTK_TEXT_VIEW(view)),packages_text.c_str(),-1);
+            gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll),view);
+            gtk_box_append(GTK_BOX(content),scroll);
+            gtk_dialog_add_buttons(GTK_DIALOG(dialog),_("Cancel"),GTK_RESPONSE_CANCEL,_("Restore"),GTK_RESPONSE_ACCEPT);
+            struct Payload { std::string path,token; };
+            auto* payload=new Payload{result->path,token};
+            g_signal_connect(dialog,"response",G_CALLBACK(+[](GtkDialog* dialog,int response,gpointer data) {
+                auto* payload=static_cast<Payload*>(data);
+                state.operation_planning=false;
+                if(response==GTK_RESPONSE_ACCEPT) {
+                    const auto path=payload->path;
+                    const auto token=payload->token;
+                    run_async([path,token](){return pdm_backup_restore_commit_json(path.c_str(),token.c_str());},_("Restored: "),true,true);
+                }
+                delete payload;
+                gtk_window_destroy(GTK_WINDOW(dialog));
+            }),payload);
+            connect_cancel_on_close(dialog);
+            gtk_window_present(GTK_WINDOW(dialog));
+            json_node_unref(node);
+            delete result;
+            g_application_release(G_APPLICATION(state.app));
+            return G_SOURCE_REMOVE;
+        },result);
+    }).detach();
+}
+void confirm_backup(const char* action,const std::string& path) {
+    const bool restore=std::string(action)=="restore";
+    if(restore) {
+        confirm_backup_restore(path);
+        return;
+    }
+    GtkWidget* dialog=gtk_message_dialog_new(GTK_WINDOW(state.window),GTK_DIALOG_DESTROY_WITH_PARENT,GTK_MESSAGE_WARNING,GTK_BUTTONS_NONE,"%s",_("Delete this backup?"));
+    gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),"%s",_("This backup folder will be permanently deleted."));
+    gtk_dialog_add_buttons(GTK_DIALOG(dialog),_("Cancel"),GTK_RESPONSE_CANCEL,_("Delete"),GTK_RESPONSE_ACCEPT,nullptr);
+    auto* payload=new std::string(path);
+    g_signal_connect(dialog,"response",G_CALLBACK(+[](GtkDialog* dialog,int response,gpointer data) {
+        auto* path=static_cast<std::string*>(data);
+        if(response==GTK_RESPONSE_ACCEPT) {
+            const auto selected=*path;
+            run_async([selected](){return pdm_backup_action_json("delete",selected.c_str());},_("Deleted: "),false,true);
+        }
+        delete path;
+        gtk_window_destroy(GTK_WINDOW(dialog));
+    }),payload);
+    connect_cancel_on_close(dialog);
+    gtk_window_present(GTK_WINDOW(dialog));
+}
 GtkWidget* page_shell() {
     GtkWidget* scroll=gtk_scrolled_window_new();gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),GTK_POLICY_NEVER,GTK_POLICY_AUTOMATIC);
     GtkWidget* clamp=adw_clamp_new();adw_clamp_set_maximum_size(ADW_CLAMP(clamp),840);gtk_widget_set_margin_top(clamp,16);gtk_widget_set_margin_bottom(clamp,16);gtk_widget_set_margin_start(clamp,12);gtk_widget_set_margin_end(clamp,12);gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll),clamp);
