@@ -643,7 +643,7 @@ fn profiles_json(category:&str)->String {
             let previous_owned_count=owned.len();
             owned.retain(|package|installed.contains(package));
             if owned.len()!=previous_owned_count{let _=save_profile_owned_packages(i,&owned);}
-            let managed=profile_primary_package(p).map(|primary|owned.contains(primary)).unwrap_or(false);
+            let managed=!owned.is_empty();
             let is_installed=all_packages_installed||key_installed||managed;
             let module=if p.name.starts_with("AMD"){active_gpu_module(&raw,"AMD",&blacklist)}else if p.name.starts_with("Intel"){active_gpu_module(&raw,"Intel",&blacklist)}else{p.module.to_string()};
             let module_disabled=if module.is_empty(){false}else{
@@ -885,7 +885,7 @@ fn operate(action:&str,id:usize)->String {
             let mut packages:Vec<String>=profile.packages.iter().filter(|package|installed.contains(**package)&&owned.contains(**package)).map(|package|(*package).to_string()).collect();
             let another_nvidia_profile_before=profile.name.starts_with("NVIDIA")&&PROFILES.iter().enumerate().any(|(other_id,other)|other_id!=id&&other.category=="GPU"&&other.name.starts_with("NVIDIA")&&other.packages.first().map(|driver_package|installed.contains(*driver_package)).unwrap_or(false));
             let driver_package_owned=profile_primary_package(profile).map(|driver_package|owned.contains(driver_package)).unwrap_or(false);
-            if (profile.name.starts_with("AMD Open Source")||profile.name.starts_with("Intel Open Source"))&&!driver_package_owned{packages.clear();}
+
             let remove_prime=profile.name.starts_with("NVIDIA")&&driver_package_owned&&!another_nvidia_profile_before&&nvidia_prime_is_managed()&&installed.contains("nvidia-prime");
             if remove_prime{packages.push("nvidia-prime".into());}
             packages.sort_unstable();packages.dedup();
