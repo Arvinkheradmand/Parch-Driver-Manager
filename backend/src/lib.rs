@@ -1,6 +1,7 @@
 use std::{
+    env,
     ffi::{CStr, CString},
-    fs, io::Write,
+    fs::{self, File, OpenOptions}, io::Write,
     os::{raw::c_char, unix::{fs::PermissionsExt, process::ExitStatusExt}},
     path::{Path, PathBuf},
     collections::{HashMap, HashSet},
@@ -79,7 +80,6 @@ fn quote(s: &str) -> String {
 fn run(program: &str, args: &[&str]) -> Output {
     Command::new(program).args(args).env("LC_ALL", "C").output().unwrap_or_else(|_| Output{status: std::process::ExitStatus::from_raw(127 << 8),stdout:vec![],stderr:format!("{program} not found").into_bytes()})
 }
-use std::os::unix::process::ExitStatusExt;
 fn output_text(o: &Output) -> String { String::from_utf8_lossy(&o.stdout).trim().to_owned() }
 fn host_command(program:&str,args:&[&str])->Output {
     if std::env::var_os("FLATPAK_ID").is_some(){let mut a=vec!["--host",program];a.extend_from_slice(args);run("flatpak-spawn",&a)}else{run(program,args)}
