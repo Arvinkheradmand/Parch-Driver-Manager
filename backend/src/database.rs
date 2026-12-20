@@ -21,7 +21,16 @@ fn cache_dir() -> PathBuf {
     base.join("parch-driver-manager").join("databases")
 }
 
+fn is_regular_non_symlink(path: &Path) -> bool {
+    fs::symlink_metadata(path)
+        .map(|metadata| metadata.is_file() && !metadata.file_type().is_symlink())
+        .unwrap_or(false)
+}
+
 fn checksum_matches(path: &Path, manifest: &Path) -> bool {
+    if !is_regular_non_symlink(path) || !is_regular_non_symlink(manifest) {
+        return false;
+    }
     let expected = match fs::read_to_string(manifest) {
         Ok(value) => value.split_whitespace().next().unwrap_or("").to_owned(),
         Err(_) => return false,
@@ -48,13 +57,21 @@ fn cached_database_path(name: &str) -> Option<PathBuf> {
     }
     let dir = cache_dir();
     let current_path = dir.join(name);
-    if let Ok(current) = fs::read_to_string(&current_path) {
-        if valid_database(name, &current) {
-            let manifest = dir.join(format!("{name}.sha256"));
-            // Accept pre-manifest caches for backward compatibility. Every
-            // successful refresh writes a checksum manifest.
-            if !manifest.exists() || checksum_matches(&current_path, &manifest) {
-                return Some(current_path);
+    if is_regular_non_symlink(&current_path) {
+        if let Ok(current) = fs::read_to_string(&current_path) {
+            if valid_database(name, &current) {
+                let manifest = dir.join(format!("{name}.sha256"));
+                // Accept pre-manifest caches for backward compatibility. Every
+                // successful refresh writes a checksum manifest.
+                let manifest_state = fs::symlink_metadata(&manifest);
+                let trusted = match manifest_state {
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => true,
+                    Ok(_) => checksum_matches(&current_path, &manifest),
+                    Err(_) => false,
+                };
+                if trusted {
+                    return Some(current_path);
+                }
             }
         }
     }
@@ -62,6 +79,9 @@ fn cached_database_path(name: &str) -> Option<PathBuf> {
     // Fall back only to a structurally valid previous generation whose
     // checksum matches the manifest written before the last replacement.
     let previous_path = dir.join(format!("{name}.previous"));
+    if !is_regular_non_symlink(&previous_path) {
+        return None;
+    }
     let previous = fs::read_to_string(&previous_path).ok()?;
     if !valid_database(name, &previous) {
         return None;
@@ -131,6 +151,9 @@ fn atomic_write(path: &Path, data: &[u8]) -> Result<(), String> {
 fn preserve_previous_database(name: &str, destination: &Path) -> Result<(), String> {
     if !destination.exists() {
         return Ok(());
+    }
+    if !is_regular_non_symlink(destination) {
+        return Err(format!("The existing {name} database is not a regular file"));
     }
 
     let previous = fs::read(destination)
@@ -409,6 +432,20 @@ mod tests {
         }
         assert!(valid_database("pci.ids", &pci));
         assert!(valid_database("usb.ids", &usb));
+    }
+
+    #[test]
+    fn cache_file_validation_rejects_symbolic_links() {
+        use std::{env, os::unix::fs::symlink};
+        let root = env::temp_dir().join(format!("pdm-database-test-{}-{}", std::process::id(), now()));
+        fs::create_dir_all(&root).unwrap();
+        let regular = root.join("regular.ids");
+        fs::write(&regular, "safe").unwrap();
+        let link = root.join("linked.ids");
+        symlink(&regular, &link).unwrap();
+        assert!(is_regular_non_symlink(&regular));
+        assert!(!is_regular_non_symlink(&link));
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
