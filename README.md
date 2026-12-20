@@ -9,11 +9,11 @@ Native driver-management application for Parch Linux and compatible Arch-based s
 - Hardware, operating-system, kernel, session, CPU, memory and architecture information
 - Driver package backups, restore and guarded deletion
 - Persistent activity log, progress feedback and background execution
-- English/Persian translations, plus Arabic/Hebrew/Urdu locale selection with RTL layout and persistent language preference
+- English and Persian translations with persistent language preference
 - Light, dark and system theme preferences
 - Responsive Libadwaita split view and Adwaita visual language
 
-## NVIDIA support
+## Graphics support
 
 The NVIDIA profiles cover:
 
