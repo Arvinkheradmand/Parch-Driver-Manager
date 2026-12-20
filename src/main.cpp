@@ -157,7 +157,7 @@ void confirm_action(GtkWindow* parent,const char* title,const char* body,const c
                     if(package) details+="\n• "+std::string(package);
                 }
             }
-            GtkWidget* dialog=gtk_message_dialog_new(GTK_WINDOW(state.window),GTK_DIALOG_MODAL,GTK_MESSAGE_WARNING,GTK_BUTTONS_NONE,"%s",result->title.c_str());
+            GtkWidget* dialog=gtk_message_dialog_new(parent ? parent : GTK_WINDOW(state.window),GTK_DIALOG_MODAL,GTK_MESSAGE_WARNING,GTK_BUTTONS_NONE,"%s",result->title.c_str());
             gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),"%s\n\n%s",result->body.c_str(),details.c_str());
             gtk_dialog_add_buttons(GTK_DIALOG(dialog),_("Cancel"),GTK_RESPONSE_CANCEL,_("Continue"),GTK_RESPONSE_ACCEPT,nullptr);
             struct Payload { std::string action,token; guint id; };
