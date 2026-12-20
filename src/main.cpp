@@ -216,6 +216,25 @@ void profile_page(const char* category,const char* title,const char* description
             gtk_box_append(GTK_BOX(box),status);
         }
     }
+    if(root&&(std::string(category)=="Network"||std::string(category)=="Audio"||std::string(category)=="Bluetooth")){
+        JsonObject* services=json_object_get_object_member(root,"services");
+        GtkWidget* status=adw_preferences_group_new();
+        adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(status),_("Service and Radio Status"));
+        if(std::string(category)=="Network"){
+            add_status_row(status,_("NetworkManager"),member(services,"network_manager")=="true"?_("Active"):_("Inactive"),member(services,"network_manager")=="true");
+            add_status_row(status,_("iwd"),member(services,"iwd")=="true"?_("Active"):_("Inactive"),member(services,"iwd")=="true");
+            const std::string wifi=member(services,"wifi_rfkill",_("Not available"));
+            add_status_row(status,_("Wi-Fi radio"),wifi=="hard-blocked"?_("Hardware blocked"):wifi=="soft-blocked"?_("Software blocked"):wifi=="unblocked"?_("Unblocked"):wifi,true);
+        }else if(std::string(category)=="Audio"){
+            add_status_row(status,_("PipeWire"),member(services,"pipewire")=="true"?_("Active"):_("Inactive"),member(services,"pipewire")=="true");
+            add_status_row(status,_("PipeWire PulseAudio compatibility"),member(services,"pipewire_pulse")=="true"?_("Active"):_("Inactive"),member(services,"pipewire_pulse")=="true");
+            add_status_row(status,_("WirePlumber"),member(services,"wireplumber")=="true"?_("Active"):_("Inactive"),member(services,"wireplumber")=="true");
+            add_status_row(status,_("PulseAudio"),member(services,"pulseaudio")=="true"?_("Active"):_("Inactive"),member(services,"pulseaudio")=="true");
+        }else{
+            add_status_row(status,_("Bluetooth service"),member(services,"bluetooth")=="true"?_("Active"):_("Inactive"),member(services,"bluetooth")=="true");
+        }
+        gtk_box_append(GTK_BOX(box),status);
+    }
     if(root&&std::string(category)=="GPU"){
         JsonObject* gpu=json_object_get_object_member(root,"gpu");
         const std::string vendor=member(gpu,"vendor","");
