@@ -155,6 +155,23 @@ fn package_owner(path: &str) -> String {
     let output = host_command("pacman", &["-Qo", "--quiet", path]);
     if output.status.success() { output_text(&output) } else { String::new() }
 }
+fn firmware_package_candidates(name: &str) -> Vec<String> {
+    if name.is_empty() || name.starts_with('/') || name.split('/').any(|part| part == ".." || part.is_empty()) {
+        return Vec::new();
+    }
+    let path = format!("usr/lib/firmware/{name}");
+    let output = host_command("pacman", &["-F", "--quiet", &path]);
+    if !output.status.success() { return Vec::new(); }
+    let mut packages = output_text(&output).lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(|line| line.split_whitespace().next().unwrap_or("").to_owned())
+        .filter(|package| valid_package_name(package.split('/').last().unwrap_or(package)))
+        .collect::<Vec<_>>();
+    packages.sort();
+    packages.dedup();
+    packages
+}
 
 fn device_details_json(modalias: &str) -> String {
     if !valid_modalias(modalias) {
@@ -193,9 +210,11 @@ fn device_details_json(modalias: &str) -> String {
                     String::new()
                 };
                 let firmware_owner = if file_path.is_empty() { String::new() } else { package_owner(&file_path) };
+                let package_candidates = if available { Vec::new() } else { firmware_package_candidates(item) };
                 firmware.push(format!(
-                    "{{\"file\":{},\"available\":{},\"package\":{}}}",
-                    quote(item), available, quote(&firmware_owner)
+                    "{{\"file\":{},\"available\":{},\"package\":{},\"package_candidates\":[{}]}}",
+                    quote(item), available, quote(&firmware_owner),
+                    package_candidates.iter().map(|package| quote(package)).collect::<Vec<_>>().join(",")
                 ));
             }
         }
