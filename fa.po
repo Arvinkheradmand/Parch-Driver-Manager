@@ -866,3 +866,12 @@ msgstr "شناسایی نشد"
 
 msgid "DKMS installed"
 msgstr "DKMS نصب شده است"
+
+msgid "This will stop related network services and remove the selected packages. Your network connection may be interrupted."
+msgstr "این کار سرویس‌های مرتبط با شبکه را متوقف و بسته‌های انتخاب‌شده را حذف می‌کند. ممکن است اتصال شبکه قطع شود."
+
+msgid "This will stop related audio services and remove the selected packages. Audio playback may be interrupted."
+msgstr "این کار سرویس‌های صوتی مرتبط را متوقف و بسته‌های انتخاب‌شده را حذف می‌کند. پخش صدا ممکن است قطع شود."
+
+msgid "This will stop the Bluetooth service and remove the selected packages."
+msgstr "این کار سرویس بلوتوث را متوقف و بسته‌های انتخاب‌شده را حذف می‌کند."
