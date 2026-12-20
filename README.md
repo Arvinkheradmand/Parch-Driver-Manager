@@ -22,7 +22,7 @@ The NVIDIA profiles cover:
 - Prebuilt proprietary module for \`linux-lts\`
 - Proprietary DKMS
 - Open DKMS for supported Turing-generation and newer GPUs
-- Legacy 390xx DKMS where the configured repositories/AUR helper provide it
+- Legacy 470xx (Kepler) and 390xx DKMS branches where the configured repositories/AUR helper provide them
 
 Before installing an NVIDIA profile, the backend verifies that an NVIDIA GPU is detected and that Secure Boot is verifiably disabled. An enabled or unreadable Secure Boot state is treated as unsafe; module signing and key enrollment are not automated. Prebuilt profiles are restricted to their matching running kernel. DKMS profiles require headers matching the active kernel; unknown/custom kernel layouts are not guessed.
 
