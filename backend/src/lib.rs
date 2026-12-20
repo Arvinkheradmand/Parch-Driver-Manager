@@ -104,6 +104,9 @@ fn system_json_from(raw:&str)->String {
         quote(&cpu),quote(&mem),quote(architecture),quote(&host),quote(&os),quote(&kernel),quote(kernel_flavor),quote(&session),quote(&vendor),quote(&model),quote(&chassis),secure,hybrid,kernel_build)
 }
 fn executable_exists(name:&str)->bool{
+    if std::env::var_os("FLATPAK_ID").is_some(){
+        return host_command("sh",&["-c","command -v \"$1\" >/dev/null 2>&1","sh",name]).status.success();
+    }
     std::env::var_os("PATH").map(|paths|std::env::split_paths(&paths).any(|dir|dir.join(name).is_file())).unwrap_or(false)
 }
 fn nvidia_detected(raw:&str)->bool{
