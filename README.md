@@ -61,3 +61,14 @@ This branch is being updated in source-authoring mode. No tests, build, package 
 ## License
 
 GPL-3.0-only. See [LICENSE](LICENSE).
+
+
+## Hardware detection and diagnostics
+
+The native application detects PCI graphics, network and audio controllers and enumerates attached USB devices individually. USB device labels include a best-effort type classification for phones (including Android and iPhone devices when their USB product strings identify them), removable storage, keyboards, mice, cameras, audio devices, Bluetooth and Wi-Fi adapters, printers, controllers, hubs and unknown USB hardware. USB product strings vary by manufacturer and firmware, so some devices may appear as a generic USB device.
+
+Graphics management is kept in the GPU page for Intel, AMD and NVIDIA adapters. The maintenance action checks open-source kernel modules for AMD/Intel and performs NVIDIA-specific DKMS, Nouveau, DRM modeset and Secure Boot checks only when an NVIDIA adapter is present.
+
+Backups include the detected hardware snapshot, installed managed driver package list and versions, DKMS status, loaded modules, and configuration files managed by this application. Backups do not include arbitrary user configuration or credentials.
+
+The interface supports English and Persian only. No automatic cloud-based driver recommendation service is used.
