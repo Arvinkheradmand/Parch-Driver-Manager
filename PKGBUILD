@@ -18,6 +18,6 @@ build() {
 }
 
 package() {
-  cd "${srcdir}/Parch-Driver-Manager-${pkgver}"
+  cd "${srcdir}/Parch-Driver-Manager-native-code-only"
   DESTDIR="${pkgdir}" cmake --install build
 }
