@@ -190,7 +190,7 @@ fn stop_profile_services(states: &[ServiceState]) -> Result<(), String> {
     for state in states {
         if state.enabled || state.active {
             let action = if state.enabled { "disable" } else { "stop" };
-            if let Err(error) = set_service_state(state.unit, state.user, action, true) {
+            if let Err(error) = set_service_state(state.unit, state.user, action, action == "disable") {
                 let rollback = restore_profile_services(states);
                 return Err(match rollback {
                     Ok(()) => format!("Could not stop {}: {error}. Previous service states were restored.", state.unit),
