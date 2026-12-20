@@ -33,6 +33,7 @@ struct AppState {
     std::array<std::string,7> sidebar_subtitles;
     bool busy{};
     bool database_update_running{};
+    bool operation_planning{};
     guint pulse_id{};
     std::string logs;
 };
@@ -108,15 +109,59 @@ void run_async(std::function<char*()> work,const std::string& prefix,bool refres
     if(state.busy)return;set_busy(true);g_application_hold(G_APPLICATION(state.app));
     std::thread([work=std::move(work),prefix,refresh](){char* raw=work();struct Result{char* raw;std::string prefix;bool refresh;};auto* data=new Result{raw,prefix,refresh};g_main_context_invoke(nullptr,+[](gpointer ptr)->gboolean{auto* r=static_cast<Result*>(ptr);show_result(r->raw,r->prefix);if(r->refresh)refresh_all();else if(state.backup_list)refresh_backups();delete r;g_application_release(G_APPLICATION(state.app));return G_SOURCE_REMOVE;},data);}).detach();
 }
-void run_profile(const char* action,guint id) {
-    if(state.busy)return;log_line(std::string(_("Running "))+action+"...");std::string op=action;
-    run_async([op,id](){return pdm_operation_json(op.c_str(),id);},op=="install"?_("Installed: "):_("Completed: "),true);
+void run_profile(const char* action,guint id,const std::string& token) {
+    if(state.busy)return;
+    log_line(std::string(_("Running "))+action+"...");
+    std::string op=action;
+    run_async([op,id,token](){return pdm_operation_commit_json(op.c_str(),id,token.c_str());},op=="install"?_("Installed: "):_("Completed: "),true);
 }
 void confirm_action(GtkWindow* parent,const char* title,const char* body,const char* action,guint id) {
-    GtkWidget* dialog=gtk_message_dialog_new(parent,GTK_DIALOG_MODAL,GTK_MESSAGE_WARNING,GTK_BUTTONS_NONE,"%s",title);
-    gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),"%s",body);gtk_dialog_add_buttons(GTK_DIALOG(dialog),_("Cancel"),GTK_RESPONSE_CANCEL,_("Continue"),GTK_RESPONSE_ACCEPT,nullptr);
-    struct Payload{std::string action;guint id;};auto* p=new Payload{action,id};
-    g_signal_connect(dialog,"response",G_CALLBACK(+[](GtkDialog* d,int response,gpointer data){auto* p=static_cast<Payload*>(data);if(response==GTK_RESPONSE_ACCEPT)run_profile(p->action.c_str(),p->id);delete p;gtk_window_destroy(GTK_WINDOW(d));}),p);gtk_window_present(GTK_WINDOW(dialog));
+    if(state.busy || state.operation_planning) return;
+    state.operation_planning=true;
+    const std::string op=action;
+    const std::string dialog_title=title;
+    const std::string dialog_body=body;
+    std::thread([op,dialog_title,dialog_body,id]() {
+        char* raw=pdm_operation_plan_json(op.c_str(),id);
+        struct PlanResult { char* raw; std::string action,title,body; guint id; };
+        auto* result=new PlanResult{raw,op,dialog_title,dialog_body,id};
+        g_main_context_invoke(nullptr,+[](gpointer data)->gboolean {
+            auto* result=static_cast<PlanResult*>(data);
+            state.operation_planning=false;
+            JsonNode* node=parse_json(result->raw);
+            if(!state.window || !node || !JSON_NODE_HOLDS_OBJECT(node)) {
+                if(state.window && state.split) toast(_("Unable to prepare a safe package transaction."));
+                if(node) json_node_unref(node);
+                delete result;
+                return G_SOURCE_REMOVE;
+            }
+            JsonObject* object=json_node_get_object(node);
+            const bool ok=json_object_get_boolean_member(object,"ok");
+            const std::string message=member(object,"message",_("The package manager did not return a transaction plan."));
+            const std::string token=member(object,"token","");
+            if(!ok || token.empty()) {
+                toast(std::string(_("Cannot continue: "))+message);
+                json_node_unref(node);
+                delete result;
+                return G_SOURCE_REMOVE;
+            }
+            GtkWidget* dialog=gtk_message_dialog_new(GTK_WINDOW(state.window),GTK_DIALOG_MODAL,GTK_MESSAGE_WARNING,GTK_BUTTONS_NONE,"%s",result->title.c_str());
+            gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),"%s\n\n%s",result->body.c_str(),message.c_str());
+            gtk_dialog_add_buttons(GTK_DIALOG(dialog),_("Cancel"),GTK_RESPONSE_CANCEL,_("Continue"),GTK_RESPONSE_ACCEPT,nullptr);
+            struct Payload { std::string action,token; guint id; };
+            auto* payload=new Payload{result->action,token,result->id};
+            g_signal_connect(dialog,"response",G_CALLBACK(+[](GtkDialog* dialog,int response,gpointer data){
+                auto* payload=static_cast<Payload*>(data);
+                if(response==GTK_RESPONSE_ACCEPT) run_profile(payload->action.c_str(),payload->id,payload->token);
+                delete payload;
+                gtk_window_destroy(GTK_WINDOW(dialog));
+            }),payload);
+            gtk_window_present(GTK_WINDOW(dialog));
+            json_node_unref(node);
+            delete result;
+            return G_SOURCE_REMOVE;
+        },result);
+    }).detach();
 }
 void confirm_backup(const char* action,const std::string& path){const bool restore=std::string(action)=="restore";GtkWidget* dialog=gtk_message_dialog_new(GTK_WINDOW(state.window),GTK_DIALOG_MODAL,GTK_MESSAGE_WARNING,GTK_BUTTONS_NONE,"%s",restore?_("Restore this backup?") :_("Delete this backup?"));gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),"%s",restore?_("Packages listed in this backup will be installed.") :_("This backup folder will be permanently deleted."));gtk_dialog_add_buttons(GTK_DIALOG(dialog),_("Cancel"),GTK_RESPONSE_CANCEL,restore?_("Restore"):_("Delete"),GTK_RESPONSE_ACCEPT,nullptr);struct Payload{std::string action,path;};auto* p=new Payload{action,path};g_signal_connect(dialog,"response",G_CALLBACK(+[](GtkDialog* d,int response,gpointer data){auto* p=static_cast<Payload*>(data);if(response==GTK_RESPONSE_ACCEPT){auto action=p->action;auto path=p->path;run_async([action,path](){return pdm_backup_action_json(action.c_str(),path.c_str());},action=="restore"?_("Restored: "):_("Deleted: "),false);}delete p;gtk_window_destroy(GTK_WINDOW(d));}),p);gtk_window_present(GTK_WINDOW(dialog));}
 GtkWidget* page_shell() {
