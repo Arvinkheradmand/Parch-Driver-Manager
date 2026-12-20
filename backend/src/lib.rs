@@ -1264,19 +1264,28 @@ fn set_module_blacklist(module: &str, disable: bool) -> Result<Vec<(String, Opti
 
     for path in paths {
         if host_command("test", &["-L", path]).status.success() {
-            let _ = rollback_module_blacklist(&changes);
-            return Err(format!("The module blacklist path {path} is a symbolic link; it was left untouched."));
+            let rollback = rollback_module_blacklist(&changes);
+            return Err(match rollback {
+                Ok(()) => format!("The module blacklist path {path} is a symbolic link; it was left untouched. Earlier changes were rolled back."),
+                Err(error) => format!("The module blacklist path {path} is a symbolic link; rollback of earlier changes failed: {error}"),
+            });
         }
         let exists = host_command("test", &["-e", path]).status.success();
         if exists && !host_command("test", &["-f", path]).status.success() {
-            let _ = rollback_module_blacklist(&changes);
-            return Err(format!("The module blacklist path {path} is not a regular file; it was left untouched."));
+            let rollback = rollback_module_blacklist(&changes);
+            return Err(match rollback {
+                Ok(()) => format!("The module blacklist path {path} is not a regular file; it was left untouched. Earlier changes were rolled back."),
+                Err(error) => format!("The module blacklist path {path} is not a regular file; rollback of earlier changes failed: {error}"),
+            });
         }
         let previous = if exists {
             let output = host_command("cat", &[path]);
             if !output.status.success() {
-                let _ = rollback_module_blacklist(&changes);
-                return Err(format!("Could not safely read module blacklist file {path}"));
+                let rollback = rollback_module_blacklist(&changes);
+                return Err(match rollback {
+                    Ok(()) => format!("Could not safely read module blacklist file {path}; earlier changes were rolled back."),
+                    Err(error) => format!("Could not safely read module blacklist file {path}; rollback of earlier changes failed: {error}"),
+                });
             }
             String::from_utf8_lossy(&output.stdout).into_owned()
         } else {
