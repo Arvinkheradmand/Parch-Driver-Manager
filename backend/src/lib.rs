@@ -794,6 +794,44 @@ fn operation_plan(action: &str, id: usize) -> String {
     )
 }
 
+fn ensure_nvidia_dkms_ready() -> Result<(), String> {
+    let installed = installed_packages();
+    if !installed.contains("dkms") {
+        return Err("The NVIDIA DKMS package is installed, but DKMS itself is missing".into());
+    }
+    let kernel = host_file_text("/proc/sys/kernel/osrelease").trim().to_owned();
+    let headers = running_kernel_header_package();
+    if headers.is_empty() || !installed.contains(&headers) {
+        return Err(format!("The NVIDIA package is installed, but matching kernel headers for {kernel} are missing"));
+    }
+    let status = host_command("dkms", &["status"]);
+    if !status.status.success() {
+        return Err("Could not read DKMS status after NVIDIA installation".into());
+    }
+    let is_installed = |text: &str| {
+        text.lines().any(|line| {
+            line.trim_start().starts_with("nvidia/")
+                && line.contains(&kernel)
+                && line.to_ascii_lowercase().contains(": installed")
+        })
+    };
+    let before = output_text(&status);
+    if is_installed(&before) {
+        return Ok(());
+    }
+    privileged(&["/usr/bin/dkms", "autoinstall"], None)
+        .map_err(|error| format!("NVIDIA DKMS build failed: {error}"))?;
+    let after = host_command("dkms", &["status"]);
+    if !after.status.success() {
+        return Err("DKMS completed but NVIDIA status could not be queried".into());
+    }
+    let after_text = output_text(&after);
+    if !is_installed(&after_text) {
+        return Err(format!("NVIDIA DKMS did not reach the installed state for running kernel {kernel}. Check DKMS logs and kernel headers."));
+    }
+    Ok(())
+}
+
 fn nvidia_post_transaction(action: &str) -> Result<(), String> {
     const CONFIG: &str = "/etc/modprobe.d/parch-driver-manager-nvidia.conf";
     const MARKER: &str = "# Managed by Parch Driver Manager";
@@ -901,6 +939,11 @@ fn operate(action: &str, id: usize, token: &str) -> String {
                     Ok(()) => format!("Packages were installed and verified, but profile service activation failed: {error}. Previous service states were restored."),
                     Err(rollback_error) => format!("Packages were installed and verified, but profile service activation failed: {error}. Restoring previous service states also failed: {rollback_error}"),
                 });
+            }
+        }
+        if action == "install" && profile.name.starts_with("NVIDIA") {
+            if let Err(error) = ensure_nvidia_dkms_ready() {
+                return result(false, &format!("NVIDIA packages were installed, but the kernel module is not ready: {error}"));
             }
         }
         if profile.name.starts_with("NVIDIA") {
