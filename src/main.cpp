@@ -36,6 +36,7 @@ struct AppState {
     bool busy{};
     guint pulse_id{};
     std::string logs;
+    std::string log_filter;
     std::thread worker;
     std::atomic<bool> shutting_down{false};
 };
@@ -76,14 +77,32 @@ void load_logs(){
     const std::string path=log_file_path();gchar* contents=nullptr;gsize length=0;
     if(!path.empty()&&g_file_get_contents(path.c_str(),&contents,&length,nullptr)&&contents){state.logs.assign(contents,length);g_free(contents);}
 }
+void update_log_buffer(){
+    if(!state.log_buffer)return;
+    if(state.log_filter.empty()){
+        gtk_text_buffer_set_text(state.log_buffer,state.logs.c_str(),static_cast<gint>(state.logs.size()));
+        return;
+    }
+    gchar* query=g_utf8_casefold(state.log_filter.c_str(),-1);
+    std::string filtered;
+    std::istringstream lines(state.logs);
+    std::string line;
+    while(std::getline(lines,line)){
+        gchar* folded=g_utf8_casefold(line.c_str(),-1);
+        const bool matches=folded&&query&&g_strstr_len(folded,-1,query);
+        g_free(folded);
+        if(matches){filtered+=line;filtered+='\n';}
+    }
+    g_free(query);
+    gtk_text_buffer_set_text(state.log_buffer,filtered.c_str(),static_cast<gint>(filtered.size()));
+}
 void log_line(const std::string& text) {
     GDateTime* now=g_date_time_new_now_local();gchar* stamp=now?g_date_time_format(now,"[%H:%M:%S] "):nullptr;if(now)g_date_time_unref(now);
     state.logs+=(stamp?stamp:"")+text+"\n";
     if(state.logs.size()>65536){auto pos=state.logs.find('\n',state.logs.size()-32768);if(pos!=std::string::npos)state.logs.erase(0,pos+1);}
     save_logs();
-    if(!state.log_buffer){g_free(stamp);return;}
-    GtkTextIter end;gtk_text_buffer_get_end_iter(state.log_buffer,&end);
-    gtk_text_buffer_insert(state.log_buffer,&end,stamp?stamp:"",-1);gtk_text_buffer_insert(state.log_buffer,&end,text.c_str(),-1);gtk_text_buffer_insert(state.log_buffer,&end,"\n",1);g_free(stamp);
+    g_free(stamp);
+    update_log_buffer();
 }
 void toast(const std::string& text) {
     AdwToastOverlay* overlay=ADW_TOAST_OVERLAY(gtk_widget_get_parent(GTK_WIDGET(state.split)));
@@ -565,18 +584,16 @@ gtk_box_append(GTK_BOX(header),copy);
 GtkWidget* save=gtk_button_new_with_label(_("Save Logs"));
 g_signal_connect(save,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){save_text_dialog(_("Save operation logs"),"parch-driver-manager-logs.txt",state.logs);}),nullptr);
 gtk_box_append(GTK_BOX(header),save);
-GtkWidget* clear=gtk_button_new_with_label(_("Clear Logs"));g_signal_connect(clear,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){state.logs.clear();save_logs();gtk_text_buffer_set_text(state.log_buffer,"",0);}),nullptr);gtk_box_append(GTK_BOX(header),clear);gtk_box_append(GTK_BOX(box),header);
+GtkWidget* clear=gtk_button_new_with_label(_("Clear Logs"));g_signal_connect(clear,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){state.logs.clear();save_logs();update_log_buffer();}),nullptr);gtk_box_append(GTK_BOX(header),clear);gtk_box_append(GTK_BOX(box),header);
 GtkWidget* search=gtk_entry_new();
 gtk_entry_set_placeholder_text(GTK_ENTRY(search),_("Search logs"));
+state.log_filter.clear();
 g_signal_connect(search,"changed",G_CALLBACK(+[](GtkEditable* entry,gpointer){
-    const char* query=gtk_editable_get_text(GTK_EDITABLE(entry));
-    if(!query||!*query)return;
-    GtkTextIter start,match_start,match_end;
-    gtk_text_buffer_get_start_iter(state.log_buffer,&start);
-    if(gtk_text_iter_forward_search(&start,query,GTK_TEXT_SEARCH_CASE_INSENSITIVE,&match_start,&match_end,nullptr)){
-        gtk_text_buffer_select_range(state.log_buffer,&match_start,&match_end);
-    }
+    const char* query=gtk_editable_get_text(entry);
+    state.log_filter=query?query:"";
+    update_log_buffer();
 }),nullptr);
+update_log_buffer();
 gtk_box_append(GTK_BOX(box),search);
 GtkWidget* frame=gtk_scrolled_window_new();gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(frame),360);gtk_widget_add_css_class(frame,"card");GtkWidget* view=gtk_text_view_new();gtk_text_view_set_editable(GTK_TEXT_VIEW(view),FALSE);gtk_text_view_set_monospace(GTK_TEXT_VIEW(view),TRUE);gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(view),GTK_WRAP_WORD_CHAR);gtk_text_view_set_top_margin(GTK_TEXT_VIEW(view),12);gtk_text_view_set_bottom_margin(GTK_TEXT_VIEW(view),12);gtk_text_view_set_left_margin(GTK_TEXT_VIEW(view),12);gtk_text_view_set_right_margin(GTK_TEXT_VIEW(view),12);state.log_buffer=gtk_text_view_get_buffer(GTK_TEXT_VIEW(view));gtk_text_buffer_set_text(state.log_buffer,state.logs.c_str(),-1);gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(frame),view);gtk_box_append(GTK_BOX(box),frame);gtk_stack_add_named(state.stack,scroll,"Logs");}
 void update_sidebar();
