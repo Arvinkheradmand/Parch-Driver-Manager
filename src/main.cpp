@@ -738,7 +738,14 @@ void profile_page(const char* category,const char* title,const char* description
                 GtkWidget* remove=gtk_button_new_with_label(_("Remove"));
                 gtk_widget_add_css_class(remove,"destructive-action");
                 gtk_widget_add_css_class(remove,"pill");
-                g_signal_connect_data(remove,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){auto* selected=static_cast<Profile*>(data);confirm_action(GTK_WINDOW(state.window),_("Remove driver?"),_("This will remove the selected driver packages."),"remove",selected->id);}),new Profile(profile),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);
+                g_signal_connect_data(remove,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){
+                    auto* selected=static_cast<Profile*>(data);
+                    const char* warning=selected->category=="Network"?_("This will stop related network services and remove the selected packages. Your network connection may be interrupted."):
+                        selected->category=="Audio"?_("This will stop related audio services and remove the selected packages. Audio playback may be interrupted."):
+                        selected->category=="Bluetooth"?_("This will stop the Bluetooth service and remove the selected packages."):
+                        _("This will remove the selected driver packages.");
+                    confirm_action(GTK_WINDOW(state.window),_("Remove driver?"),warning,"remove",selected->id);
+                }),new Profile(profile),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);
                 gtk_flow_box_append(GTK_FLOW_BOX(actions),remove);
             }else if(profile.source=="aur-review"){
                 GtkWidget* review=gtk_button_new_with_label(_("Review AUR PKGBUILD"));
