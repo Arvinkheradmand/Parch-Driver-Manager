@@ -180,6 +180,22 @@ std::vector<Profile> parse_profiles(char* raw) {
     return out;
 }
 
+std::string shared_packages_preview(const Profile& selected){
+    std::istringstream selected_stream(selected.packages);
+    std::string package,shared;
+    while(selected_stream>>package){
+        bool used_elsewhere=false;
+        for(const auto& other:state.profiles){
+            if(other.id==selected.id||!other.installed)continue;
+            std::istringstream other_stream(other.packages);
+            std::string required;
+            while(other_stream>>required){if(required==package){used_elsewhere=true;break;}}
+            if(used_elsewhere)break;
+        }
+        if(used_elsewhere){if(!shared.empty())shared+=", ";shared+=package;}
+    }
+    return shared;
+}
 void profile_page(const char* category,const char* title,const char* description,JsonObject* root) {
     GtkWidget* scroll=page_shell();
     GtkWidget* box=GTK_WIDGET(g_object_get_data(G_OBJECT(scroll),"page-box"));
@@ -284,7 +300,7 @@ void profile_page(const char* category,const char* title,const char* description
                 GtkWidget* remove=gtk_button_new_with_label(_("Remove"));
                 gtk_widget_add_css_class(remove,"destructive-action");
                 gtk_widget_add_css_class(remove,"pill");
-                g_signal_connect_data(remove,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){auto* selected=static_cast<Profile*>(data);const std::string preview=std::string(_("This will remove the selected driver packages."))+"\n\n"+_("Packages: ")+selected->packages;confirm_action(GTK_WINDOW(state.window),_("Remove driver?"),preview.c_str(),"remove",selected->id);}),new Profile(profile),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);
+                g_signal_connect_data(remove,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){auto* selected=static_cast<Profile*>(data);std::string preview=std::string(_("This will remove the selected driver packages."))+"\n\n"+_("Packages: ")+selected->packages;const std::string shared=shared_packages_preview(*selected);if(!shared.empty())preview+="\n\n"+_("Shared packages will be kept: ")+shared;confirm_action(GTK_WINDOW(state.window),_("Remove driver?"),preview.c_str(),"remove",selected->id);}),new Profile(profile),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);
                 gtk_box_append(GTK_BOX(actions),remove);
                 if(!profile.module.empty()){
                     GtkWidget* toggle=gtk_button_new_with_label(profile.module_disabled?_("Enable"):_("Disable"));
@@ -296,7 +312,7 @@ void profile_page(const char* category,const char* title,const char* description
                 GtkWidget* install=gtk_button_new_with_label(_("Install"));
                 gtk_widget_add_css_class(install,"suggested-action");
                 gtk_widget_add_css_class(install,"pill");
-                g_signal_connect_data(install,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){auto* selected=static_cast<Profile*>(data);const std::string preview=std::string(_("Required packages will be installed using the system package manager."))+"\n\n"+_("Packages: ")+selected->packages;confirm_action(GTK_WINDOW(state.window),_("Install driver?"),preview.c_str(),"install",selected->id);}),new Profile(profile),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);
+                g_signal_connect_data(install,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){auto* selected=static_cast<Profile*>(data);std::string preview=std::string(_("Required packages will be installed using the system package manager."))+"\n\n"+_("Packages: ")+selected->packages;const std::string shared=shared_packages_preview(*selected);if(!shared.empty())preview+="\n\n"+_("Already shared with installed profiles: ")+shared;confirm_action(GTK_WINDOW(state.window),_("Install driver?"),preview.c_str(),"install",selected->id);}),new Profile(profile),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);
                 gtk_box_append(GTK_BOX(actions),install);
             }
             adw_action_row_add_suffix(ADW_ACTION_ROW(row),actions);
