@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 #include <thread>
-#include <functional>
+#include <functional>\n#include <iomanip>\n#include <sstream>
 
 namespace {
 constexpr const char* APP_ID = "com.parchlinux.DriverManager";
@@ -216,9 +216,79 @@ void info_page(JsonObject* root){
     gtk_stack_add_named(state.stack,scroll,"System Info");
 }
 void refresh_backups();
-void backup_page(){GtkWidget* scroll=page_shell();GtkWidget* box=GTK_WIDGET(g_object_get_data(G_OBJECT(scroll),"page-box"));GtkWidget* actions=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);GtkWidget* create=gtk_button_new_with_label(_("Create Backup"));gtk_widget_add_css_class(create,"suggested-action");g_signal_connect(create,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){run_async([](){return pdm_backup_create_json();},_("Backup created: "),false);}),nullptr);gtk_box_append(GTK_BOX(actions),create);GtkWidget* restore=gtk_button_new_with_label(_("Restore Selected"));g_signal_connect(restore,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){if(state.selected_backup.empty()){toast(_("Select a backup first"));return;}confirm_backup("restore",state.selected_backup);}),nullptr);gtk_box_append(GTK_BOX(actions),restore);GtkWidget* del=gtk_button_new_with_label(_("Delete Selected"));gtk_widget_add_css_class(del,"destructive-action");g_signal_connect(del,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){if(state.selected_backup.empty()){toast(_("Select a backup first"));return;}confirm_backup("delete",state.selected_backup);}),nullptr);gtk_box_append(GTK_BOX(actions),del);gtk_box_append(GTK_BOX(box),actions);
-    GtkWidget* group=adw_preferences_group_new();adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(group),_("Driver Backups"));state.backup_list=GTK_LIST_BOX(gtk_list_box_new());gtk_list_box_set_selection_mode(state.backup_list,GTK_SELECTION_SINGLE);gtk_widget_add_css_class(GTK_WIDGET(state.backup_list),"boxed-list");g_signal_connect(state.backup_list,"row-selected",G_CALLBACK(+[](GtkListBox*,GtkListBoxRow* row){state.selected_backup.clear();if(row){const char* path=static_cast<const char*>(g_object_get_data(G_OBJECT(row),"backup-path"));if(path)state.selected_backup=path;}}),nullptr);adw_preferences_group_add(ADW_PREFERENCES_GROUP(group),GTK_WIDGET(state.backup_list));gtk_box_append(GTK_BOX(box),group);gtk_stack_add_named(state.stack,scroll,"Backup");refresh_backups();}
-void refresh_backups(){if(!state.backup_list)return;GtkWidget* child=gtk_widget_get_first_child(GTK_WIDGET(state.backup_list));while(child){GtkWidget* next=gtk_widget_get_next_sibling(child);gtk_list_box_remove(state.backup_list,child);child=next;}JsonNode* n=parse_json(pdm_backup_list_json());if(n&&JSON_NODE_HOLDS_ARRAY(n)){JsonArray* a=json_node_get_array(n);for(guint i=0;i<json_array_get_length(a);++i){JsonObject* o=json_array_get_object_element(a,i);GtkWidget* row=adw_action_row_new();std::string name=member(o,"name"),path=member(o,"path");adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row),name.c_str());adw_action_row_set_subtitle(ADW_ACTION_ROW(row),(std::string(member(o,"driver_count","0"))+" "+_("drivers")+" • "+member(o,"date")+" • "+member(o,"size_bytes","0")+" B").c_str());g_object_set_data_full(G_OBJECT(row),"backup-path",g_strdup(path.c_str()),g_free);gtk_list_box_append(state.backup_list,row);}json_node_unref(n);}if(gtk_widget_get_first_child(GTK_WIDGET(state.backup_list))==nullptr){GtkWidget* row=adw_action_row_new();adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row),_("No backups found"));gtk_list_box_append(state.backup_list,row);}}
+std::string human_size(const std::string& raw){
+    try{
+        double value=std::stod(raw);
+        const char* units[]={"B","KB","MB","GB","TB"};
+        guint index=0;
+        while(value>=1024.0&&index<4){value/=1024.0;++index;}
+        std::ostringstream out;out<<std::fixed<<std::setprecision(index?1:0)<<value<<" "<<units[index];return out.str();
+    }catch(...){return raw+" B";}
+}
+void backup_page(){
+    GtkWidget* scroll=page_shell();
+    GtkWidget* box=GTK_WIDGET(g_object_get_data(G_OBJECT(scroll),"page-box"));
+    GtkWidget* operations=adw_preferences_group_new();
+    adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(operations),_("Backup Operations"));
+    adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(operations),_("Create, restore or remove a driver package snapshot."));
+    GtkWidget* actions=gtk_flow_box_new();
+    gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(actions),GTK_SELECTION_NONE);
+    gtk_flow_box_set_min_children_per_line(GTK_FLOW_BOX(actions),1);
+    gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(actions),3);
+    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(actions),8);
+    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(actions),8);
+    gtk_flow_box_set_homogeneous(GTK_FLOW_BOX(actions),TRUE);
+    GtkWidget* create=gtk_button_new_with_label(_("Create Backup"));
+    gtk_widget_add_css_class(create,"suggested-action");
+    g_signal_connect(create,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){run_async([](){return pdm_backup_create_json();},_("Backup created: "),false);}),nullptr);
+    gtk_flow_box_insert(GTK_FLOW_BOX(actions),create,-1);
+    GtkWidget* restore=gtk_button_new_with_label(_("Restore Selected"));
+    g_signal_connect(restore,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){if(state.selected_backup.empty()){toast(_("Select a backup first"));return;}confirm_backup("restore",state.selected_backup);}),nullptr);
+    gtk_flow_box_insert(GTK_FLOW_BOX(actions),restore,-1);
+    GtkWidget* del=gtk_button_new_with_label(_("Delete Selected"));
+    gtk_widget_add_css_class(del,"destructive-action");
+    g_signal_connect(del,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){if(state.selected_backup.empty()){toast(_("Select a backup first"));return;}confirm_backup("delete",state.selected_backup);}),nullptr);
+    gtk_flow_box_insert(GTK_FLOW_BOX(actions),del,-1);
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(operations),actions);
+    gtk_box_append(GTK_BOX(box),operations);
+    GtkWidget* group=adw_preferences_group_new();
+    adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(group),_("Existing Backups"));
+    adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(group),_("Select a snapshot to restore or delete it."));
+    state.backup_list=GTK_LIST_BOX(gtk_list_box_new());
+    gtk_list_box_set_selection_mode(state.backup_list,GTK_SELECTION_SINGLE);
+    gtk_widget_add_css_class(GTK_WIDGET(state.backup_list),"boxed-list");
+    g_signal_connect(state.backup_list,"row-selected",G_CALLBACK(+[](GtkListBox*,GtkListBoxRow* row,gpointer){state.selected_backup.clear();if(row){GtkWidget* child=gtk_list_box_row_get_child(row);const char* path=static_cast<const char*>(g_object_get_data(G_OBJECT(child),"backup-path"));if(path)state.selected_backup=path;}}),nullptr);
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(group),GTK_WIDGET(state.backup_list));
+    gtk_box_append(GTK_BOX(box),group);
+    gtk_stack_add_named(state.stack,scroll,"Backup");
+    refresh_backups();
+}
+void refresh_backups(){
+    if(!state.backup_list)return;
+    GtkWidget* child=gtk_widget_get_first_child(GTK_WIDGET(state.backup_list));
+    while(child){GtkWidget* next=gtk_widget_get_next_sibling(child);gtk_list_box_remove(state.backup_list,child);child=next;}
+    JsonNode* n=parse_json(pdm_backup_list_json());
+    if(n&&JSON_NODE_HOLDS_ARRAY(n)){
+        JsonArray* a=json_node_get_array(n);
+        for(guint i=0;i<json_array_get_length(a);++i){
+            JsonObject* o=json_array_get_object_element(a,i);
+            GtkWidget* row=adw_action_row_new();
+            const std::string name=member(o,"name"),path=member(o,"path");
+            adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row),name.c_str());
+            const std::string subtitle=member(o,"driver_count","0")+" "+_("drivers")+" • "+member(o,"date")+" • "+human_size(member(o,"size_bytes","0"));
+            adw_action_row_set_subtitle(ADW_ACTION_ROW(row),subtitle.c_str());
+            g_object_set_data_full(G_OBJECT(row),"backup-path",g_strdup(path.c_str()),g_free);
+            gtk_list_box_append(state.backup_list,row);
+        }
+        json_node_unref(n);
+    }
+    if(gtk_widget_get_first_child(GTK_WIDGET(state.backup_list))==nullptr){
+        GtkWidget* row=adw_action_row_new();
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row),_("No backups found"));
+        adw_action_row_set_subtitle(ADW_ACTION_ROW(row),_("Create a backup to preserve the installed driver package list."));
+        gtk_list_box_append(state.backup_list,row);
+    }
+}
 void logs_page(){GtkWidget* scroll=page_shell();GtkWidget* box=GTK_WIDGET(g_object_get_data(G_OBJECT(scroll),"page-box"));GtkWidget* header=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);GtkWidget* label=gtk_label_new(_("Operation Log"));gtk_widget_add_css_class(label,"title-3");gtk_widget_set_hexpand(label,TRUE);gtk_label_set_xalign(GTK_LABEL(label),0);gtk_box_append(GTK_BOX(header),label);GtkWidget* clear=gtk_button_new_with_label(_("Clear Logs"));g_signal_connect(clear,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){state.logs.clear();gtk_text_buffer_set_text(state.log_buffer,"",0);}),nullptr);gtk_box_append(GTK_BOX(header),clear);gtk_box_append(GTK_BOX(box),header);GtkWidget* frame=gtk_scrolled_window_new();gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(frame),360);gtk_widget_add_css_class(frame,"card");GtkWidget* view=gtk_text_view_new();gtk_text_view_set_editable(GTK_TEXT_VIEW(view),FALSE);gtk_text_view_set_monospace(GTK_TEXT_VIEW(view),TRUE);gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(view),GTK_WRAP_WORD_CHAR);gtk_text_view_set_top_margin(GTK_TEXT_VIEW(view),12);gtk_text_view_set_bottom_margin(GTK_TEXT_VIEW(view),12);gtk_text_view_set_left_margin(GTK_TEXT_VIEW(view),12);gtk_text_view_set_right_margin(GTK_TEXT_VIEW(view),12);state.log_buffer=gtk_text_view_get_buffer(GTK_TEXT_VIEW(view));gtk_text_buffer_set_text(state.log_buffer,state.logs.c_str(),-1);gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(frame),view);gtk_box_append(GTK_BOX(box),frame);gtk_stack_add_named(state.stack,scroll,"Logs");}
 void update_sidebar();
 void refresh_all(){
@@ -296,7 +366,7 @@ GtkWidget* settings_menu(){GtkWidget* pop=gtk_popover_new();GtkWidget* box=gtk_b
     for(auto [label,value]:themes){GtkWidget* b=gtk_button_new_with_label(label);gtk_widget_add_css_class(b,"flat");g_signal_connect(b,"clicked",G_CALLBACK(+[](GtkButton* b,gpointer data){save_pref("theme",static_cast<const char*>(data));apply_theme();gtk_popover_popdown(GTK_POPOVER(gtk_widget_get_ancestor(GTK_WIDGET(b),GTK_TYPE_POPOVER)));}),const_cast<char*>(value));gtk_box_append(GTK_BOX(box),b);}
     GtkWidget* divider=gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);gtk_box_append(GTK_BOX(box),divider);GtkWidget* lang=gtk_label_new(_("Language (restart required)"));gtk_label_set_xalign(GTK_LABEL(lang),0);gtk_box_append(GTK_BOX(box),lang);
     const std::array<std::pair<const char*,const char*>,2> languages{{{"English","en"},{"فارسی","fa"}}};for(auto [label,value]:languages){GtkWidget* b=gtk_button_new_with_label(label);gtk_widget_add_css_class(b,"flat");g_signal_connect(b,"clicked",G_CALLBACK(+[](GtkButton* b,gpointer data){save_pref("language",static_cast<const char*>(data));gtk_popover_popdown(GTK_POPOVER(gtk_widget_get_ancestor(GTK_WIDGET(b),GTK_TYPE_POPOVER)));toast(_("Restart the application to apply the language change."));}),const_cast<char*>(value));gtk_box_append(GTK_BOX(box),b);}
-    gtk_box_append(GTK_BOX(box),gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));GtkWidget* about=gtk_button_new_with_label(_("About Parch Driver Manager"));gtk_widget_add_css_class(about,"flat");g_signal_connect(about,"clicked",G_CALLBACK(+[](GtkButton* b,gpointer){AdwAboutWindow* w=ADW_ABOUT_WINDOW(adw_about_window_new());adw_about_window_set_application_name(w,_("Parch Driver Manager"));adw_about_window_set_application_icon(w,APP_ID);adw_about_window_set_version(w,"2.0.0");adw_about_window_set_developer_name(w,"Parch GNU/Linux");adw_about_window_set_website(w,"https://github.com/Arvinkheradmand/Parch-Driver-Manager");adw_about_window_set_issue_url(w,"https://github.com/Arvinkheradmand/Parch-Driver-Manager/issues");adw_about_window_set_license_type(w,GTK_LICENSE_GPL_3_0);gtk_window_set_transient_for(GTK_WINDOW(w),GTK_WINDOW(state.window));gtk_window_present(GTK_WINDOW(w));}),nullptr);gtk_box_append(GTK_BOX(box),about);GtkWidget* quit=gtk_button_new_with_label(_("Quit"));gtk_widget_add_css_class(quit,"flat");g_signal_connect(quit,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){g_application_quit(G_APPLICATION(state.app));}),nullptr);gtk_box_append(GTK_BOX(box),quit);
+    gtk_box_append(GTK_BOX(box),gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));GtkWidget* shortcuts=gtk_button_new_with_label(_("Keyboard Shortcuts"));gtk_widget_add_css_class(shortcuts,"flat");g_signal_connect(shortcuts,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){GtkWidget* d=gtk_message_dialog_new(GTK_WINDOW(state.window),GTK_DIALOG_MODAL,GTK_MESSAGE_INFO,GTK_BUTTONS_CLOSE,"%s",_("Keyboard Shortcuts"));gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(d),"%s",_("Ctrl + R  Refresh hardware\nCtrl + Q  Quit application"));g_signal_connect(d,"response",G_CALLBACK(+[](GtkDialog* dialog,int,gpointer){gtk_window_destroy(GTK_WINDOW(dialog));}),nullptr);gtk_window_present(GTK_WINDOW(d));}),nullptr);gtk_box_append(GTK_BOX(box),shortcuts);GtkWidget* about=gtk_button_new_with_label(_("About Parch Driver Manager"));gtk_widget_add_css_class(about,"flat");g_signal_connect(about,"clicked",G_CALLBACK(+[](GtkButton* b,gpointer){AdwAboutWindow* w=ADW_ABOUT_WINDOW(adw_about_window_new());adw_about_window_set_application_name(w,_("Parch Driver Manager"));adw_about_window_set_application_icon(w,APP_ID);adw_about_window_set_version(w,"2.0.0");adw_about_window_set_developer_name(w,"Parch GNU/Linux");adw_about_window_set_website(w,"https://github.com/Arvinkheradmand/Parch-Driver-Manager");adw_about_window_set_issue_url(w,"https://github.com/Arvinkheradmand/Parch-Driver-Manager/issues");adw_about_window_set_license_type(w,GTK_LICENSE_GPL_3_0);gtk_window_set_transient_for(GTK_WINDOW(w),GTK_WINDOW(state.window));gtk_window_present(GTK_WINDOW(w));}),nullptr);gtk_box_append(GTK_BOX(box),about);GtkWidget* quit=gtk_button_new_with_label(_("Quit"));gtk_widget_add_css_class(quit,"flat");g_signal_connect(quit,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){g_application_quit(G_APPLICATION(state.app));}),nullptr);gtk_box_append(GTK_BOX(box),quit);
     gtk_popover_set_child(GTK_POPOVER(pop),box);return pop;
 }
 void apply_css();
