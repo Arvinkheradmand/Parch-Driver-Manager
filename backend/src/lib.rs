@@ -126,7 +126,7 @@ fn matching_kernel_headers()->Result<Vec<String>,String>{
     let kernel=kernel_release();
     if !kernel.is_empty()&&Path::new("/usr/lib/modules").join(&kernel).join("build").exists(){return Ok(Vec::new());}
     let installed=installed_packages();
-    let mappings=[("linux","linux-headers"),("linux-lts","linux-lts-headers"),("linux-zen","linux-zen-headers"),("linux-hardened","linux-hardened-headers"),("linux-cachyos","linux-cachyos-headers"),("linux-cachyos-lts","linux-cachyos-lts-headers"),("linux-parch","linux-parch-headers")];
+    let mappings=[("linux","linux-headers"),("linux-lts","linux-lts-headers"),("linux-zen","linux-zen-headers"),("linux-hardened","linux-hardened-headers"),("linux-cachyos","linux-cachyos-headers"),("linux-cachyos-lts","linux-cachyos-lts-headers"),("linux-cachyos-bore","linux-cachyos-bore-headers"),("linux-cachyos-server","linux-cachyos-server-headers"),("linux-cachyos-hardened","linux-cachyos-hardened-headers"),("linux-cachyos-rc","linux-cachyos-rc-headers"),("linux-parch","linux-parch-headers"),("linux-xanmod","linux-xanmod-headers")];
     let headers:Vec<String>=mappings.iter().filter(|(kernel_pkg,_)|installed.contains(*kernel_pkg)).map(|(_,header)|(*header).to_string()).collect();
     if headers.is_empty(){Err(format!("Cannot identify matching kernel headers for running kernel {kernel}. Install the exact headers package for this kernel before using a DKMS driver."))}else{Ok(headers)}
 }
