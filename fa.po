@@ -908,3 +908,72 @@ msgstr "تمام بسته‌های این پروفایل با پروفایل‌�
  
 msgid "Partially installed"
 msgstr "نصب‌شده به‌صورت ناقص"
+
+msgid "NVIDIA Open Kernel Modules"
+msgstr "ماژول‌های هسته متن‌باز انویدیا"
+
+msgid "NVIDIA Proprietary DKMS"
+msgstr "درایور اختصاصی انویدیا (DKMS)"
+
+msgid "AMD Open Source"
+msgstr "درایور متن‌باز AMD"
+
+msgid "Intel Open Source"
+msgstr "درایور متن‌باز Intel"
+
+msgid "NetworkManager"
+msgstr "NetworkManager (مدیریت شبکه)"
+
+msgid "iwd + NetworkManager"
+msgstr "iwd و NetworkManager"
+
+msgid "Broadcom Wi-Fi (broadcom-wl)"
+msgstr "وای‌فای Broadcom (broadcom-wl)"
+
+msgid "RTL8821CE Wi-Fi"
+msgstr "وای‌فای RTL8821CE"
+
+msgid "PipeWire Audio"
+msgstr "سامانه صوتی PipeWire"
+
+msgid "Parch Bluetooth Stack"
+msgstr "بسته بلوتوث پارچ"
+
+msgid "BlueZ + KDE Bluedevil"
+msgstr "BlueZ و Bluedevil برای KDE"
+
+msgid "BlueZ + Blueman"
+msgstr "BlueZ و Blueman"
+
+msgid "Open-source NVIDIA GPU driver (nvidia-open)"
+msgstr "درایور متن‌باز کارت گرافیک NVIDIA (nvidia-open)"
+
+msgid "Proprietary NVIDIA kernel module built for the running kernel with DKMS"
+msgstr "ماژول اختصاصی NVIDIA که با DKMS برای کرنل جاری ساخته می‌شود"
+
+msgid "Open-source AMDGPU stack (Mesa, Xorg and Vulkan)"
+msgstr "مجموعه درایور متن‌باز AMDGPU شامل Mesa، Xorg و Vulkan"
+
+msgid "Open-source Intel graphics stack (Mesa, Xorg and Vulkan)"
+msgstr "مجموعه گرافیکی متن‌باز Intel شامل Mesa، Xorg و Vulkan"
+
+msgid "NetworkManager, connection editor and basic networking tools"
+msgstr "NetworkManager، ویرایشگر اتصال و ابزارهای پایه شبکه"
+
+msgid "Broadcom proprietary Wi-Fi driver via DKMS"
+msgstr "درایور اختصاصی وای‌فای Broadcom با استفاده از DKMS"
+
+msgid "Realtek RTL8821CE driver"
+msgstr "درایور Realtek RTL8821CE"
+
+msgid "PipeWire with ALSA, PulseAudio compatibility and WirePlumber"
+msgstr "PipeWire همراه با ALSA، سازگاری PulseAudio و WirePlumber"
+
+msgid "Parch Bluetooth meta-package with BlueZ and Bluedevil"
+msgstr "بسته یکپارچه بلوتوث پارچ همراه با BlueZ و Bluedevil"
+
+msgid "Standard Bluetooth stack with KDE integration"
+msgstr "مجموعه استاندارد بلوتوث با یکپارچه‌سازی KDE"
+
+msgid "Standard Bluetooth stack with GTK Blueman"
+msgstr "مجموعه استاندارد بلوتوث همراه با Blueman مبتنی بر GTK"
