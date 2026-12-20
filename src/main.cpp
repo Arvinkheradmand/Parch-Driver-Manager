@@ -5,6 +5,7 @@
 #include <glib/gi18n.h>
 #include <libintl.h>
 #include <algorithm>
+#include <atomic>
 #include <clocale>
 #include <array>
 #include <string>
@@ -34,6 +35,8 @@ struct AppState {
     bool busy{};
     guint pulse_id{};
     std::string logs;
+    std::thread worker;
+    std::atomic<bool> shutting_down{false};
 };
 AppState state;
 GKeyFile* preferences=nullptr;
@@ -56,9 +59,29 @@ std::string member(JsonObject* o,const char* key,const char* fallback="Unknown")
     if(JSON_NODE_HOLDS_VALUE(n)) { if(json_node_get_value_type(n)==G_TYPE_STRING)return json_node_get_string(n); if(json_node_get_value_type(n)==G_TYPE_BOOLEAN)return json_node_get_boolean(n)?"true":"false"; if(json_node_get_value_type(n)==G_TYPE_INT64||json_node_get_value_type(n)==G_TYPE_INT)return std::to_string(json_node_get_int(n)); if(json_node_get_value_type(n)==G_TYPE_DOUBLE)return std::to_string(json_node_get_double(n)); }
     return fallback;
 }
+std::string log_file_path(){
+    const char* custom=g_getenv("PARCH_DM_CACHE_DIR");
+    gchar* directory=custom?g_strdup(custom):g_build_filename(g_get_user_cache_dir(),"parch-driver-manager",nullptr);
+    g_mkdir_with_parents(directory,0700);
+    gchar* path=g_build_filename(directory,"parch-dm.log",nullptr);
+    std::string result=path?path:"";
+    g_free(path);g_free(directory);return result;
+}
+void save_logs(){
+    const std::string path=log_file_path();
+    if(!path.empty())g_file_set_contents(path.c_str(),state.logs.data(),static_cast<gssize>(state.logs.size()),nullptr);
+}
+void load_logs(){
+    const std::string path=log_file_path();gchar* contents=nullptr;gsize length=0;
+    if(!path.empty()&&g_file_get_contents(path.c_str(),&contents,&length,nullptr)&&contents){state.logs.assign(contents,length);g_free(contents);}
+}
 void log_line(const std::string& text) {
-    GDateTime* now=g_date_time_new_now_local();gchar* stamp=g_date_time_format(now,"[%H:%M:%S] ");g_date_time_unref(now);state.logs+=(stamp?stamp:"")+text+"\n";if(state.logs.size()>65536){auto pos=state.logs.find('\n',state.logs.size()-32768);if(pos!=std::string::npos)state.logs.erase(0,pos+1);}
-    if(!state.log_buffer){g_free(stamp);return;} GtkTextIter end;gtk_text_buffer_get_end_iter(state.log_buffer,&end);
+    GDateTime* now=g_date_time_new_now_local();gchar* stamp=now?g_date_time_format(now,"[%H:%M:%S] "):nullptr;if(now)g_date_time_unref(now);
+    state.logs+=(stamp?stamp:"")+text+"\n";
+    if(state.logs.size()>65536){auto pos=state.logs.find('\n',state.logs.size()-32768);if(pos!=std::string::npos)state.logs.erase(0,pos+1);}
+    save_logs();
+    if(!state.log_buffer){g_free(stamp);return;}
+    GtkTextIter end;gtk_text_buffer_get_end_iter(state.log_buffer,&end);
     gtk_text_buffer_insert(state.log_buffer,&end,stamp?stamp:"",-1);gtk_text_buffer_insert(state.log_buffer,&end,text.c_str(),-1);gtk_text_buffer_insert(state.log_buffer,&end,"\n",1);g_free(stamp);
 }
 void toast(const std::string& text) {
@@ -74,8 +97,32 @@ void show_result(char* raw,const std::string& success_prefix) {
 void refresh_all();
 void refresh_backups();
 void run_async(std::function<char*()> work,const std::string& prefix,bool refresh){
-    if(state.busy)return;set_busy(true);
-    std::thread([work=std::move(work),prefix,refresh](){char* raw=work();struct Result{char* raw;std::string prefix;bool refresh;};auto* data=new Result{raw,prefix,refresh};g_main_context_invoke(nullptr,+[](gpointer ptr)->gboolean{auto* r=static_cast<Result*>(ptr);show_result(r->raw,r->prefix);if(r->refresh)refresh_all();else if(state.backup_list)refresh_backups();delete r;return G_SOURCE_REMOVE;},data);}).detach();
+    if(state.busy||state.shutting_down.load())return;
+    if(state.worker.joinable())state.worker.join();
+    set_busy(true);
+    state.worker=std::thread([work=std::move(work),prefix,refresh](){
+        char* raw=nullptr;
+        try{raw=work();}catch(...){}
+        struct Result{char* raw;std::string prefix;bool refresh;};
+        auto* data=new Result{raw,prefix,refresh};
+        if(state.shutting_down.load()){
+            if(raw)pdm_free_string(raw);
+            delete data;
+            return;
+        }
+        g_idle_add_full(G_PRIORITY_DEFAULT,+[](gpointer ptr)->gboolean{
+            auto* result=static_cast<Result*>(ptr);
+            if(state.shutting_down.load()){
+                if(result->raw)pdm_free_string(result->raw);
+                delete result;
+                return G_SOURCE_REMOVE;
+            }
+            show_result(result->raw,result->prefix);
+            if(result->refresh)refresh_all();else if(state.backup_list)refresh_backups();
+            delete result;
+            return G_SOURCE_REMOVE;
+        },data,nullptr);
+    });
 }
 void run_profile(const char* action,guint id) {
     if(state.busy)return;log_line(std::string(_("Running "))+action+"...");std::string op=action;
@@ -292,7 +339,7 @@ void refresh_backups(){
         gtk_list_box_append(state.backup_list,row);
     }
 }
-void logs_page(){GtkWidget* scroll=page_shell();GtkWidget* box=GTK_WIDGET(g_object_get_data(G_OBJECT(scroll),"page-box"));GtkWidget* header=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);GtkWidget* label=gtk_label_new(_("Operation Log"));gtk_widget_add_css_class(label,"title-3");gtk_widget_set_hexpand(label,TRUE);gtk_label_set_xalign(GTK_LABEL(label),0);gtk_box_append(GTK_BOX(header),label);GtkWidget* clear=gtk_button_new_with_label(_("Clear Logs"));g_signal_connect(clear,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){state.logs.clear();gtk_text_buffer_set_text(state.log_buffer,"",0);}),nullptr);gtk_box_append(GTK_BOX(header),clear);gtk_box_append(GTK_BOX(box),header);GtkWidget* frame=gtk_scrolled_window_new();gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(frame),360);gtk_widget_add_css_class(frame,"card");GtkWidget* view=gtk_text_view_new();gtk_text_view_set_editable(GTK_TEXT_VIEW(view),FALSE);gtk_text_view_set_monospace(GTK_TEXT_VIEW(view),TRUE);gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(view),GTK_WRAP_WORD_CHAR);gtk_text_view_set_top_margin(GTK_TEXT_VIEW(view),12);gtk_text_view_set_bottom_margin(GTK_TEXT_VIEW(view),12);gtk_text_view_set_left_margin(GTK_TEXT_VIEW(view),12);gtk_text_view_set_right_margin(GTK_TEXT_VIEW(view),12);state.log_buffer=gtk_text_view_get_buffer(GTK_TEXT_VIEW(view));gtk_text_buffer_set_text(state.log_buffer,state.logs.c_str(),-1);gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(frame),view);gtk_box_append(GTK_BOX(box),frame);gtk_stack_add_named(state.stack,scroll,"Logs");}
+void logs_page(){GtkWidget* scroll=page_shell();GtkWidget* box=GTK_WIDGET(g_object_get_data(G_OBJECT(scroll),"page-box"));GtkWidget* header=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);GtkWidget* label=gtk_label_new(_("Operation Log"));gtk_widget_add_css_class(label,"title-3");gtk_widget_set_hexpand(label,TRUE);gtk_label_set_xalign(GTK_LABEL(label),0);gtk_box_append(GTK_BOX(header),label);GtkWidget* clear=gtk_button_new_with_label(_("Clear Logs"));g_signal_connect(clear,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){state.logs.clear();save_logs();gtk_text_buffer_set_text(state.log_buffer,"",0);}),nullptr);gtk_box_append(GTK_BOX(header),clear);gtk_box_append(GTK_BOX(box),header);GtkWidget* frame=gtk_scrolled_window_new();gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(frame),360);gtk_widget_add_css_class(frame,"card");GtkWidget* view=gtk_text_view_new();gtk_text_view_set_editable(GTK_TEXT_VIEW(view),FALSE);gtk_text_view_set_monospace(GTK_TEXT_VIEW(view),TRUE);gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(view),GTK_WRAP_WORD_CHAR);gtk_text_view_set_top_margin(GTK_TEXT_VIEW(view),12);gtk_text_view_set_bottom_margin(GTK_TEXT_VIEW(view),12);gtk_text_view_set_left_margin(GTK_TEXT_VIEW(view),12);gtk_text_view_set_right_margin(GTK_TEXT_VIEW(view),12);state.log_buffer=gtk_text_view_get_buffer(GTK_TEXT_VIEW(view));gtk_text_buffer_set_text(state.log_buffer,state.logs.c_str(),-1);gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(frame),view);gtk_box_append(GTK_BOX(box),frame);gtk_stack_add_named(state.stack,scroll,"Logs");}
 void update_sidebar();
 void refresh_all(){
     const char* visible=gtk_stack_get_visible_child_name(state.stack);
@@ -381,4 +428,4 @@ void activate(GApplication* app,gpointer){if(state.window){gtk_window_present(GT
 }
 void apply_css(){GtkCssProvider* css=gtk_css_provider_new();gtk_css_provider_load_from_data(css,".navigation-sidebar row { min-height:48px; padding:6px 12px; border-radius:8px; margin:2px 6px; } .navigation-sidebar row label.title { font-weight:600; font-size:0.95em; } .navigation-sidebar row label.subtitle { font-size:0.8em; opacity:0.7; } .navigation-sidebar row image { margin-right:8px; opacity:0.85; } .success-icon { color:@success_color; } .warning-icon { color:@warning_color; } .error-icon { color:@error_color; } .card { background:@card_bg_color; border-radius:12px; padding:4px; border:1px solid @card_shade_color; } .status-badge { padding:2px 8px; border-radius:12px; font-size:0.8em; font-weight:600; } .pill { border-radius:9999px; padding:4px 16px; font-weight:600; }",-1);gtk_style_context_add_provider_for_display(gdk_display_get_default(),GTK_STYLE_PROVIDER(css),GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);g_object_unref(css);}
 }
-int main(int argc,char** argv){preferences=g_key_file_new();gchar* config=g_build_filename(g_get_user_config_dir(),"parch-driver-manager","settings.ini",nullptr);preference_path=config;g_free(config);g_key_file_load_from_file(preferences,preference_path.c_str(),G_KEY_FILE_KEEP_COMMENTS,nullptr);const auto language=pref("language","en");if(language=="fa"){g_setenv("LANGUAGE","fa",TRUE);gtk_widget_set_default_direction(GTK_TEXT_DIR_RTL);}else{g_setenv("LANGUAGE","en",TRUE);gtk_widget_set_default_direction(GTK_TEXT_DIR_LTR);}setlocale(LC_ALL,"");const char* locale_dir="/usr/share/locale";if(g_getenv("FLATPAK_ID"))locale_dir="/app/share/locale";else if(g_getenv("APPDIR")){static std::string path=std::string(g_getenv("APPDIR"))+"/usr/share/locale";locale_dir=path.c_str();}bindtextdomain("parch-driver-manager",locale_dir);bind_textdomain_codeset("parch-driver-manager","UTF-8");textdomain("parch-driver-manager");AdwApplication* app=ADW_APPLICATION(adw_application_new(APP_ID,G_APPLICATION_DEFAULT_FLAGS));state.app=GTK_APPLICATION(app);GSimpleAction* quit_action=g_simple_action_new("quit",nullptr);g_signal_connect(quit_action,"activate",G_CALLBACK(+[](GSimpleAction*,GVariant*){g_application_quit(G_APPLICATION(state.app));}),nullptr);g_action_map_add_action(G_ACTION_MAP(app),G_ACTION(quit_action));g_object_unref(quit_action);static const char* quit_accels[]={"<primary>q",nullptr};gtk_application_set_accels_for_action(GTK_APPLICATION(app),"app.quit",quit_accels);g_signal_connect(app,"activate",G_CALLBACK(activate),nullptr);int status=g_application_run(G_APPLICATION(app),argc,argv);g_object_unref(app);g_key_file_unref(preferences);return status;}
+int main(int argc,char** argv){preferences=g_key_file_new();gchar* config=g_build_filename(g_get_user_config_dir(),"parch-driver-manager","settings.ini",nullptr);preference_path=config;g_free(config);g_key_file_load_from_file(preferences,preference_path.c_str(),G_KEY_FILE_KEEP_COMMENTS,nullptr);load_logs();const auto language=pref("language","en");if(language=="fa"){g_setenv("LANGUAGE","fa",TRUE);gtk_widget_set_default_direction(GTK_TEXT_DIR_RTL);}else{g_setenv("LANGUAGE","en",TRUE);gtk_widget_set_default_direction(GTK_TEXT_DIR_LTR);}setlocale(LC_ALL,"");const char* locale_dir="/usr/share/locale";if(g_getenv("FLATPAK_ID"))locale_dir="/app/share/locale";else if(g_getenv("APPDIR")){static std::string path=std::string(g_getenv("APPDIR"))+"/usr/share/locale";locale_dir=path.c_str();}bindtextdomain("parch-driver-manager",locale_dir);bind_textdomain_codeset("parch-driver-manager","UTF-8");textdomain("parch-driver-manager");AdwApplication* app=ADW_APPLICATION(adw_application_new(APP_ID,G_APPLICATION_DEFAULT_FLAGS));state.app=GTK_APPLICATION(app);GSimpleAction* quit_action=g_simple_action_new("quit",nullptr);g_signal_connect(quit_action,"activate",G_CALLBACK(+[](GSimpleAction*,GVariant*){g_application_quit(G_APPLICATION(state.app));}),nullptr);g_action_map_add_action(G_ACTION_MAP(app),G_ACTION(quit_action));g_object_unref(quit_action);static const char* quit_accels[]={"<primary>q",nullptr};gtk_application_set_accels_for_action(GTK_APPLICATION(app),"app.quit",quit_accels);g_signal_connect(app,"activate",G_CALLBACK(activate),nullptr);int status=g_application_run(G_APPLICATION(app),argc,argv);state.shutting_down.store(true);if(state.worker.joinable())state.worker.join();while(g_main_context_pending(nullptr))g_main_context_iteration(nullptr,FALSE);g_object_unref(app);g_key_file_unref(preferences);return status;}
