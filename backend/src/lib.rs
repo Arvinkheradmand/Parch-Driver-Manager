@@ -510,7 +510,10 @@ fn profiles_json_from(raw_text:&str,category:&str,devices_json:&str)->String {
             // is installed. Runtime services and loaded modules are not proof
             // that this particular package profile is installed.
             let installed_count=p.packages.iter().filter(|pkg|installed.contains(**pkg)).count();
-            let all_packages_installed=installed_count==p.packages.len();
+            let requires_dkms=p.packages.iter().any(|package|package.contains("dkms"));
+            let header_package=if requires_dkms{running_kernel_header_package()}else{String::new()};
+            let headers_ready=!requires_dkms||(!header_package.is_empty()&&installed.contains(&header_package));
+            let all_packages_installed=installed_count==p.packages.len()&&headers_ready;
             let any_package_installed=installed_count>0;
             let module_active=!p.module.is_empty() && (
                 modules.lines().any(|line|line.split_whitespace().next()==Some(p.module))
