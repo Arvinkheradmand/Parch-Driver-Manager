@@ -412,12 +412,12 @@ fn ensure_no_pending_system_upgrade() -> Result<(), String> {
     Ok(())
 }
 
-fn installed_package_conflicts(packages: &[String], installed: &HashSet<String>) -> Vec<String> {
+fn installed_package_conflicts(packages: &[String], installed: &HashSet<String>) -> Result<Vec<String>, String> {
     let mut conflicts = HashSet::new();
     for package in packages {
         let info = host_command("pacman", &["-Si", package]);
         if !info.status.success() {
-            continue;
+            return Err(format!("Could not inspect conflict metadata for resolved package {package}; installation was blocked"));
         }
         let mut reading_conflicts = false;
         for line in String::from_utf8_lossy(&info.stdout).lines() {
@@ -444,7 +444,7 @@ fn installed_package_conflicts(packages: &[String], installed: &HashSet<String>)
     }
     let mut result = conflicts.into_iter().collect::<Vec<_>>();
     result.sort();
-    result
+    Ok(result)
 }
 
 fn resolve_package_plan(action: &str, profile: &Profile) -> Result<(Vec<String>, Vec<String>), String> {
@@ -491,7 +491,7 @@ fn resolve_package_plan(action: &str, profile: &Profile) -> Result<(Vec<String>,
         if resolved.is_empty() {
             return Err("The package manager returned an empty installation plan".into());
         }
-        let conflicts = installed_package_conflicts(&resolved, &installed);
+        let conflicts = installed_package_conflicts(&resolved, &installed)?;
         if !conflicts.is_empty() {
             return Err(format!("The installation would conflict with already installed package(s): {}. Resolve these conflicts manually, then review the transaction again. No packages were changed.", conflicts.join(", ")));
         }
@@ -533,7 +533,7 @@ fn resolve_single_package_plan(package: &str) -> Result<(Vec<String>, Vec<String
     if resolved.is_empty() {
         return Err("The package manager returned an empty installation plan".into());
     }
-    let conflicts = installed_package_conflicts(&resolved, &installed_packages());
+    let conflicts = installed_package_conflicts(&resolved, &installed_packages())?;
     if !conflicts.is_empty() {
         return Err(format!("The installation would conflict with already installed package(s): {}. Resolve these conflicts manually, then review the transaction again. No packages were changed.", conflicts.join(", ")));
     }
