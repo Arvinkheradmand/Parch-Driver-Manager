@@ -559,10 +559,21 @@ fn nvidia_legacy_470(raw:&str)->bool{
 fn nvidia_open_supported(raw:&str)->bool{
     nvidia_model_has(raw,&["geforce rtx 20","geforce rtx 30","geforce rtx 40","geforce rtx 50","geforce gtx 16","quadro rtx","turing","ampere","ada","blackwell","tu10","tu11","ga10","gh10","gh20","ad10","gb20","a100","h100","l4","l40","a10","a40","a6000"])
 }
+fn network_device_matches(raw:&str,vendor_tokens:&[&str])->bool{
+    raw.lines().any(|line|{
+        let lower=line.to_ascii_lowercase();
+        let is_network=lower.contains("network controller")||lower.contains("ethernet controller")||lower.contains("wireless")||lower.contains("wi-fi");
+        is_network&&vendor_tokens.iter().any(|token|lower.contains(token))
+    })
+}
 fn profiles_json(category:&str)->String {
     let raw=cached_lspci().to_ascii_lowercase();
     let usb_raw=command_text("lsusb",&[]).to_ascii_lowercase();
-    let has_intel_audio=raw.lines().any(|line|(line.contains("audio device")||line.contains("audio controller")||line.contains("multimedia audio"))&&line.contains("intel"));
+    let has_intel_sof_audio=raw.lines().any(|line|{
+        let audio=line.contains("audio device")||line.contains("audio controller")||line.contains("multimedia audio");
+        let sof_generation=["smart sound technology","cavs","audio dsp","sof","sst","tiger lake","alder lake","raptor lake","meteor lake","lunar lake","panther lake"].iter().any(|token|line.contains(token));
+        audio&&line.contains("intel")&&sof_generation
+    });
     let installed=installed_packages();
     let mut updates=command_text("pacman",&["-Qu"]);
     let aur_updates=if executable_exists("paru"){command_text("paru",&["-Qua"])}else if executable_exists("yay"){command_text("yay",&["-Qua"])}else{String::new()};
@@ -576,9 +587,9 @@ fn profiles_json(category:&str)->String {
     let rows:Vec<String>=PROFILES.iter().enumerate()
         .filter(|(_,p)|(category=="ALL" || p.category==category)
             && (p.category!="GPU" || (p.name.starts_with("NVIDIA")&&gpu_vendor_detected(&raw,"NVIDIA")) || (p.name.starts_with("AMD")&&gpu_vendor_detected(&raw,"AMD")) || (p.name.starts_with("Intel")&&gpu_vendor_detected(&raw,"Intel")))
-            && (p.name!="Intel SOF Audio Firmware" || has_intel_audio)
-            && (p.name!="Broadcom Wi-Fi (broadcom-wl)" || raw.contains("broadcom")||raw.contains("[14e4:")||usb_raw.contains("broadcom"))
-            && (p.name!="RTL8821CE Wi-Fi" || raw.contains("rtl8821ce")||raw.contains("8821ce"))
+            && (p.name!="Intel SOF Audio Firmware" || has_intel_sof_audio)
+            && (p.name!="Broadcom Wi-Fi (broadcom-wl)" || network_device_matches(&raw,&["broadcom","[14e4:"])||usb_raw.contains("broadcom"))
+            && (p.name!="RTL8821CE Wi-Fi" || network_device_matches(&raw,&["rtl8821ce","8821ce"]))
             && (!p.name.starts_with("NVIDIA Legacy 390") || nvidia_legacy_390(&raw))
             && (!p.name.starts_with("NVIDIA Legacy 470") || nvidia_legacy_470(&raw))
             && (!p.name.starts_with("NVIDIA Open") || nvidia_open_supported(&raw))
