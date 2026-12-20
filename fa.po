@@ -713,3 +713,27 @@ msgstr "DKMS در دسترس است"
 
 msgid "DKMS not installed"
 msgstr "DKMS نصب نشده است"
+
+msgid "Install matching kernel headers"
+msgstr "نصب هدرهای سازگار با کرنل"
+
+msgid "Install DKMS"
+msgstr "نصب DKMS"
+
+msgid "Rebuild DKMS modules"
+msgstr "بازسازی ماژول‌های DKMS"
+
+msgid "Rebuild DKMS modules?"
+msgstr "ماژول‌های DKMS بازسازی شوند؟"
+
+msgid "DKMS will rebuild registered third-party kernel modules for the currently running kernel. Matching kernel headers are required."
+msgstr "DKMS ماژول‌های ثبت‌شده را برای کرنل در حال اجرا بازسازی می‌کند. نصب هدرهای سازگار با کرنل ضروری است."
+
+msgid "Rebuild"
+msgstr "بازسازی"
+
+msgid "Install package?"
+msgstr "بسته نصب شود؟"
+
+msgid "Install firmware package: "
+msgstr "نصب بسته Firmware: "
