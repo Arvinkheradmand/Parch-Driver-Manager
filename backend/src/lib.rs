@@ -160,12 +160,33 @@ fn operate(action:&str,id:usize)->String {
         if p.category=="GPU"{return result(false,"GPU kernel modules cannot be toggled from a running desktop session")};
         if p.module.is_empty(){return result(false,"This profile has no kernel module")};
         if !p.module.chars().all(|c|c.is_ascii_alphanumeric()||c=='_'||c=='-'){return result(false,"Invalid module name")};
-        let path="/etc/modprobe.d/parch-dm-blacklist.conf";let old=fs::read_to_string(path).unwrap_or_default();let line=format!("blacklist {}",p.module);
-        let next=if action=="disable"{if old.lines().any(|x|x.trim()==line){old}else{format!("{}{}{}\n",old,if old.is_empty()||old.ends_with('\n'){""}else{"\n"},line)}}else{old.lines().filter(|x|x.trim()!=line).collect::<Vec<_>>().join("\n")};
-        if let Err(e)=privileged(&["/usr/bin/tee",path],Some(&next)){return result(false,&e)};
-        if action=="disable"&&!command_text("lsmod",&[]).lines().any(|l|l.starts_with(&format!("{} ",p.module))){return result(true,"Kernel module blacklisted")}
-        let cmd="/usr/bin/modprobe";let args=if action=="disable"{vec![cmd,"-r",p.module]}else{vec![cmd,p.module]};
-        return match privileged(&args,None){Ok(_)=>result(true,"Kernel module state updated"),Err(e)=>result(false,&e)};
+        let path="/etc/modprobe.d/parch-dm-blacklist.conf";
+        let old=fs::read_to_string(path).unwrap_or_default();
+        let line=format!("blacklist {}",p.module);
+        let next=if action=="disable" {
+            if old.lines().any(|x|x.trim()==line){old.clone()}
+            else{format!("{}{}{}\n",old,if old.is_empty()||old.ends_with('\n'){""}else{"\n"},line)}
+        } else {
+            old.lines().filter(|x|x.trim()!=line).collect::<Vec<_>>().join("\n")
+        };
+        let loaded=command_text("lsmod",&[]).lines().any(|l|l.split_whitespace().next()==Some(p.module));
+        if action=="disable" && loaded {
+            if let Err(e)=privileged(&["/usr/bin/modprobe","-r",p.module],None){return result(false,&format!("Unable to unload module; blacklist was not changed: {e}"))}
+        }
+        if let Err(e)=privileged(&["/usr/bin/tee",path],Some(&next)) {
+            if action=="disable" && loaded {let _=privileged(&["/usr/bin/modprobe",p.module],None);}
+            return result(false,&format!("Unable to update module blacklist: {e}"));
+        }
+        if action=="enable" {
+            if let Err(e)=privileged(&["/usr/bin/modprobe",p.module],None) {
+                let rollback=privileged(&["/usr/bin/tee",path],Some(&old));
+                return match rollback {
+                    Ok(_)=>result(false,&format!("Unable to load module; previous blacklist restored: {e}")),
+                    Err(restore)=>result(false,&format!("Unable to load module: {e}. Also failed to restore blacklist: {restore}"))
+                };
+            }
+        }
+        return result(true,if action=="disable"{"Kernel module disabled and blacklisted"}else{"Kernel module enabled and blacklist removed"});
     }
     result(false,"Unsupported operation")
 }
