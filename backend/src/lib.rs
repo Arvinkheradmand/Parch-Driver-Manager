@@ -531,13 +531,17 @@ fn profiles_json_from(raw_text:&str,category:&str,devices_json:&str)->String {
                     })
             }).count();
             let any_package_installed=removable_count>0||all_packages_installed;
+            let service_scope=p.packages.iter().filter(|package|installed.contains(**package)).map(|package|(*package).to_owned()).collect::<Vec<_>>();
+            let service_units=profile_service_units(p,&service_scope);
+            let service_managed=!service_units.is_empty();
+            let service_active=service_managed&&service_units.iter().all(|(unit,user)|service_is_active(unit,*user).unwrap_or(false));
             let aur_package = p.packages.iter()
                 .find(|package| matches!(**package, "broadcom-wl-dkms" | "rtl8821ce-dkms-git")
                     && !host_command("pacman", &["-Si", **package]).status.success())
                 .copied().unwrap_or("");
             let source = if aur_package.is_empty() { "official" } else { "aur-review" };
-            format!("{{\"id\":{},\"category\":{},\"name\":{},\"description\":{},\"module\":{},\"packages\":[{}],\"installed\":{},\"any_installed\":{},\"installed_count\":{},\"removable_count\":{},\"module_active\":{},\"module_disabled\":{},\"source\":{},\"aur_package\":{}}}",
-                i,quote(p.category),quote(p.name),quote(p.description),quote(p.module),packages_json(p.packages),all_packages_installed,any_package_installed,installed_count,removable_count,module_active,module_disabled,quote(source),quote(aur_package))
+            format!("{{\"id\":{},\"category\":{},\"name\":{},\"description\":{},\"module\":{},\"packages\":[{}],\"installed\":{},\"any_installed\":{},\"installed_count\":{},\"removable_count\":{},\"module_active\":{},\"module_disabled\":{},\"service_managed\":{},\"service_active\":{},\"source\":{},\"aur_package\":{}}}",
+                i,quote(p.category),quote(p.name),quote(p.description),quote(p.module),packages_json(p.packages),all_packages_installed,any_package_installed,installed_count,removable_count,module_active,module_disabled,service_managed,service_active,quote(source),quote(aur_package))
         }).collect();
     format!("[{}]",rows.join(","))
 }
