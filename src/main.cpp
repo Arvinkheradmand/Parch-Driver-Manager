@@ -178,15 +178,93 @@ void confirm_action(GtkWindow* parent,const char* title,const char* body,const c
         },result);
     }).detach();
 }
+void show_device_details_async(std::string device_name,std::string modalias) {
+    if(modalias.empty() || !state.window) return;
+    std::thread([device_name=std::move(device_name),modalias=std::move(modalias)]() {
+        char* raw=pdm_device_details_json(modalias.c_str());
+        struct DetailsResult { char* raw; std::string name,modalias; };
+        auto* result=new DetailsResult{raw,device_name,modalias};
+        g_main_context_invoke(nullptr,+[](gpointer data)->gboolean {
+            auto* result=static_cast<DetailsResult*>(data);
+            JsonNode* node=parse_json(result->raw);
+            if(!state.window || !node || !JSON_NODE_HOLDS_OBJECT(node)) {
+                if(state.window && state.split) toast(_("Unable to read device details."));
+                if(node) json_node_unref(node);
+                delete result;
+                return G_SOURCE_REMOVE;
+            }
+            JsonObject* object=json_node_get_object(node);
+            const bool ok=json_object_get_boolean_member(object,"ok");
+            std::string details=std::string(_("Hardware alias: ")) + result->modalias;
+            details+="\n"+std::string(_("Running kernel: ")) + member(object,"kernel");
+            details+="\n\n"+member(object,"message",_("No additional driver information is available."));
+            JsonArray* candidates=json_object_get_array_member(object,"candidates");
+            if(candidates) for(guint index=0;index<json_array_get_length(candidates);++index) {
+                JsonObject* candidate=json_array_get_object_element(candidates,index);
+                details+="\n\n"+std::string(_("Kernel module: ")) + member(candidate,"module");
+                details+="\n"+std::string(_("Status: ")) + (member(candidate,"loaded","false")=="true"?_("Loaded"):_("Not loaded"));
+                const std::string module_file=member(candidate,"module_file","");
+                if(!module_file.empty()) details+="\n"+std::string(_("Module file: ")) + module_file;
+                const std::string package=member(candidate,"package","");
+                if(!package.empty()) details+="\n"+std::string(_("Package: ")) + package;
+                JsonArray* firmware=json_object_get_array_member(candidate,"firmware");
+                if(firmware && json_array_get_length(firmware)>0) {
+                    details+="\n"+std::string(_("Firmware files:"));
+                    for(guint item=0;item<json_array_get_length(firmware);++item) {
+                        JsonObject* file=json_array_get_object_element(firmware,item);
+                        details+="\n  • "+member(file,"file");
+                        details+=member(file,"available","false")=="true"?std::string(" (")+_("Available")+")":std::string(" (")+_("Missing")+")";
+                        const std::string firmware_package=member(file,"package","");
+                        if(!firmware_package.empty()) details+=" • "+firmware_package;
+                    }
+                }
+            }
+            if(!ok) details+="\n\n"+std::string(_("The device alias could not be resolved by the running kernel."));
+            GtkWidget* dialog=gtk_dialog_new();
+            gtk_window_set_title(GTK_WINDOW(dialog),result->name.c_str());
+            gtk_window_set_transient_for(GTK_WINDOW(dialog),GTK_WINDOW(state.window));
+            gtk_window_set_modal(GTK_WINDOW(dialog),TRUE);
+            gtk_window_set_default_size(GTK_WINDOW(dialog),520,420);
+            GtkWidget* scroll=gtk_scrolled_window_new();
+            gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),GTK_POLICY_AUTOMATIC,GTK_POLICY_AUTOMATIC);
+            gtk_widget_set_vexpand(scroll,TRUE);
+            gtk_widget_set_hexpand(scroll,TRUE);
+            gtk_widget_set_size_request(scroll,280,220);
+            gtk_widget_set_margin_top(scroll,12);
+            gtk_widget_set_margin_bottom(scroll,12);
+            gtk_widget_set_margin_start(scroll,12);
+            gtk_widget_set_margin_end(scroll,12);
+            GtkWidget* view=gtk_text_view_new();
+            gtk_text_view_set_editable(GTK_TEXT_VIEW(view),FALSE);
+            gtk_text_view_set_cursor_visible(GTK_TEXT_VIEW(view),FALSE);
+            gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(view),GTK_WRAP_WORD_CHAR);
+            gtk_text_view_set_top_margin(GTK_TEXT_VIEW(view),8);
+            gtk_text_view_set_bottom_margin(GTK_TEXT_VIEW(view),8);
+            gtk_text_view_set_left_margin(GTK_TEXT_VIEW(view),8);
+            gtk_text_view_set_right_margin(GTK_TEXT_VIEW(view),8);
+            gtk_text_buffer_set_text(gtk_text_view_get_buffer(GTK_TEXT_VIEW(view)),details.c_str(),-1);
+            gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll),view);
+            gtk_box_append(GTK_BOX(gtk_dialog_get_content_area(GTK_DIALOG(dialog))),scroll);
+            gtk_dialog_add_button(GTK_DIALOG(dialog),_("Close"),GTK_RESPONSE_CLOSE);
+            g_signal_connect(dialog,"response",G_CALLBACK(+[](GtkDialog* dialog,int,gpointer){gtk_window_destroy(GTK_WINDOW(dialog));}),nullptr);
+            gtk_window_present(GTK_WINDOW(dialog));
+            json_node_unref(node);
+            delete result;
+            return G_SOURCE_REMOVE;
+        },result);
+    }).detach();
+}
 void confirm_backup(const char* action,const std::string& path){const bool restore=std::string(action)=="restore";GtkWidget* dialog=gtk_message_dialog_new(GTK_WINDOW(state.window),GTK_DIALOG_MODAL,GTK_MESSAGE_WARNING,GTK_BUTTONS_NONE,"%s",restore?_("Restore this backup?") :_("Delete this backup?"));gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),"%s",restore?_("Packages listed in this backup will be installed.") :_("This backup folder will be permanently deleted."));gtk_dialog_add_buttons(GTK_DIALOG(dialog),_("Cancel"),GTK_RESPONSE_CANCEL,restore?_("Restore"):_("Delete"),GTK_RESPONSE_ACCEPT,nullptr);struct Payload{std::string action,path;};auto* p=new Payload{action,path};g_signal_connect(dialog,"response",G_CALLBACK(+[](GtkDialog* d,int response,gpointer data){auto* p=static_cast<Payload*>(data);if(response==GTK_RESPONSE_ACCEPT){auto action=p->action;auto path=p->path;run_async([action,path](){return pdm_backup_action_json(action.c_str(),path.c_str());},action=="restore"?_("Restored: "):_("Deleted: "),false);}delete p;gtk_window_destroy(GTK_WINDOW(d));}),p);gtk_window_present(GTK_WINDOW(dialog));}
 GtkWidget* page_shell() {
     GtkWidget* scroll=gtk_scrolled_window_new();gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),GTK_POLICY_NEVER,GTK_POLICY_AUTOMATIC);
     GtkWidget* clamp=adw_clamp_new();adw_clamp_set_maximum_size(ADW_CLAMP(clamp),840);gtk_widget_set_margin_top(clamp,16);gtk_widget_set_margin_bottom(clamp,16);gtk_widget_set_margin_start(clamp,12);gtk_widget_set_margin_end(clamp,12);gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll),clamp);
     GtkWidget* box=gtk_box_new(GTK_ORIENTATION_VERTICAL,18);gtk_widget_set_vexpand(box,FALSE);adw_clamp_set_child(ADW_CLAMP(clamp),box);g_object_set_data(G_OBJECT(scroll),"page-box",box);return scroll;
 }
-void add_status_row(GtkWidget* group,const std::string& title,const std::string& subtitle,bool ok=true) {
+void add_status_row(GtkWidget* group,const std::string& title,const std::string& subtitle,bool ok=true,const std::string& modalias={}) {
     GtkWidget* row=adw_action_row_new();adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row),title.c_str());adw_action_row_set_subtitle(ADW_ACTION_ROW(row),subtitle.c_str());
-    GtkWidget* icon=gtk_image_new_from_icon_name(ok?"emblem-ok-symbolic":"dialog-warning-symbolic");gtk_widget_add_css_class(icon,ok?"success-icon":"warning-icon");adw_action_row_add_prefix(ADW_ACTION_ROW(row),icon);adw_preferences_group_add(ADW_PREFERENCES_GROUP(group),row);
+    GtkWidget* icon=gtk_image_new_from_icon_name(ok?"emblem-ok-symbolic":"dialog-warning-symbolic");gtk_widget_add_css_class(icon,ok?"success-icon":"warning-icon");adw_action_row_add_prefix(ADW_ACTION_ROW(row),icon);
+    if(!modalias.empty()){GtkWidget* details=gtk_button_new_with_label(_("Details"));gtk_widget_add_css_class(details,"flat");struct DetailsPayload{std::string name,modalias;};auto* payload=new DetailsPayload{title,modalias};g_signal_connect_data(details,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){auto* payload=static_cast<DetailsPayload*>(data);show_device_details_async(payload->name,payload->modalias);}),payload,+[](gpointer data,GClosure*){delete static_cast<DetailsPayload*>(data);},G_CONNECT_DEFAULT);adw_action_row_add_suffix(ADW_ACTION_ROW(row),details);}
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(group),row);
 }
 std::vector<Profile> load_profiles(const char* category) {
     std::vector<Profile> out;JsonNode* root=parse_json(pdm_profiles_json(category));if(!root||!JSON_NODE_HOLDS_ARRAY(root)){if(root)json_node_unref(root);return out;}
@@ -227,7 +305,7 @@ void profile_page(const char* category,const char* title,const char* description
                 if(member(d,"rfkill_status","")=="hard-blocked")subtitle+=std::string(" • ")+_("Bluetooth is hard-blocked");
             }
             const bool active=driver!="None"||(category==std::string("Network")&&network_stack)||(category==std::string("Bluetooth")&&(bluetooth_stack||member(d,"service_active","")=="true"));
-            add_status_row(hw,member(d,"name"),subtitle,active);
+            add_status_row(hw,member(d,"name"),subtitle,active,member(d,"modalias",""));
         }
         if(device_count)gtk_box_append(GTK_BOX(box),hw);
         else{
