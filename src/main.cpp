@@ -242,14 +242,14 @@ void profile_page(const char* category,const char* title,const char* description
                 : member(d,"category","")==category||member(d,"function_category","")==category;
             if(!matches_category)continue;
             ++device_count;
-            const std::string driver=member(d,"driver",_("None"));
-            std::string subtitle=std::string(_("Driver in use: "))+driver;
+            const std::string driver=member(d,"driver","");
+            std::string subtitle=driver.empty()?std::string(_("No driver bound")):std::string(_("Driver in use: "))+driver;
             if(category==std::string("Bluetooth")){
                 if(member(d,"service_active","")=="false")subtitle+=std::string(" • ")+_("No Bluetooth service running");
                 if(member(d,"rfkill_status","")=="soft-blocked")subtitle+=std::string(" • ")+_("Bluetooth is soft-blocked");
                 if(member(d,"rfkill_status","")=="hard-blocked")subtitle+=std::string(" • ")+_("Bluetooth is hard-blocked");
             }
-            const bool active=driver!="None"||(category==std::string("Network")&&network_stack)||(category==std::string("Bluetooth")&&(bluetooth_stack||member(d,"service_active","")=="true"));
+            const bool active=!driver.empty()||(category==std::string("Network")&&network_stack)||(category==std::string("Bluetooth")&&(bluetooth_stack||member(d,"service_active","")=="true"));
             if(category==std::string("USB")){
                 const std::string type=gettext(member(d,"device_type","USB Device").c_str());
                 const std::string id=member(d,"usb_id","");
