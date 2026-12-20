@@ -1025,3 +1025,6 @@ msgstr "جست‌وجو در گزارش عملیات"
 
 msgid "Ctrl + R  Refresh hardware\nCtrl + Q  Quit application\nF1 / Ctrl + ?  Keyboard shortcuts"
 msgstr "Ctrl + R  تازه‌سازی سخت‌افزار\nCtrl + Q  خروج از برنامه\nF1 / Ctrl + ?  میانبرهای صفحه‌کلید"
+ 
+msgid "This is a legacy Python backup without a checksum manifest. Package names and repository availability were checked, but original file integrity cannot be verified."
+msgstr "این پشتیبان از نسخه قدیمی Python است و فایل checksum ندارد. نام بسته‌ها و موجودبودن آن‌ها در مخازن بررسی شده، اما یکپارچگی فایل‌های اصلی قابل تأیید نیست."
