@@ -1348,6 +1348,7 @@ fn backup_action(action:&str,path:&str)->String{
             return result(false,&format!("Unable to restore managed driver configuration: {error}.{suffix}"));
         }
         let ownership_file=candidate.join("managed-profiles.txt");
+        let ownership_manifest_present=ownership_file.is_file();
         if let Ok(contents)=fs::read_to_string(&ownership_file){
             let installed_now=installed_packages();
             let mut restored:HashMap<usize,HashSet<String>>=HashMap::new();
@@ -1372,18 +1373,30 @@ fn backup_action(action:&str,path:&str)->String{
             }else{clear_nvidia_prime_managed();}
         }
         let restored_packages=installed_packages();
-        for (package,unit) in [("networkmanager","NetworkManager.service"),("iwd","iwd.service"),("bluez","bluetooth.service")]{
-            if restored_packages.contains(package){
-                if let Err(error)=privileged(&["/usr/bin/systemctl","enable","--now",unit],None){
-                    return result(false,&format!("Backup packages and configuration were restored, but {unit} could not be enabled: {error}"));
+        if ownership_manifest_present{
+            let network_managed=PROFILES.iter().enumerate().any(|(id,profile)|profile.category=="Network"&&!profile_owned_packages(id).is_empty());
+            if network_managed{
+                for (package,unit) in [("networkmanager","NetworkManager.service"),("iwd","iwd.service")]{
+                    if restored_packages.contains(package){
+                        if let Err(error)=privileged(&["/usr/bin/systemctl","enable","--now",unit],None){
+                            return result(false,&format!("Backup packages and configuration were restored, but {unit} could not be enabled: {error}"));
+                        }
+                    }
                 }
             }
-        }
-        if restored_packages.contains("pipewire"){
-            let output=host_command("systemctl",&["--user","enable","--now","pipewire.socket","pipewire-pulse.socket","wireplumber.service"]);
-            if !output.status.success(){
-                let message=String::from_utf8_lossy(&output.stderr).trim().to_string();
-                return result(false,&format!("Backup was restored, but PipeWire user services could not be enabled: {}",if message.is_empty(){"systemd user session is unavailable"}else{&message}));
+            let bluetooth_managed=PROFILES.iter().enumerate().any(|(id,profile)|profile.category=="Bluetooth"&&!profile_owned_packages(id).is_empty());
+            if bluetooth_managed&&restored_packages.contains("bluez"){
+                if let Err(error)=privileged(&["/usr/bin/systemctl","enable","--now","bluetooth.service"],None){
+                    return result(false,&format!("Backup packages and configuration were restored, but Bluetooth could not be enabled: {error}"));
+                }
+            }
+            let pipewire_managed=PROFILES.iter().enumerate().any(|(id,profile)|profile.name=="PipeWire Audio"&&profile_owned_packages(id).contains("pipewire"));
+            if pipewire_managed&&restored_packages.contains("pipewire"){
+                let output=host_command("systemctl",&["--user","enable","--now","pipewire.socket","pipewire-pulse.socket","wireplumber.service"]);
+                if !output.status.success(){
+                    let message=String::from_utf8_lossy(&output.stderr).trim().to_string();
+                    return result(false,&format!("Backup was restored, but PipeWire user services could not be enabled: {}",if message.is_empty(){"systemd user session is unavailable"}else{&message}));
+                }
             }
         }
         return result(true,if packages.is_empty(){"Managed driver configuration restored; no packages needed installation."}else{"Backup packages, configuration, ownership metadata and services restored."});
