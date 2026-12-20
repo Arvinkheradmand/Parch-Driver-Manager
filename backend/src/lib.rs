@@ -1419,7 +1419,10 @@ fn operate(action: &str, id: usize, token: &str) -> String {
             Ok(changes) => changes,
             Err(error) => {
                 if action == "disable" && loaded {
-                    let _ = privileged(&["/usr/bin/modprobe", profile.module], None);
+                    return result(false, &match privileged(&["/usr/bin/modprobe", profile.module], None) {
+                        Ok(_) => format!("{error}. The previously loaded module was restored."),
+                        Err(reload_error) => format!("{error}. Reloading the previously active module also failed: {reload_error}"),
+                    });
                 }
                 return result(false, &error);
             }
