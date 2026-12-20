@@ -1723,6 +1723,14 @@ fn dir_size(path: &Path) -> u64 {
     total
 }
 
+fn read_backup_listing_file(path: &Path, max_bytes: u64) -> String {
+    let Ok(metadata) = fs::symlink_metadata(path) else { return String::new(); };
+    if !metadata.is_file() || metadata.file_type().is_symlink() || metadata.len() > max_bytes {
+        return String::new();
+    }
+    fs::read_to_string(path).unwrap_or_default()
+}
+
 fn backup_list()->String{
     let dir=backup_dir();let mut rows=Vec::new();
     let root_metadata=match fs::symlink_metadata(&dir){Ok(value)=>value,Err(_)=>return "[]".into()};
@@ -1732,9 +1740,9 @@ fn backup_list()->String{
         let path=item.path();let name=item.file_name().to_string_lossy().to_string();
         let metadata=match fs::symlink_metadata(&path){Ok(value)=>value,Err(_)=>continue};
         if !name.starts_with(BACKUP_PREFIX)||!metadata.is_dir()||metadata.file_type().is_symlink(){continue;}
-        let pkgs=fs::read_to_string(path.join("pkglist.txt")).unwrap_or_default();
+        let pkgs=read_backup_listing_file(&path.join("pkglist.txt"),4*1024*1024);
         let count=pkgs.lines().filter(|x|!x.trim().is_empty()).count();
-        let metadata=fs::read_to_string(path.join("metadata.json")).unwrap_or_default();
+        let metadata=read_backup_listing_file(&path.join("metadata.json"),1024*1024);
         let date=metadata.split("\"date\":\"").nth(1).and_then(|v|v.split('"').next()).unwrap_or_else(||name.trim_start_matches(BACKUP_PREFIX));
         rows.push(format!("{{\"name\":{},\"path\":{},\"date\":{},\"package_count\":{},\"size_bytes\":{}}}",quote(&name),quote(&path.to_string_lossy()),quote(date),count,dir_size(&path)));
     }}
