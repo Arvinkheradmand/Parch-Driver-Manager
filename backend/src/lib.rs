@@ -329,6 +329,7 @@ fn profiles_json(category:&str)->String {
     let network_active=host_command("systemctl",&["is-active","NetworkManager"]).status.success();
     let bluetooth_active=host_command("systemctl",&["is-active","bluetooth"]).status.success();
     let bluetooth_adapter=fs::read_dir("/sys/class/bluetooth").map(|mut x|x.next().is_some()).unwrap_or(false);
+    let blacklist=host_read_text("/etc/modprobe.d/parch-dm-blacklist.conf");
     let rows:Vec<String>=PROFILES.iter().enumerate()
         .filter(|(_,p)|(category=="ALL" || p.category==category) && (p.category!="GPU" || (p.name.starts_with("NVIDIA")&&(raw.contains("nvidia")||raw.contains("[10de:"))) || (p.name.starts_with("AMD")&&(raw.contains("amd")||raw.contains("ati")||raw.contains("radeon")||raw.contains("advanced micro devices")||raw.contains("[1002:"))) || (p.name.starts_with("Intel")&&(raw.contains("intel")||raw.contains("[8086:")))))
         .map(|(i,p)|{
@@ -364,7 +365,7 @@ fn profiles_json(category:&str)->String {
             let adapter_active=p.category=="Bluetooth"&&bluetooth_adapter;
             let is_installed=all_packages_installed||key_installed||(module_active&&!p.name.starts_with("NVIDIA"))||service_active||adapter_active;
             let module_disabled=if p.module.is_empty(){false}else{
-                host_read_text("/etc/modprobe.d/parch-dm-blacklist.conf").lines().any(|line|line.trim()==format!("blacklist {}",p.module))
+                blacklist.lines().any(|line|line.trim()==format!("blacklist {}",p.module))
             };
             format!("{{\"id\":{},\"category\":{},\"name\":{},\"description\":{},\"module\":{},\"packages\":[{}],\"installed\":{},\"module_disabled\":{}}}",
                 i,quote(p.category),quote(p.name),quote(p.description),quote(p.module),packages_json(p.packages),is_installed,module_disabled)
