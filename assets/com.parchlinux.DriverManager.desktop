@@ -7,6 +7,6 @@ Exec=parch-driver-manager
 Icon=com.parchlinux.DriverManager
 Terminal=false
 Type=Application
-Categories=System;Settings;HardwareSettings;
+Categories=System;HardwareSettings;
 StartupNotify=true
 DBusActivatable=true
