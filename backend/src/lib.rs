@@ -619,22 +619,55 @@ fn profiles_json_from(raw_text:&str,category:&str,devices_json:&str)->String {
     format!("[{}]",rows.join(","))
 }
 fn profiles_json(category:&str)->String { let raw=get_lspci();let devices=hardware_json_from(&raw);profiles_json_from(&raw,category,&devices) }
-fn privileged(args:&[&str],input:Option<&str>)->Result<String,String>{
-    let mut cmd=if std::env::var_os("FLATPAK_ID").is_some(){let mut c=Command::new("flatpak-spawn");c.args(["--host","pkexec"]);c.args(args);c}else{let mut c=Command::new("pkexec");c.args(args);c};
-    if input.is_some(){cmd.stdin(Stdio::piped());}cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
-    let mut child=cmd.spawn().map_err(|e|format!("Unable to start pkexec: {e}"))?;
-    if let Some(data)=input {
-        if let Some(mut stdin)=child.stdin.take() {
-            if let Err(error)=stdin.write_all(data.as_bytes()) {
+fn privileged(args: &[&str], input: Option<&str>) -> Result<String, String> {
+    let Some(program) = args.first().copied() else {
+        return Err("No privileged command was supplied".into());
+    };
+    let backend = env::var("PARCH_DM_BACKEND").unwrap_or_else(|_| "pkexec".into());
+    let (runner, runner_args): (&str, &[&str]) = match backend.as_str() {
+        "none" => (program, &args[1..]),
+        "sudo" => ("sudo", args),
+        "doas" => ("doas", args),
+        _ => ("pkexec", args),
+    };
+    let mut command = if env::var_os("FLATPAK_ID").is_some() {
+        let mut command = Command::new("flatpak-spawn");
+        command.args(["--host", runner]);
+        command.args(runner_args);
+        command
+    } else {
+        let mut command = Command::new(runner);
+        command.args(runner_args);
+        command
+    };
+    if input.is_some() {
+        command.stdin(Stdio::piped());
+    }
+    command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut child = command.spawn().map_err(|error| format!("Unable to start {runner}: {error}"))?;
+    if let Some(data) = input {
+        if let Some(mut stdin) = child.stdin.take() {
+            if let Err(error) = stdin.write_all(data.as_bytes()) {
                 drop(stdin);
-                let _=child.kill();
-                let _=child.wait();
+                let _ = child.kill();
+                let _ = child.wait();
                 return Err(format!("Could not send privileged command input: {error}"));
             }
         }
     }
-    let out=child.wait_with_output().map_err(|e|e.to_string())?;if out.status.success(){Ok(output_text(&out))}else{Err({let message=String::from_utf8_lossy(&out.stderr).trim().to_string();if message.is_empty(){"Authentication cancelled or command failed".into()}else{message}})}
+    let output = child.wait_with_output().map_err(|error| error.to_string())?;
+    if output.status.success() {
+        Ok(output_text(&output))
+    } else {
+        let message = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        Err(if message.is_empty() {
+            "Authentication cancelled or command failed".into()
+        } else {
+            message
+        })
+    }
 }
+
 fn result(ok:bool,message:&str)->String{format!("{{\"ok\":{},\"message\":{}}}",ok,quote(message))}
 fn valid_package_name(value: &str) -> bool {
     !value.is_empty() && value.chars().all(|c| c.is_ascii_alphanumeric() || "@._+-".contains(c))
