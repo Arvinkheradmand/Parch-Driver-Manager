@@ -4,8 +4,9 @@ Native driver-management application for Parch Linux and compatible Arch-based s
 
 ## Application areas
 
-- GPU, Network, Audio and Bluetooth hardware discovery and driver profiles
-- Per-device USB inventory with best-effort phone, storage, input, camera, audio, network and accessory classification
+- GPU, Network, Audio, Bluetooth and USB hardware discovery and installable driver/support profiles
+- USB-aware Android MTP and Apple mobile-device file-transfer support, with USB network/audio/Bluetooth adapters linked to their matching driver pages
+- Per-device USB inventory with best-effort phone, storage, input, camera, audio, network and accessory classification, interface-driver reporting and device-specific icons
 - Install/remove driver profiles and enable/disable kernel modules
 - Hardware, operating-system, kernel, session, CPU, memory and architecture information
 - Driver package backups, restore and guarded deletion
