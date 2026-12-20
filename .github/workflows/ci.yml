@@ -128,7 +128,7 @@ jobs:
             test "$status" -eq 0
             grep -Fq 'PDM_UI_SELF_TEST_OK: 10 pages, 10 navigation entries, all pages selectable' "$log"
           done
-          runuser -u builder -- env BUILDDIR=/tmp/pdm-build PKGDEST=/workspace/packages makepkg --noconfirm --nodeps --cleanbuild
+          runuser -u builder -- env BUILDDIR=/tmp/pdm-build SRCDEST=/tmp/pdm-build/srcdest PKGDEST=/workspace/packages makepkg --noconfirm --nodeps --cleanbuild
           test -f /workspace/packages/parch-driver-manager-2.0.0-1-x86_64.pkg.tar.zst
           ARCH
       - name: Upload Arch Linux package
