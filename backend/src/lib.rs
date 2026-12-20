@@ -2166,6 +2166,48 @@ mod tests {
     }
 
     #[test]
+    fn pacman_size_parser_handles_binary_and_decimal_units() {
+        assert_eq!(parse_pacman_size("1.5 MiB").unwrap(), 1_572_864);
+        assert_eq!(parse_pacman_size("500 KB").unwrap(), 500_000);
+        assert_eq!(parse_pacman_size("2 GiB").unwrap(), 2_147_483_648);
+        assert!(parse_pacman_size("10 widgets").is_err());
+    }
+
+    #[test]
+    fn modalias_validation_rejects_paths_and_control_characters() {
+        assert!(valid_modalias("pci:v00008086d000015F3sv00001028sd000009A1"));
+        assert!(!valid_modalias(""));
+        assert!(!valid_modalias("../etc/passwd"));
+        assert!(!valid_modalias("pci:value\n"));
+        assert!(!valid_modalias(&"x".repeat(513)));
+    }
+
+    #[test]
+    fn firmware_path_validation_rejects_traversal_before_filesystem_lookup() {
+        assert!(firmware_file_path("").is_empty());
+        assert!(firmware_file_path("/etc/passwd").is_empty());
+        assert!(firmware_file_path("../outside.bin").is_empty());
+        assert!(firmware_file_path("subdir/../outside.bin").is_empty());
+    }
+
+    #[test]
+    fn gpu_detection_handles_multiple_vendors_and_models() {
+        let raw = "00:02.0 VGA compatible controller: Intel Corporation UHD Graphics [8086:9a49]\n01:00.0 3D controller: NVIDIA Corporation RTX [10de:28a0]\n";
+        let gpu = gpu_json_from(raw, "[]");
+        assert!(gpu.contains("\\"Intel\\""));
+        assert!(gpu.contains("\\"NVIDIA\\""));
+        assert!(gpu.contains("UHD Graphics"));
+        assert!(gpu.contains("RTX"));
+        assert!(gpu.contains("\\"vendors\\":["));
+    }
+
+    #[test]
+    fn pci_vendor_detection_requires_a_graphics_device_class() {
+        assert!(lspci_gpu_vendor_present("01:00.0 VGA compatible controller: NVIDIA [10de:1234]", "10de", "nvidia"));
+        assert!(!lspci_gpu_vendor_present("01:00.0 Ethernet controller: NVIDIA [10de:1234]", "10de", "nvidia"));
+    }
+
+    #[test]
     fn backup_listing_ignores_symlinks_and_oversized_files() {
         use std::{env, fs::File, io::Write as _, os::unix::fs::symlink};
         let root = env::temp_dir().join(format!("pdm-backup-test-{}-{}", std::process::id(), next_plan_nonce()));
