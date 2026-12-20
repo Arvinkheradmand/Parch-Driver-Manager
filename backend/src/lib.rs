@@ -68,6 +68,15 @@ fn gpu_json_from(raw:&str)->String { let mut vendors=Vec::new();let mut models=V
     }
     format!("{{\"vendor\":{},\"model\":{},\"vendors\":[{}]}}",quote(&if vendors.is_empty(){"Unknown".into()}else{vendors.join(", ")}),quote(&models.join(", ")),vendors.iter().map(|v|quote(v)).collect::<Vec<_>>().join(","))
 }
+fn secure_boot_state()->Option<bool>{
+    let secure_path=Path::new("/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c");
+    let legacy_path=Path::new("/sys/firmware/efi/vars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c/data");
+    if let Ok(bytes)=fs::read(secure_path).or_else(|_|fs::read(legacy_path)){
+        if bytes.len()>=5{return Some(bytes[4]==1);}
+        if let Some(value)=bytes.first(){return Some(*value==1);}
+    }
+    if !Path::new("/sys/firmware/efi").exists(){Some(false)}else{None}
+}
 fn system_json_from(raw:&str)->String {
     let cpu=fs::read_to_string("/proc/cpuinfo").unwrap_or_default().lines().find_map(|line|line.strip_prefix("model name\t:").map(str::trim).map(str::to_owned)).unwrap_or_else(||"Unknown".into());
     let mem=fs::read_to_string("/proc/meminfo").unwrap_or_default().lines().find_map(|line|line.strip_prefix("MemTotal:").and_then(|v|v.split_whitespace().next()).and_then(|v|v.parse::<f64>().ok()).map(|v|format!("{:.1} GB",v/1024.0/1024.0))).unwrap_or_else(||"Unknown".into());
@@ -78,20 +87,19 @@ fn system_json_from(raw:&str)->String {
     let model=field("Hardware Model:");
     let chassis_raw=field("Chassis:");
     let chassis=chassis_raw.split_whitespace().next().unwrap_or("desktop").to_owned();
-    let os=command_text("sh",&["-c",". /etc/os-release 2>/dev/null; printf '%s' \"${PRETTY_NAME:-Unknown}\""]);
+    let os_release=fs::read_to_string("/etc/os-release").unwrap_or_default();
+    let os=os_release.lines().find_map(|line|line.strip_prefix("PRETTY_NAME=").map(|v|v.trim().trim_matches('"').to_owned())).unwrap_or_else(||"Unknown".into());
     let kernel=command_text("uname",&["-r"]);
     let kernel_flavor=if kernel.contains("-lts"){"lts"}else if kernel.contains("-zen"){"zen"}else if kernel.contains("-hardened"){"hardened"}else{"default"};
     let session_env=std::env::var("XDG_SESSION_TYPE").unwrap_or_default().to_ascii_lowercase();
     let session=if session_env=="wayland"||session_env=="x11"{session_env}else if std::env::var_os("WAYLAND_DISPLAY").is_some(){"wayland".into()}else if std::env::var_os("DISPLAY").is_some(){"x11".into()}else{"unknown".into()};
     let mut gpu_vendors=HashSet::new();
-    for line in raw.lines(){let lower=line.to_ascii_lowercase();if lower.contains("vga compatible controller")||lower.contains("3d controller")||lower.contains("display controller"){if lower.contains("nvidia"){gpu_vendors.insert("nvidia");}else if lower.contains("intel"){gpu_vendors.insert("intel");}else if lower.contains("amd")||lower.contains("ati"){gpu_vendors.insert("amd");}}}
+    for line in raw.lines(){let lower=line.to_ascii_lowercase();if lower.contains("vga compatible controller")||lower.contains("3d controller")||lower.contains("display controller"){if lower.contains("nvidia")||lower.contains("[10de:"){gpu_vendors.insert("nvidia");}else if lower.contains("intel")||lower.contains("[8086:"){gpu_vendors.insert("intel");}else if lower.contains("amd")||lower.contains("ati")||lower.contains("[1002:"){gpu_vendors.insert("amd");}}}
     let hybrid=gpu_vendors.len()>1;
-    let secure_path=Path::new("/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c");
-    let legacy_secure_path=Path::new("/sys/firmware/efi/vars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c/data");
-    let secure_data=fs::read(secure_path).or_else(|_|fs::read(legacy_secure_path)).unwrap_or_default();
-    let secure=if secure_data.len()>=5{secure_data[4]==1}else{secure_data.first().copied().unwrap_or(0)==1};
-    format!("{{\"cpu\":{},\"memory\":{},\"hostname\":{},\"os\":{},\"kernel\":{},\"kernel_flavor\":{},\"session\":{},\"vendor\":{},\"model\":{},\"chassis\":{},\"secure_boot\":{},\"hybrid_graphics\":{}}}",
-        quote(&cpu),quote(&mem),quote(&host),quote(&os),quote(&kernel),quote(kernel_flavor),quote(&session),quote(&vendor),quote(&model),quote(&chassis),secure,hybrid)
+    let secure=secure_boot_state().map(|v|v.to_string()).unwrap_or_else(||"null".into());
+    let kernel_build=!kernel.is_empty()&&Path::new("/usr/lib/modules").join(&kernel).join("build").exists();
+    format!("{{\"cpu\":{},\"memory\":{},\"hostname\":{},\"os\":{},\"kernel\":{},\"kernel_flavor\":{},\"session\":{},\"vendor\":{},\"model\":{},\"chassis\":{},\"secure_boot\":{},\"hybrid_graphics\":{},\"kernel_headers_available\":{}}}",
+        quote(&cpu),quote(&mem),quote(&host),quote(&os),quote(&kernel),quote(kernel_flavor),quote(&session),quote(&vendor),quote(&model),quote(&chassis),secure,hybrid,kernel_build)
 }
 fn hardware_json()->String{hardware_json_from(&get_lspci())}
 fn gpu_json()->String{gpu_json_from(&get_lspci())}
