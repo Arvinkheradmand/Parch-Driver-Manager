@@ -354,3 +354,32 @@ mod tests {
         assert!(cached_database("../settings.ini").is_none());
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn synthetic_database(entries: usize) -> String {
+        (0..entries)
+            .map(|index| format!("{index:04x}  Synthetic hardware entry with enough descriptive text to resemble an ID database record\\n"))
+            .collect()
+    }
+
+    #[test]
+    fn pci_and_usb_database_validation_uses_distinct_entry_thresholds() {
+        let pci = synthetic_database(100);
+        let usb = synthetic_database(50);
+        assert!(valid_database("pci.ids", &pci));
+        assert!(!valid_database("pci.ids", &synthetic_database(99)));
+        assert!(valid_database("usb.ids", &usb));
+        assert!(!valid_database("usb.ids", &synthetic_database(49)));
+    }
+
+    #[test]
+    fn database_validation_rejects_unknown_names_and_short_content() {
+        let data = synthetic_database(120);
+        assert!(!valid_database("unknown.ids", &data));
+        assert!(!valid_database("pci.ids", "8086 Intel\\n"));
+        assert!(!valid_database("usb.ids", "0bda Realtek\\n"));
+    }
+}
