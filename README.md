@@ -10,7 +10,7 @@ Native driver-management application for Parch Linux and compatible Arch-based s
 - Install/remove driver profiles and enable/disable kernel modules
 - Hardware, operating-system, kernel, session, CPU, memory and architecture information
 - Driver package backups, restore and guarded deletion
-- Persistent activity log with clipboard export, diagnostic report export to clipboard, progress feedback and background execution
+- Persistent activity log with real-time filtering, clipboard/file export, bounded history, progress feedback and background execution
 - Driver package update detection and profile-scoped updates
 - English and Persian translations with persistent language preference
 - Light, dark and system theme preferences
@@ -29,13 +29,17 @@ The NVIDIA profiles cover:
 
 Before installing an NVIDIA profile, the backend verifies that an NVIDIA GPU is detected and that Secure Boot is verifiably disabled. An enabled or unreadable Secure Boot state is treated as unsafe; module signing and key enrollment are not automated. Prebuilt profiles are restricted to their matching running kernel. DKMS profiles require headers matching the active kernel; unknown/custom kernel layouts are not guessed.
 
-On hybrid Intel/AMD + NVIDIA systems, the PRIME helper is added. NVIDIA configuration stages a Nouveau blacklist and `nvidia_drm modeset=1`, then regenerates the initramfs. The recovery action checks the installed branch, rebuilds DKMS modules, refreshes `depmod`, regenerates the initramfs and attempts to load NVIDIA modules. It does not forcibly unload Nouveau or reboot the machine.
+On hybrid Intel/AMD + NVIDIA systems, the PRIME helper is added. Graphics recovery now checks and loads the detected Intel (`i915`/`xe`) or AMD (`amdgpu`/`radeon`) kernel modules before continuing through the NVIDIA-specific recovery path. It checks the installed NVIDIA branch, rebuilds DKMS modules, refreshes `depmod`, stages the Nouveau blacklist and `nvidia_drm modeset=1`, regenerates the initramfs and attempts to load NVIDIA modules. It does not forcibly unload Nouveau or reboot the machine.
+
+## Network, audio, Bluetooth and USB profiles
+
+Network profiles include NetworkManager with WPA supplicant, an iwd option, and hardware-matched Broadcom/RTL8821CE DKMS choices. NetworkManager and iwd services are enabled after installation; the application does not overwrite an existing NetworkManager Wi-Fi backend configuration. Audio profiles include PipeWire and Intel SOF firmware support. Bluetooth profiles provide BlueZ integration choices and reconcile the Bluetooth service with remaining installed profiles. The USB inventory classifies devices from USB product names, interface classes and bound drivers, preserves multiple identical devices on separate ports, and provides Android MTP and Apple mobile-device support profiles. USB network, audio and Bluetooth adapters link to their matching driver pages. Storage, HID, UVC camera and many other USB drivers are supplied by the kernel and are not given fake package-install buttons.
 
 ## Privilege and package handling
 
 - Privileged operations use fixed executable paths and argument arrays; no user-supplied shell command is evaluated.
 - `PARCH_DM_BACKEND` accepts `pkexec` (default), `sudo`, `doas`, or `none`. The `none` mode is accepted only when the process is already root.
-- Packages in configured pacman repositories are installed through pacman. AUR-only packages require `paru` or `yay` on the host, with authentication configured to work from a graphical session.
+- Packages in configured pacman repositories are installed through pacman. AUR-only packages require `paru` or `yay` on the host, with authentication configured to work from a graphical session. If a multi-source install fails after partially installing requested packages, the backend detects newly installed requested packages and attempts a non-recursive rollback.
 - Driver backups are canonicalized against the configured backup directory, package names are validated against known profiles, and symbolic links are not followed when calculating backup size.
 - Long-running operations use a managed worker thread; application shutdown joins the worker instead of leaving a detached thread accessing application state.
 
