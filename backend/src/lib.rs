@@ -76,20 +76,25 @@ fn gpu_json_from(raw:&str)->String { let mut vendors=Vec::new();let mut models=V
 fn system_json_from(raw:&str)->String {
     let cpu=fs::read_to_string("/proc/cpuinfo").unwrap_or_default().lines().find_map(|line|line.strip_prefix("model name\t:").map(str::trim).map(str::to_owned)).unwrap_or_else(||"Unknown".into());
     let mem=fs::read_to_string("/proc/meminfo").unwrap_or_default().lines().find_map(|line|line.strip_prefix("MemTotal:").and_then(|v|v.split_whitespace().next()).and_then(|v|v.parse::<f64>().ok()).map(|v|format!("{:.1} GB",v/1024.0/1024.0))).unwrap_or_else(||"Unknown".into());
-    let host=command_text("hostnamectl",&["hostname"]);
-    let host_info=command_text("hostnamectl",&[]);
-    let field=|key:&str|host_info.lines().find_map(|line|line.strip_prefix(key).map(str::trim).map(str::to_owned)).unwrap_or_default();
-    let vendor=field("Hardware Vendor:");
-    let model=field("Hardware Model:");
-    let chassis_raw=field("Chassis:");
-    let chassis=chassis_raw.split_whitespace().next().unwrap_or("desktop").to_owned();
-    let os=command_text("sh",&["-c",". /etc/os-release 2>/dev/null; printf '%s' \"${PRETTY_NAME:-Unknown}\""]);
-    let kernel=command_text("uname",&["-r"]);
+    let host=fs::read_to_string("/etc/hostname").unwrap_or_default().trim().to_owned();
+    let dmi=|name:&str|fs::read_to_string(format!("/sys/class/dmi/id/{name}")).unwrap_or_default().trim().to_owned();
+    let vendor=dmi("sys_vendor");
+    let model=dmi("product_name");
+    let chassis_raw=dmi("chassis_type");
+    let chassis=match chassis_raw.as_str() {
+        "3"|"4"|"5"|"6"|"7"|"15"|"16"|"24"=>"desktop",
+        "8"|"9"|"10"|"14"=>"portable",
+        "17"|"23"=>"server",
+        _=>"unknown",
+    }.to_owned();
+    let os_release=fs::read_to_string("/etc/os-release").unwrap_or_default();
+    let os=os_release.lines().find_map(|line|line.strip_prefix("PRETTY_NAME=").map(|v|v.trim_matches('"').to_owned())).unwrap_or_else(||"Unknown".into());
+    let kernel=fs::read_to_string("/proc/sys/kernel/osrelease").unwrap_or_default().trim().to_owned();
     let kernel_flavor=if kernel.contains("-lts"){"lts"}else if kernel.contains("-zen"){"zen"}else if kernel.contains("-hardened"){"hardened"}else{"default"};
     let session_env=std::env::var("XDG_SESSION_TYPE").unwrap_or_default().to_ascii_lowercase();
     let session=if session_env=="wayland"||session_env=="x11"{session_env}else if std::env::var_os("WAYLAND_DISPLAY").is_some(){"wayland".into()}else if std::env::var_os("DISPLAY").is_some(){"x11".into()}else{"unknown".into()};
     let mut gpu_vendors=HashSet::new();
-    for line in raw.lines(){let lower=line.to_ascii_lowercase();if lower.contains("vga compatible controller")||lower.contains("3d controller")||lower.contains("display controller"){if lower.contains("nvidia"){gpu_vendors.insert("nvidia");}else if lower.contains("intel"){gpu_vendors.insert("intel");}else if lower.contains("amd")||lower.contains("ati"){gpu_vendors.insert("amd");}}}
+    for line in raw.lines(){let lower=line.to_ascii_lowercase();if lower.contains("vga compatible controller")||lower.contains("3d controller")||lower.contains("display controller"){if lower.contains("nvidia")||lower.contains("[10de:"){gpu_vendors.insert("nvidia");}else if lower.contains("intel")||lower.contains("[8086:"){gpu_vendors.insert("intel");}else if lower.contains("amd")||lower.contains("ati")||lower.contains("[1002:"){gpu_vendors.insert("amd");}}}
     let hybrid=gpu_vendors.len()>1;
     let secure_path=Path::new("/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c");
     let legacy_secure_path=Path::new("/sys/firmware/efi/vars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c/data");
