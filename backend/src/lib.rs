@@ -390,7 +390,18 @@ fn valid_package_name(value: &str) -> bool {
 fn resolve_package_plan(action: &str, profile: &Profile) -> Result<(Vec<String>, Vec<String>), String> {
     let installed = installed_packages();
     if action == "install" {
-        for package in profile.packages {
+        let mut targets = profile.packages.iter().map(|package| (*package).to_owned()).collect::<Vec<_>>();
+        let requires_dkms = profile.packages.iter().any(|package| package.contains("dkms"));
+        if requires_dkms {
+            let headers = running_kernel_header_package();
+            if headers.is_empty() {
+                return Err("This driver requires DKMS, but the matching kernel headers package could not be identified. No packages were changed.".into());
+            }
+            if !targets.contains(&headers) {
+                targets.push(headers);
+            }
+        }
+        for package in &targets {
             if !valid_package_name(package) {
                 return Err(format!("Invalid package name in profile: {package}"));
             }
@@ -402,7 +413,7 @@ fn resolve_package_plan(action: &str, profile: &Profile) -> Result<(Vec<String>,
             }
         }
         let mut args = vec!["-Sp", "--needed", "--print-format", "%n"];
-        args.extend(profile.packages.iter().copied());
+        args.extend(targets.iter().map(String::as_str));
         let output = host_command("pacman", &args);
         if !output.status.success() {
             let error = String::from_utf8_lossy(&output.stderr).trim().to_owned();
@@ -419,7 +430,6 @@ fn resolve_package_plan(action: &str, profile: &Profile) -> Result<(Vec<String>,
         if resolved.is_empty() {
             return Err("The package manager returned an empty installation plan".into());
         }
-        let targets = profile.packages.iter().map(|value| (*value).to_owned()).collect();
         Ok((targets, resolved))
     } else if action == "remove" {
         let targets = profile.packages.iter()
