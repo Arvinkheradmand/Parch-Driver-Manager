@@ -515,7 +515,6 @@ fn profiles_json_from(raw_text:&str,category:&str,devices_json:&str)->String {
             let header_package=if requires_dkms{running_kernel_header_package()}else{String::new()};
             let headers_ready=!requires_dkms||(!header_package.is_empty()&&installed.contains(&header_package));
             let all_packages_installed=installed_count==p.packages.len()&&headers_ready;
-            let any_package_installed=installed_count>0;
             let module_active=!p.module.is_empty() && (
                 modules.lines().any(|line|line.split_whitespace().next()==Some(p.module))
                 || raw.contains(format!("kernel driver in use: {}",p.module).as_str())
@@ -531,6 +530,7 @@ fn profiles_json_from(raw_text:&str,category:&str,devices_json:&str)->String {
                             && other.packages.iter().any(|other_package| installed.contains(*other_package))
                     })
             }).count();
+            let any_package_installed=removable_count>0||all_packages_installed;
             let aur_package = p.packages.iter()
                 .find(|package| matches!(**package, "broadcom-wl-dkms" | "rtl8821ce-dkms-git")
                     && !host_command("pacman", &["-Si", **package]).status.success())
