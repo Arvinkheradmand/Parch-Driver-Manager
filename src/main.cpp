@@ -583,7 +583,10 @@ void confirm_backup_restore(const std::string& path) {
             gtk_window_set_default_size(GTK_WINDOW(dialog),560,480);
             GtkWidget* content=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
             const bool has_packages=packages && json_array_get_length(packages)>0;
-            GtkWidget* summary=gtk_label_new(has_packages?_("The following packages and dependencies will be installed. No packages will be removed."):_("All driver packages from this backup are already installed. No system changes are needed."));
+            const bool legacy=json_object_get_boolean_member(object,"legacy");
+            const std::string restore_summary=has_packages?_("The following packages and dependencies will be installed. No packages will be removed."):_("All driver packages from this backup are already installed. No system changes are needed.");
+            const std::string summary_text=(legacy?std::string(_("This is a legacy Python backup without a checksum manifest. Package names and repository availability were checked, but original file integrity cannot be verified."))+"\n\n":"")+restore_summary;
+            GtkWidget* summary=gtk_label_new(summary_text.c_str());
             gtk_label_set_wrap(GTK_LABEL(summary),TRUE);
             gtk_label_set_xalign(GTK_LABEL(summary),0.0f);
             gtk_widget_set_margin_top(summary,12);
