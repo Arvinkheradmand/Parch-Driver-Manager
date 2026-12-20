@@ -5,10 +5,10 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: Parch Driver Manager 1.1.0\n"
+"Project-Id-Version: Parch Driver Manager 2.0.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-08-28 20:48+0330\n"
-"PO-Revision-Date: 2026-06-09 00:00+0000\n"
+"POT-Creation-Date: 2026-12-20 00:00+0330\n"
+"PO-Revision-Date: 2026-12-20 00:00+0330\n"
 "Last-Translator: Parch Linux Team\n"
 "Language-Team: Persian\n"
 "Language: fa\n"
