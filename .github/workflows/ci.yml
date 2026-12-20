@@ -1,48 +1,161 @@
-name: build-and-test-native-v2
+name: comprehensive-native-verification
+
 on:
-  push:
-    branches: [main, master]
-    tags: ['v*']
   pull_request:
+  push:
+    branches:
+      - main
+      - master
+      - 'feature/**'
   workflow_dispatch:
+
 permissions:
   contents: read
+
+concurrency:
+  group: pdm-native-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  native:
+  ubuntu:
+    name: Ubuntu native build, Rust tests and GTK smoke test
     runs-on: ubuntu-24.04
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - name: Install build dependencies
-        run: sudo apt-get update && sudo apt-get install -y cmake g++ cargo gettext libgtk-4-dev libadwaita-1-dev libjson-glib-dev
-      - name: Test Rust core
-        run: cargo test --manifest-path backend/Cargo.toml --offline
-      - name: Configure
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-      - name: Build
+      - name: Install build and desktop dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build cargo rustc rustfmt gettext \
+            libgtk-4-dev libadwaita-1-dev libjson-glib-dev \
+            pkg-config xvfb xauth dbus-x11 desktop-file-utils appstream \
+            libpolkit-gobject-1-dev
+      - name: Validate translations and desktop metadata
+        run: |
+          msgfmt --check --check-format fa.po -o /tmp/pdm-fa.mo
+          desktop-file-validate assets/com.parchlinux.DriverManager.desktop
+          appstreamcli validate --no-net assets/com.parchlinux.DriverManager.metainfo.xml
+      - name: Run Rust unit tests
+        run: cargo test --manifest-path backend/Cargo.toml --offline --all-targets
+      - name: Configure CMake
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+      - name: Build native application
         run: cmake --build build --parallel 2
       - name: Install to staging directory
         run: DESTDIR="$PWD/stage" cmake --install build
+      - name: Verify installed files and shared-library dependencies
+        run: |
+          test -x stage/usr/bin/parch-driver-manager
+          test -f stage/usr/share/applications/com.parchlinux.DriverManager.desktop
+          test -f stage/usr/share/metainfo/com.parchlinux.DriverManager.metainfo.xml
+          test -f stage/usr/share/glib-2.0/schemas/com.parchlinux.driver-manager.gschema.xml
+          test -f stage/usr/share/licenses/ParchDriverManager/LICENSE
+          ldd stage/usr/bin/parch-driver-manager | tee /tmp/pdm-ldd.txt
+          if grep -q 'not found' /tmp/pdm-ldd.txt; then exit 1; fi
+      - name: Compile staged GSettings schemas
+        run: glib-compile-schemas stage/usr/share/glib-2.0/schemas
+      - name: GTK UI self-test in English and Persian RTL
+        shell: bash
+        run: |
+          set -e
+          for lang in en fa; do
+            log="/tmp/pdm-ui-$lang.log"
+            set +e
+            timeout --signal=TERM --kill-after=5s 30s \
+              xvfb-run -a dbus-run-session -- \
+              env GSETTINGS_SCHEMA_DIR="$PWD/stage/usr/share/glib-2.0/schemas" \
+                  GTK_A11Y=none GSK_RENDERER=cairo \
+                  PARCH_DM_LANG="$lang" PARCH_DM_UI_SELF_TEST=1 \
+                  stage/usr/bin/parch-driver-manager > "$log" 2>&1
+            status=$?
+            set -e
+            cat "$log"
+            test "$status" -eq 0
+            grep -Fq 'PDM_UI_SELF_TEST_OK: 10 pages, 10 navigation entries, all pages selectable' "$log"
+            if grep -E 'Adwaita-CRITICAL|Gtk-CRITICAL|Json-CRITICAL|GLib-CRITICAL|Gtk-WARNING.*Child name' "$log"; then
+              echo "GTK/JSON critical diagnostics detected in the UI self-test"
+              exit 1
+            fi
+          done
+      - name: Package staged install tree
+        run: tar -C stage -czf parch-driver-manager-linux-x86_64.tar.gz .
       - uses: actions/upload-artifact@v4
         with:
-          name: native-staging
-          path: stage/
-  appimage:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: native
+          name: parch-driver-manager-linux-x86_64
+          path: parch-driver-manager-linux-x86_64.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+
+  archlinux:
+    name: Arch Linux native build, tests and desktop smoke test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and verify in clean Arch Linux container
+        shell: bash
+        run: |
+          docker run --rm -i \
+            -v "$GITHUB_WORKSPACE:/workspace" \
+            -w /workspace \
+            archlinux:base-devel \
+            bash -s <<'ARCH'
+          set -euo pipefail
+          pacman -Syu --noconfirm --needed \
+            cmake ninja cargo rust gtk4 libadwaita json-glib gettext pkgconf git \
+            polkit pciutils usbutils curl coreutils xorg-server-xvfb xorg-xauth dbus
+          cargo test --manifest-path backend/Cargo.toml --offline --all-targets
+          useradd --create-home builder
+          mkdir -p /tmp/pdm-build/srcdest /workspace/packages
+          chown -R builder:builder /tmp/pdm-build /workspace/packages
+          runuser -u builder -- env BUILDDIR=/tmp/pdm-build SRCDEST=/tmp/pdm-build/srcdest PKGDEST=/workspace/packages makepkg --printsrcinfo > /tmp/pdm-srcinfo
+          grep -q 'pkgname = parch-driver-manager' /tmp/pdm-srcinfo
+          cmake -S . -B build-arch -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+          cmake --build build-arch --parallel 2
+          DESTDIR=/workspace/stage-arch cmake --install build-arch
+          test -x /workspace/stage-arch/usr/bin/parch-driver-manager
+          test -f /workspace/stage-arch/usr/share/licenses/ParchDriverManager/LICENSE
+          glib-compile-schemas /workspace/stage-arch/usr/share/glib-2.0/schemas
+          for lang in en fa; do
+            log="/tmp/pdm-arch-ui-$lang.log"
+            set +e
+            timeout --signal=TERM --kill-after=5s 30s \
+              xvfb-run -a dbus-run-session -- \
+              env GSETTINGS_SCHEMA_DIR=/workspace/stage-arch/usr/share/glib-2.0/schemas \
+                  GTK_A11Y=none GSK_RENDERER=cairo \
+                  PARCH_DM_LANG="$lang" PARCH_DM_UI_SELF_TEST=1 \
+                  /workspace/stage-arch/usr/bin/parch-driver-manager > "$log" 2>&1
+            status=$?
+            set -e
+            cat "$log"
+            test "$status" -eq 0
+            grep -Fq 'PDM_UI_SELF_TEST_OK: 10 pages, 10 navigation entries, all pages selectable' "$log"
+            if grep -E 'Adwaita-CRITICAL|Gtk-CRITICAL|Json-CRITICAL|GLib-CRITICAL|Gtk-WARNING.*Child name' "$log"; then
+              echo "GTK/JSON critical diagnostics detected in the Arch UI self-test"
+              exit 1
+            fi
+          done
+          runuser -u builder -- env BUILDDIR=/tmp/pdm-build SRCDEST=/tmp/pdm-build/srcdest PKGDEST=/workspace/packages makepkg --noconfirm --nodeps --cleanbuild
+          test -f /workspace/packages/parch-driver-manager-2.0.0-1-x86_64.pkg.tar.zst
+          ARCH
+      - name: Upload Arch Linux package
+        uses: actions/upload-artifact@v4
+        with:
+          name: parch-driver-manager-archlinux-x86_64
+          path: packages/parch-driver-manager-2.0.0-1-x86_64.pkg.tar.zst
+          if-no-files-found: error
+          retention-days: 14
+
+  package-metadata:
+    name: Arch package recipe validation
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Install build dependencies
-        run: sudo apt-get update && sudo apt-get install -y cmake g++ cargo gettext libgtk-4-dev libadwaita-1-dev libjson-glib-dev file wget
-      - name: Build
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr && cmake --build build --parallel 2 && DESTDIR="$PWD/AppDir" cmake --install build
-      - name: Bundle GTK runtime
+      - name: Validate PKGBUILD and install hook syntax
         run: |
-          wget -q https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage -O linuxdeploy
-          wget -q https://github.com/linuxdeploy/linuxdeploy-plugin-gtk/releases/download/continuous/linuxdeploy-plugin-gtk.sh -O linuxdeploy-plugin-gtk.sh
-          chmod +x linuxdeploy linuxdeploy-plugin-gtk.sh
-          export PATH="$PWD:$PATH"
-          ./linuxdeploy --appdir AppDir --plugin gtk --output appimage
-      - uses: softprops/action-gh-release@v2
-        with:
-          files: '*.AppImage'
+          bash -n PKGBUILD
+          bash -n parch-driver-manager.install
+          grep -q '^pkgname=parch-driver-manager$' PKGBUILD
+          grep -q '^pkgver=' PKGBUILD
+          grep -q '^depends=' PKGBUILD

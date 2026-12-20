@@ -16,7 +16,7 @@ add_custom_target(pdm_translations ALL DEPENDS "${FA_MO}")
 set(RUST_TARGET_DIR "${CMAKE_BINARY_DIR}/cargo-target")
 add_custom_command(OUTPUT "${RUST_TARGET_DIR}/release/libpdm_core.a"
   COMMAND ${CMAKE_COMMAND} -E env CARGO_TARGET_DIR=${RUST_TARGET_DIR} ${CARGO} build --manifest-path "${CMAKE_SOURCE_DIR}/backend/Cargo.toml" --release --offline
-  WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" DEPENDS backend/Cargo.toml backend/src/lib.rs VERBATIM)
+  WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" DEPENDS backend/Cargo.toml backend/src/lib.rs backend/src/hardware.rs backend/src/database.rs VERBATIM)
 add_custom_target(pdm_rust DEPENDS "${RUST_TARGET_DIR}/release/libpdm_core.a")
 add_executable(parch-driver-manager src/main.cpp)
 add_dependencies(parch-driver-manager pdm_rust pdm_translations)
@@ -27,4 +27,6 @@ install(TARGETS parch-driver-manager RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 install(FILES assets/com.parchlinux.DriverManager.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES assets/com.parchlinux.DriverManager.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
 install(FILES assets/com.parchlinux.DriverManager.metainfo.xml DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
+install(FILES assets/com.parchlinux.driver-manager.gschema.xml DESTINATION ${CMAKE_INSTALL_DATADIR}/glib-2.0/schemas)
+install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/${PROJECT_NAME})
 install(FILES "${FA_MO}" DESTINATION ${CMAKE_INSTALL_DATADIR}/locale/fa/LC_MESSAGES RENAME parch-driver-manager.mo)

@@ -26,11 +26,11 @@ msgstr "مدیریت درایورهای پارچ"
 
 #: src/parch_driver_manager/ui/app.py:79
 msgid "Parch Linux Team"
-msgstr ""
+msgstr "تیم پارچ لینوکس"
 
 #: src/parch_driver_manager/ui/app.py:80
 msgid "Hardware driver management tool for Parch GNU/Linux"
-msgstr ""
+msgstr "ابزار مدیریت درایورهای سخت‌افزاری پارچ گنو/لینوکس"
 
 #: src/parch_driver_manager/ui/app.py:94
 msgid "General"
@@ -38,7 +38,7 @@ msgstr "عمومی"
 
 #: src/parch_driver_manager/ui/app.py:95
 msgid "Application"
-msgstr ""
+msgstr "برنامه"
 
 #: src/parch_driver_manager/ui/app.py:97
 msgid "Refresh hardware"
@@ -68,11 +68,11 @@ msgstr "یک دسته انتخاب کنید"
 
 #: src/parch_driver_manager/ui/window.py:144
 msgid "Toggle Sidebar"
-msgstr ""
+msgstr "نمایش یا پنهان‌کردن نوار کناری"
 
 #: src/parch_driver_manager/ui/window.py:151
 msgid "Menu"
-msgstr ""
+msgstr "منو"
 
 #: src/parch_driver_manager/ui/window.py:156
 msgid "Keyboard Shortcuts"
@@ -84,7 +84,7 @@ msgstr "درباره"
 
 #: src/parch_driver_manager/ui/window.py:209
 msgid "Active"
-msgstr ""
+msgstr "فعال"
 
 #: src/parch_driver_manager/ui/window.py:209
 #: src/parch_driver_manager/ui/window.py:658
@@ -116,7 +116,7 @@ msgstr "شبکه"
 #: src/parch_driver_manager/ui/window.py:213
 #: src/parch_driver_manager/ui/window.py:889
 msgid "Network Interfaces"
-msgstr ""
+msgstr "رابط‌های شبکه"
 
 #: src/parch_driver_manager/ui/window.py:214
 #: src/parch_driver_manager/ui/window.py:225
@@ -187,7 +187,7 @@ msgstr "گزارش عملیات"
 #: src/parch_driver_manager/ui/window.py:218
 #: src/parch_driver_manager/ui/window.py:894
 msgid "Activity and Event Logs"
-msgstr ""
+msgstr "فعالیت‌ها و گزارش رویدادها"
 
 #: src/parch_driver_manager/ui/window.py:305
 #, fuzzy
@@ -196,7 +196,7 @@ msgstr "پروفایلی انتخاب نشده است."
 
 #: src/parch_driver_manager/ui/window.py:306
 msgid "No driver profiles were found for this category."
-msgstr ""
+msgstr "برای این دسته هیچ پروفایل درایوری پیدا نشد."
 
 #: src/parch_driver_manager/ui/window.py:311
 msgid "Available Drivers"
@@ -204,7 +204,7 @@ msgstr "درایورهای موجود"
 
 #: src/parch_driver_manager/ui/window.py:311
 msgid "Manage driver packages for this hardware category"
-msgstr ""
+msgstr "مدیریت بسته‌های درایور این دسته سخت‌افزاری"
 
 #: src/parch_driver_manager/ui/window.py:347
 #, fuzzy
@@ -236,7 +236,7 @@ msgstr "سخت‌افزار شناسایی‌شده"
 
 #: src/parch_driver_manager/ui/window.py:397
 msgid "Graphics adapters detected by system prober"
-msgstr ""
+msgstr "کارت‌های گرافیکی شناسایی‌شده توسط بررسی‌گر سیستم"
 
 #: src/parch_driver_manager/ui/window.py:407
 #: src/parch_driver_manager/ui/window.py:460
@@ -258,7 +258,7 @@ msgstr "کارت گرافیک یافت نشد"
 
 #: src/parch_driver_manager/ui/window.py:450
 msgid "Network interfaces detected by system prober"
-msgstr ""
+msgstr "رابط‌های شبکه شناسایی‌شده توسط بررسی‌گر سیستم"
 
 #: src/parch_driver_manager/ui/window.py:476
 msgid "No Network devices detected"
@@ -275,11 +275,11 @@ msgstr "دستگاه صوتی یافت نشد"
 
 #: src/parch_driver_manager/ui/window.py:552
 msgid "Bluetooth controllers and USB adapters"
-msgstr ""
+msgstr "کنترلرهای بلوتوث و آداپتورهای USB"
 
 #: src/parch_driver_manager/ui/window.py:562
 msgid "btusb"
-msgstr ""
+msgstr "btusb"
 
 #: src/parch_driver_manager/ui/window.py:566
 msgid "No Bluetooth service running"
@@ -299,7 +299,7 @@ msgstr "دستگاه بلوتوث یافت نشد"
 
 #: src/parch_driver_manager/ui/window.py:611
 msgid "Hardware Configuration"
-msgstr ""
+msgstr "پیکربندی سخت‌افزار"
 
 #: src/parch_driver_manager/ui/window.py:614
 msgid "Processor"
@@ -422,7 +422,7 @@ msgstr "پاک کردن"
 
 #: src/parch_driver_manager/ui/window.py:910
 msgid "An operation is already in progress."
-msgstr ""
+msgstr "یک عملیات در حال اجراست."
 
 #: src/parch_driver_manager/ui/window.py:919
 #, fuzzy
@@ -431,7 +431,7 @@ msgstr "گزارش عملیات"
 
 #: src/parch_driver_manager/ui/window.py:925
 msgid "Unexpected error"
-msgstr ""
+msgstr "خطای پیش‌بینی‌نشده"
 
 #: src/parch_driver_manager/ui/window.py:988
 #, fuzzy
@@ -551,3 +551,531 @@ msgstr "سخت‌افزار فعال شد."
 
 #~ msgid "No device found"
 #~ msgstr "دستگاهی یافت نشد"
+
+msgid "Update hardware databases now"
+msgstr "به‌روزرسانی پایگاه‌های داده سخت‌افزار"
+
+msgid "Database status: "
+msgstr "وضعیت پایگاه داده: "
+
+msgid "Database update warning: "
+msgstr "هشدار به‌روزرسانی پایگاه داده: "
+
+msgid "Database update returned no details"
+msgstr "به‌روزرسانی پایگاه داده جزئیاتی برنگرداند"
+
+msgid "Unable to read the hardware database update result."
+msgstr "خواندن نتیجه به‌روزرسانی پایگاه داده سخت‌افزار ممکن نشد."
+
+msgid "The following packages will be installed:"
+msgstr "بسته‌های زیر نصب خواهند شد:"
+
+msgid "Only these packages will be removed. Dependencies will be kept:"
+msgstr "فقط بسته‌های زیر حذف می‌شوند و وابستگی‌هایشان باقی می‌مانند:"
+
+msgid "The kernel module will be unloaded and blacklisted. A reboot may be required."
+msgstr "ماژول کرنل از حافظه خارج و در فهرست مسدودسازی ثبت می‌شود. ممکن است راه‌اندازی مجدد لازم باشد."
+
+msgid "The managed blacklist entry will be removed and the kernel module will be loaded."
+msgstr "ورودی مسدودسازی برنامه حذف و ماژول کرنل بارگذاری می‌شود."
+
+msgid "The package manager did not return a transaction plan."
+msgstr "مدیر بسته‌ها پیش‌نمایش تراکنش را برنگرداند."
+
+msgid "Cannot continue: "
+msgstr "امکان ادامه وجود ندارد: "
+
+msgid "Unable to prepare a safe package transaction."
+msgstr "آماده‌سازی یک تراکنش امن بسته‌ها ممکن نشد."
+
+msgid "Details"
+msgstr "جزئیات"
+
+msgid "Hardware alias: "
+msgstr "شناسه سخت‌افزاری: "
+
+msgid "Running kernel: "
+msgstr "کرنل در حال اجرا: "
+
+msgid "Kernel module: "
+msgstr "ماژول کرنل: "
+
+msgid "Loaded"
+msgstr "بارگذاری‌شده"
+
+msgid "Not loaded"
+msgstr "بارگذاری‌نشده"
+
+msgid "Module file: "
+msgstr "فایل ماژول: "
+
+msgid "Package: "
+msgstr "بسته: "
+
+msgid "Firmware files:"
+msgstr "فایل‌های Firmware:"
+
+msgid "Available"
+msgstr "موجود"
+
+msgid "Missing"
+msgstr "موجود نیست"
+
+msgid "Available firmware packages:"
+msgstr "بسته‌های Firmware موجود در مخازن:"
+
+msgid "Unable to read device details."
+msgstr "خواندن جزئیات دستگاه ممکن نشد."
+
+msgid "No additional driver information is available."
+msgstr "اطلاعات بیشتری درباره درایور در دسترس نیست."
+
+msgid "The device alias could not be resolved by the running kernel."
+msgstr "برای شناسه این دستگاه، ماژولی در کرنل فعلی پیدا نشد."
+
+msgid "All Devices"
+msgstr "همه دستگاه‌ها"
+
+msgid "Kernel & DKMS"
+msgstr "کرنل و DKMS"
+
+msgid "Complete Hardware Inventory"
+msgstr "فهرست کامل سخت‌افزار"
+
+msgid "Kernel packages, modules and firmware"
+msgstr "بسته‌های کرنل، ماژول‌ها و میان‌افزار"
+
+msgid "PCI and USB devices discovered from the host system."
+msgstr "دستگاه‌های PCI و USB شناسایی‌شده در سیستم میزبان."
+
+msgid "No hardware devices detected"
+msgstr "هیچ سخت‌افزاری شناسایی نشد"
+
+msgid "The host hardware inventory could not be read."
+msgstr "خواندن فهرست سخت‌افزار سیستم میزبان ممکن نشد."
+
+msgid "Running Kernel"
+msgstr "کرنل در حال اجرا"
+
+msgid "Kernel Version"
+msgstr "نسخه کرنل"
+
+msgid "Kernel Modules Directory"
+msgstr "پوشه ماژول‌های کرنل"
+
+msgid "Kernel Headers"
+msgstr "هدرهای کرنل"
+
+msgid "Headers package detected"
+msgstr "بسته هدر شناسایی شد"
+
+msgid "No kernel headers package detected"
+msgstr "بسته هدر کرنل پیدا نشد"
+
+msgid "DKMS"
+msgstr "DKMS"
+
+msgid "DKMS is installed"
+msgstr "DKMS نصب شده است"
+
+msgid "DKMS is not installed"
+msgstr "DKMS نصب نشده است"
+
+msgid "DKMS Status"
+msgstr "وضعیت DKMS"
+
+msgid "Installed Kernel Packages"
+msgstr "بسته‌های کرنل نصب‌شده"
+
+msgid "Installed Firmware Packages"
+msgstr "بسته‌های Firmware نصب‌شده"
+
+msgid "No kernel packages were found through pacman."
+msgstr "هیچ بسته کرنلی در pacman پیدا نشد."
+
+msgid "No linux-firmware packages were detected."
+msgstr "هیچ بسته linux-firmware شناسایی نشد."
+
+msgid "Boot Images"
+msgstr "تصاویر راه‌اندازی"
+
+msgid "No matching kernel or initramfs image was found in /boot."
+msgstr "تصویر کرنل یا initramfs در مسیر /boot پیدا نشد."
+
+msgid "Revision"
+msgstr "بازبینی"
+
+msgid "Driver: "
+msgstr "درایور: "
+
+msgid "DKMS available"
+msgstr "DKMS در دسترس است"
+
+msgid "DKMS not installed"
+msgstr "DKMS نصب نشده است"
+
+msgid "Install matching kernel headers"
+msgstr "نصب هدرهای سازگار با کرنل"
+
+msgid "Install DKMS"
+msgstr "نصب DKMS"
+
+msgid "Rebuild DKMS modules"
+msgstr "بازسازی ماژول‌های DKMS"
+
+msgid "Rebuild DKMS modules?"
+msgstr "ماژول‌های DKMS بازسازی شوند؟"
+
+msgid "DKMS will rebuild registered third-party kernel modules for the currently running kernel. Matching kernel headers are required."
+msgstr "DKMS ماژول‌های ثبت‌شده را برای کرنل در حال اجرا بازسازی می‌کند. نصب هدرهای سازگار با کرنل ضروری است."
+
+msgid "Rebuild"
+msgstr "بازسازی"
+
+msgid "Install package?"
+msgstr "بسته نصب شود؟"
+
+msgid "Install firmware package: "
+msgstr "نصب بسته Firmware: "
+
+msgid "Search devices, IDs or drivers"
+msgstr "جست‌وجوی دستگاه، شناسه یا درایور"
+
+msgid "operation running"
+msgstr "عملیات در حال اجرا"
+
+msgid "operations running"
+msgstr "عملیات در حال اجرا"
+
+msgid "Another package transaction is already running. Other parts of the application remain available."
+msgstr "یک تراکنش بسته در حال اجراست. سایر بخش‌های برنامه همچنان قابل استفاده هستند."
+
+msgid "Databases"
+msgstr "پایگاه‌های داده"
+
+msgid "Hardware ID databases"
+msgstr "پایگاه‌های شناسه سخت‌افزار"
+
+msgid "PCI ID database"
+msgstr "پایگاه شناسه PCI"
+
+msgid "USB ID database"
+msgstr "پایگاه شناسه USB"
+
+msgid "Database Updates"
+msgstr "به‌روزرسانی پایگاه‌های داده"
+
+msgid "Hardware ID databases are checked automatically and cached locally."
+msgstr "پایگاه‌های شناسه سخت‌افزار به‌صورت خودکار بررسی و در حافظه محلی ذخیره می‌شوند."
+
+msgid "Refresh hardware databases"
+msgstr "به‌روزرسانی پایگاه‌های داده سخت‌افزار"
+
+msgid "Check the trusted upstream PCI and USB ID sources."
+msgstr "منابع معتبر شناسه PCI و USB بررسی شوند."
+
+msgid "Update now"
+msgstr "اکنون به‌روزرسانی کن"
+
+msgid "Upstream source unavailable"
+msgstr "منبع اصلی در دسترس نیست"
+
+msgid "Cached and validated"
+msgstr "ذخیره‌شده و اعتبارسنجی‌شده"
+
+msgid "No valid local cache"
+msgstr "حافظه محلی معتبر موجود نیست"
+
+msgid "Local cache"
+msgstr "حافظه محلی"
+
+msgid "Last updated"
+msgstr "آخرین به‌روزرسانی"
+
+msgid "Cached size"
+msgstr "اندازه ذخیره‌شده"
+
+msgid "Local SHA-256 fingerprint"
+msgstr "اثر انگشت محلی SHA-256"
+
+msgid "Not updated yet"
+msgstr "هنوز به‌روزرسانی نشده"
+
+msgid "Database status unavailable"
+msgstr "وضعیت پایگاه داده در دسترس نیست"
+
+msgid "The local hardware database metadata could not be read."
+msgstr "خواندن اطلاعات پایگاه داده سخت‌افزار محلی ممکن نشد."
+
+msgid "The application will use system-provided hardware ID files when available."
+msgstr "در صورت وجود، برنامه از فایل‌های شناسه سخت‌افزار فراهم‌شده توسط سیستم استفاده می‌کند."
+
+msgid "PCI / USB ID databases"
+msgstr "پایگاه‌های شناسه PCI / USB"
+
+msgid "Another package plan is being prepared."
+msgstr "در حال آماده‌سازی یک طرح دیگر برای نصب بسته‌ها هستیم."
+
+msgid "System-provided fallback files"
+msgstr "فایل‌های جایگزین فراهم‌شده توسط سیستم"
+
+msgid "These operating-system files are used when a downloaded ID cache is unavailable."
+msgstr "هنگامی که حافظه محلی شناسه‌ها در دسترس نباشد، از این فایل‌های سیستم‌عامل استفاده می‌شود."
+
+msgid "System PCI IDs"
+msgstr "شناسه‌های PCI سیستم"
+
+msgid "System USB IDs"
+msgstr "شناسه‌های USB سیستم"
+
+msgid "Not found"
+msgstr "پیدا نشد"
+
+msgid "AUR • manual PKGBUILD review required"
+msgstr "مخزن AUR • بررسی دستی PKGBUILD ضروری است"
+
+msgid "Review AUR PKGBUILD"
+msgstr "بررسی PKGBUILD در AUR"
+
+msgid "Another package transaction is being prepared. Other parts of the application remain available."
+msgstr "طرح یک تراکنش بسته دیگر در حال آماده‌سازی است. سایر بخش‌های برنامه همچنان قابل استفاده هستند."
+
+msgid "Review backup restore"
+msgstr "بررسی بازیابی پشتیبان"
+
+msgid "The following packages and dependencies will be installed. No packages will be removed."
+msgstr "بسته‌های زیر به همراه وابستگی‌هایشان نصب می‌شوند. هیچ بسته‌ای حذف نخواهد شد."
+
+msgid "All driver packages from this backup are already installed. No system changes are needed."
+msgstr "تمام بسته‌های درایور این نسخه پشتیبان از قبل نصب شده‌اند و نیازی به تغییر سیستم نیست."
+
+msgid "Unable to prepare a safe backup restore plan."
+msgstr "آماده‌سازی طرح امن برای بازیابی پشتیبان ممکن نشد."
+
+msgid "Cannot restore backup: "
+msgstr "بازیابی پشتیبان ممکن نیست: "
+
+msgid "Service active"
+msgstr "سرویس فعال است"
+
+msgid "Service inactive"
+msgstr "سرویس غیرفعال است"
+
+msgid "Not detected"
+msgstr "شناسایی نشد"
+
+msgid "DKMS installed"
+msgstr "DKMS نصب شده است"
+
+msgid "This will stop related network services and remove the selected packages. Your network connection may be interrupted."
+msgstr "این کار سرویس‌های مرتبط با شبکه را متوقف و بسته‌های انتخاب‌شده را حذف می‌کند. ممکن است اتصال شبکه قطع شود."
+
+msgid "This will stop related audio services and remove the selected packages. Audio playback may be interrupted."
+msgstr "این کار سرویس‌های صوتی مرتبط را متوقف و بسته‌های انتخاب‌شده را حذف می‌کند. پخش صدا ممکن است قطع شود."
+
+msgid "This will stop the Bluetooth service and remove the selected packages."
+msgstr "این کار سرویس بلوتوث را متوقف و بسته‌های انتخاب‌شده را حذف می‌کند."
+ 
+msgid "NetworkManager and iwd services; Wi-Fi backend selection remains user-managed"
+msgstr "سرویس‌های NetworkManager و iwd؛ انتخاب backend وای‌فای همچنان به‌صورت دستی انجام می‌شود."
+
+msgid "Only unshared packages will be removed. Dependencies and packages used by other installed profiles will be kept:"
+msgstr "فقط بسته‌هایی حذف می‌شوند که بین پروفایل‌ها مشترک نیستند. وابستگی‌ها و بسته‌های موردنیاز پروفایل‌های نصب‌شده دیگر حفظ می‌شوند:"
+
+msgid "Review community package source"
+msgstr "بررسی منبع بسته جامعه کاربری"
+
+msgid "This package is from the Arch User Repository. Inspect its PKGBUILD and source files before using it. Parch Driver Manager will not build or install AUR packages."
+msgstr "این بسته از مخزن کاربران آرچ (AUR) است. پیش از استفاده، فایل PKGBUILD و منابع آن را بررسی کنید. مدیریت درایور پارچ بسته‌های AUR را نمی‌سازد یا نصب نمی‌کند."
+
+msgid "Open AUR page"
+msgstr "بازکردن صفحه AUR"
+
+msgid "Required packages will be installed and their network services enabled. Network connectivity may be affected."
+msgstr "بسته‌های موردنیاز نصب و سرویس‌های شبکه آن‌ها فعال می‌شوند. ممکن است اتصال شبکه تحت تأثیر قرار بگیرد."
+
+msgid "Required packages will be installed and PipeWire user services activated. Audio playback may restart."
+msgstr "بسته‌های موردنیاز نصب و سرویس‌های کاربری PipeWire فعال می‌شوند. ممکن است پخش صدا دوباره راه‌اندازی شود."
+
+msgid "Required packages will be installed and bluetooth.service enabled."
+msgstr "بسته‌های موردنیاز نصب و سرویس bluetooth.service فعال می‌شود."
+
+msgid "Search driver profiles or package names"
+msgstr "جست‌وجوی پروفایل درایور یا نام بسته‌ها"
+ 
+msgid "All packages are shared with other installed profiles."
+msgstr "تمام بسته‌های این پروفایل با پروفایل‌های نصب‌شده دیگر مشترک هستند."
+ 
+msgid "Partially installed"
+msgstr "نصب‌شده به‌صورت ناقص"
+
+msgid "NVIDIA Open Kernel Modules"
+msgstr "ماژول‌های هسته متن‌باز انویدیا"
+
+msgid "NVIDIA Proprietary DKMS"
+msgstr "درایور اختصاصی انویدیا (DKMS)"
+
+msgid "AMD Open Source"
+msgstr "درایور متن‌باز AMD"
+
+msgid "Intel Open Source"
+msgstr "درایور متن‌باز Intel"
+
+msgid "NetworkManager"
+msgstr "NetworkManager (مدیریت شبکه)"
+
+msgid "iwd + NetworkManager"
+msgstr "iwd و NetworkManager"
+
+msgid "Broadcom Wi-Fi (broadcom-wl)"
+msgstr "وای‌فای Broadcom (broadcom-wl)"
+
+msgid "RTL8821CE Wi-Fi"
+msgstr "وای‌فای RTL8821CE"
+
+msgid "PipeWire Audio"
+msgstr "سامانه صوتی PipeWire"
+
+msgid "Parch Bluetooth Stack"
+msgstr "بسته بلوتوث پارچ"
+
+msgid "BlueZ + KDE Bluedevil"
+msgstr "BlueZ و Bluedevil برای KDE"
+
+msgid "BlueZ + Blueman"
+msgstr "BlueZ و Blueman"
+
+msgid "Open-source NVIDIA GPU driver (nvidia-open)"
+msgstr "درایور متن‌باز کارت گرافیک NVIDIA (nvidia-open)"
+
+msgid "Proprietary NVIDIA kernel module built for the running kernel with DKMS"
+msgstr "ماژول اختصاصی NVIDIA که با DKMS برای کرنل جاری ساخته می‌شود"
+
+msgid "Open-source AMDGPU stack (Mesa, Xorg and Vulkan)"
+msgstr "مجموعه درایور متن‌باز AMDGPU شامل Mesa، Xorg و Vulkan"
+
+msgid "Open-source Intel graphics stack (Mesa, Xorg and Vulkan)"
+msgstr "مجموعه گرافیکی متن‌باز Intel شامل Mesa، Xorg و Vulkan"
+
+msgid "NetworkManager, connection editor and basic networking tools"
+msgstr "NetworkManager، ویرایشگر اتصال و ابزارهای پایه شبکه"
+
+msgid "Broadcom proprietary Wi-Fi driver via DKMS"
+msgstr "درایور اختصاصی وای‌فای Broadcom با استفاده از DKMS"
+
+msgid "Realtek RTL8821CE driver"
+msgstr "درایور Realtek RTL8821CE"
+
+msgid "PipeWire with ALSA, PulseAudio compatibility and WirePlumber"
+msgstr "PipeWire همراه با ALSA، سازگاری PulseAudio و WirePlumber"
+
+msgid "Parch Bluetooth meta-package with BlueZ and Bluedevil"
+msgstr "بسته یکپارچه بلوتوث پارچ همراه با BlueZ و Bluedevil"
+
+msgid "Standard Bluetooth stack with KDE integration"
+msgstr "مجموعه استاندارد بلوتوث با یکپارچه‌سازی KDE"
+
+msgid "Standard Bluetooth stack with GTK Blueman"
+msgstr "مجموعه استاندارد بلوتوث همراه با Blueman مبتنی بر GTK"
+ 
+msgid "Remove installed packages"
+msgstr "حذف بسته‌های نصب‌شده"
+
+msgid "Enable profile services?"
+msgstr "سرویس‌های این پروفایل فعال شوند؟"
+
+msgid "Disable profile services?"
+msgstr "سرویس‌های این پروفایل غیرفعال شوند؟"
+
+msgid "Related services will be enabled and started."
+msgstr "سرویس‌های مرتبط فعال و اجرا می‌شوند."
+
+msgid "Related network services will be stopped and disabled. Network connectivity may be interrupted."
+msgstr "سرویس‌های شبکه مرتبط متوقف و غیرفعال می‌شوند. ممکن است اتصال شبکه قطع شود."
+
+msgid "Related audio services will be stopped and disabled. Audio playback may be interrupted."
+msgstr "سرویس‌های صوتی مرتبط متوقف و غیرفعال می‌شوند. ممکن است پخش صدا قطع شود."
+
+msgid "The related Bluetooth service will be stopped and disabled."
+msgstr "سرویس بلوتوث مرتبط متوقف و غیرفعال می‌شود."
+
+msgid "Enable services"
+msgstr "فعال‌کردن سرویس‌ها"
+
+msgid "Disable services"
+msgstr "غیرفعال‌کردن سرویس‌ها"
+
+msgid "Services enabled: "
+msgstr "سرویس‌ها فعال شدند: "
+
+msgid "Services disabled: "
+msgstr "سرویس‌ها غیرفعال شدند: "
+ 
+msgid "packages"
+msgstr "بسته‌ها"
+ 
+msgid "Unknown / not supported"
+msgstr "نامشخص یا پشتیبانی‌نشده"
+
+msgid "Search backups by name or date"
+msgstr "جست‌وجوی پشتیبان بر اساس نام یا تاریخ"
+
+msgid "Search operation logs"
+msgstr "جست‌وجو در گزارش عملیات"
+
+msgid "Ctrl + R  Refresh hardware\nCtrl + Q  Quit application\nF1 / Ctrl + ?  Keyboard shortcuts"
+msgstr "Ctrl + R  تازه‌سازی سخت‌افزار\nCtrl + Q  خروج از برنامه\nF1 / Ctrl + ?  میانبرهای صفحه‌کلید"
+ 
+msgid "This is a legacy Python backup without a checksum manifest. Package names and repository availability were checked, but original file integrity cannot be verified."
+msgstr "این پشتیبان از نسخه قدیمی Python است و فایل checksum ندارد. نام بسته‌ها و موجودبودن آن‌ها در مخازن بررسی شده، اما یکپارچگی فایل‌های اصلی قابل تأیید نیست."
+
+msgid "No matching driver profiles"
+msgstr "هیچ پروفایل درایوری مطابق جست‌وجو پیدا نشد"
+
+msgid "No matching hardware devices"
+msgstr "هیچ دستگاه سخت‌افزاری مطابق جست‌وجو پیدا نشد"
+
+msgid "No matching backups"
+msgstr "هیچ نسخه پشتیبانی مطابق جست‌وجو پیدا نشد"
+
+msgid "Hardware driver and firmware management for Parch GNU/Linux."
+msgstr "مدیریت درایورهای سخت‌افزار و میان‌افزار در پارچ گنو/لینوکس"
+
+msgid "Cancel queued"
+msgstr "لغو عملیات در صف"
+
+msgid "Cancel all queued package transactions"
+msgstr "لغو تمام تراکنش‌های بسته در صف"
+
+msgid "queued package operation cancelled"
+msgstr "عملیات بسته در صف لغو شد"
+
+msgid "queued package operations cancelled"
+msgstr "عملیات‌های بسته در صف لغو شدند"
+
+msgid "Firmware package lookup"
+msgstr "جست‌وجوی بسته‌های میان‌افزار"
+
+msgid "The pacman file database identifies which repository packages provide missing firmware files."
+msgstr "پایگاه داده فایل‌های پکمن مشخص می‌کند کدام بسته‌های مخازن، فایل‌های میان‌افزارِ موجودنبودن را فراهم می‌کنند."
+
+msgid "Pacman file database"
+msgstr "پایگاه داده فایل‌های پکمن"
+
+msgid "Sync repository file lists without upgrading or installing packages."
+msgstr "فهرست فایل‌های مخازن را بدون ارتقا یا نصب بسته همگام‌سازی می‌کند."
+
+msgid "Sync pacman file databases?"
+msgstr "پایگاه داده فایل‌های پکمن همگام‌سازی شود؟"
+
+msgid "Only repository file lists are downloaded. No packages will be installed, upgraded or removed."
+msgstr "فقط فهرست فایل‌های مخازن دریافت می‌شود. هیچ بسته‌ای نصب، ارتقا یا حذف نخواهد شد."
+
+msgid "Sync file lists"
+msgstr "همگام‌سازی فهرست فایل‌ها"
+
+msgid "Synchronized: "
+msgstr "همگام‌سازی شد: "
+ 
+msgid "No package suggestion was found. Sync pacman file lists on the Databases page, then refresh device details."
+msgstr "بسته‌ای برای این میان‌افزار پیدا نشد. فهرست فایل‌های پکمن را از صفحه پایگاه داده‌ها همگام‌سازی کنید و سپس جزئیات دستگاه را تازه‌سازی کنید."
