@@ -557,7 +557,7 @@ fn nvidia_repair()->String{
     }
     result(true,"NVIDIA modules were rebuilt, the initramfs was updated, and nvidia-smi responded. Reboot if the desktop still uses the previous graphics stack.")
 }
-fn backup_dir()->PathBuf{std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(||PathBuf::from("/tmp")).join("ParchDriverBackups")}
+fn backup_dir()->PathBuf{std::env::var_os("PARCH_DM_BACKUP_DIR").filter(|value|!value.is_empty()).map(PathBuf::from).unwrap_or_else(||std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(||PathBuf::from("/tmp")).join("ParchDriverBackups"))}
 fn backup_create()->String{
     let dir=backup_dir();
     if let Err(e)=fs::create_dir_all(&dir){return result(false,&e.to_string())}
