@@ -358,6 +358,27 @@ void usb_page(JsonObject* root){
     }
     gtk_stack_add_named(state.stack,scroll,"USB");
 }
+void save_text_dialog(const std::string& title,const std::string& filename,const std::string& contents){
+    GtkFileChooserNative* chooser=gtk_file_chooser_native_new(title.c_str(),GTK_WINDOW(state.window),GTK_FILE_CHOOSER_ACTION_SAVE,_("Save"),_("Cancel"));
+    gtk_file_chooser_set_current_name(GTK_FILE_CHOOSER(chooser),filename.c_str());
+    g_signal_connect_data(chooser,"response",G_CALLBACK(+[](GtkNativeDialog* dialog,int response,gpointer data){
+        auto* contents=static_cast<std::string*>(data);
+        if(response==GTK_RESPONSE_ACCEPT){
+            GFile* file=gtk_file_chooser_get_file(GTK_FILE_CHOOSER(dialog));
+            gchar* path=file?g_file_get_path(file):nullptr;
+            if(path){
+                GError* error=nullptr;
+                if(g_file_set_contents(path,contents->data(),static_cast<gssize>(contents->size()),&error))toast(_("File saved successfully"));
+                else{toast(error?error->message:_("Unable to save file"));if(error)g_error_free(error);}
+            }
+            g_free(path);
+            if(file)g_object_unref(file);
+        }
+        gtk_native_dialog_destroy(dialog);
+        g_object_unref(dialog);
+    }),new std::string(contents),+[](gpointer data,GClosure*){delete static_cast<std::string*>(data);},G_CONNECT_DEFAULT);
+    gtk_native_dialog_show(GTK_NATIVE_DIALOG(chooser));
+}
 void info_page(JsonObject* root){
     GtkWidget* scroll=page_shell();
     GtkWidget* box=GTK_WIDGET(g_object_get_data(G_OBJECT(scroll),"page-box"));
@@ -449,6 +470,12 @@ void info_page(JsonObject* root){
             gdk_clipboard_set_text(gdk_display_get_clipboard(gdk_display_get_default()),text->c_str());
         }),new std::string(report),+[](gpointer data,GClosure*){delete static_cast<std::string*>(data);},G_CONNECT_DEFAULT);
         gtk_box_append(GTK_BOX(box),copy_report);
+        GtkWidget* save_report=gtk_button_new_with_label(_("Save diagnostic report"));
+        gtk_widget_add_css_class(save_report,"pill");
+        g_signal_connect(save_report,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){
+            save_text_dialog(_("Save diagnostic report"),"parch-driver-manager-diagnostics.txt",*static_cast<std::string*>(data));
+        }),new std::string(report));
+        gtk_box_append(GTK_BOX(box),save_report);
 
     }
     gtk_stack_add_named(state.stack,scroll,"System Info");
@@ -531,6 +558,9 @@ void refresh_backups(){
 void logs_page(){GtkWidget* scroll=page_shell();GtkWidget* box=GTK_WIDGET(g_object_get_data(G_OBJECT(scroll),"page-box"));GtkWidget* header=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);GtkWidget* label=gtk_label_new(_("Operation Log"));gtk_widget_add_css_class(label,"title-3");gtk_widget_set_hexpand(label,TRUE);gtk_label_set_xalign(GTK_LABEL(label),0);gtk_box_append(GTK_BOX(header),label);GtkWidget* copy=gtk_button_new_with_label(_("Copy Logs"));
 g_signal_connect(copy,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){gdk_clipboard_set_text(gdk_display_get_clipboard(gdk_display_get_default()),state.logs.c_str());toast(_("Logs copied to clipboard"));}),nullptr);
 gtk_box_append(GTK_BOX(header),copy);
+GtkWidget* save=gtk_button_new_with_label(_("Save Logs"));
+g_signal_connect(save,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){save_text_dialog(_("Save operation logs"),"parch-driver-manager-logs.txt",state.logs);}),nullptr);
+gtk_box_append(GTK_BOX(header),save);
 GtkWidget* clear=gtk_button_new_with_label(_("Clear Logs"));g_signal_connect(clear,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){state.logs.clear();save_logs();gtk_text_buffer_set_text(state.log_buffer,"",0);}),nullptr);gtk_box_append(GTK_BOX(header),clear);gtk_box_append(GTK_BOX(box),header);
 GtkWidget* search=gtk_entry_new();
 gtk_entry_set_placeholder_text(GTK_ENTRY(search),_("Search logs"));
