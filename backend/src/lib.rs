@@ -1,7 +1,7 @@
 use std::{
     ffi::{CStr, CString},
     fs, io::Write,
-    os::raw::c_char,
+    os::{raw::c_char, unix::fs::PermissionsExt},
     path::{Path, PathBuf},
     collections::HashSet,
     process::{Command, Output, Stdio},
@@ -212,10 +212,18 @@ fn operate(action:&str,id:usize)->String {
     }
     result(false,"Unsupported operation")
 }
+fn write_private_file(path:&Path,data:impl AsRef<[u8]>)->std::io::Result<()> {
+    fs::write(path,data)?;
+    fs::set_permissions(path,fs::Permissions::from_mode(0o600))
+}
 fn backup_dir()->PathBuf{std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(||PathBuf::from("/tmp")).join("ParchDriverBackups")}
 fn backup_create()->String{
     let dir=backup_dir();
+    if let Ok(meta)=fs::symlink_metadata(&dir) {
+        if meta.file_type().is_symlink()||!meta.is_dir(){return result(false,"Backup path must be a real directory, not a symlink")}
+    }
     if let Err(e)=fs::create_dir_all(&dir){return result(false,&e.to_string())}
+    if let Err(e)=fs::set_permissions(&dir,fs::Permissions::from_mode(0o700)){return result(false,&e.to_string())}
     let now=SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
     let stamp=command_text("date",&["+%Y%m%d-%H%M%S"]);
     let stamp=if stamp.is_empty(){now.to_string()}else{stamp};
@@ -223,6 +231,7 @@ fn backup_create()->String{
     let mut suffix=1;
     while path.exists(){path=dir.join(format!("{BACKUP_PREFIX}{stamp}-{suffix}"));suffix+=1;}
     if let Err(e)=fs::create_dir_all(&path){return result(false,&e.to_string())}
+    if let Err(e)=fs::set_permissions(&path,fs::Permissions::from_mode(0o700)){return result(false,&e.to_string())}
     let date=command_text("date",&["+%Y-%m-%d %H:%M:%S"]);
     let date=if date.is_empty(){now.to_string()}else{date};
     let installed=installed_packages();
@@ -233,11 +242,11 @@ fn backup_create()->String{
     let sys=system_json_from(&raw);
     let gpu=gpu_json_from(&raw);
     let hardware=hardware_json_from(&raw);
-    let write=fs::write(path.join("pkglist.txt"),format!("{}\n",pkgs.join("\n")))
-        .and_then(|_|fs::write(path.join("modules.txt"),command_text("lsmod",&[])))
-        .and_then(|_|fs::write(path.join("hardware.json"),hardware))
-        .and_then(|_|fs::write(path.join("metadata.json"),format!("{{\"date\":{},\"driver_count\":{},\"system\":{},\"gpu\":{}}}",quote(&date),pkgs.len(),sys,gpu)));
-    match write{Ok(_)=>result(true,&path.to_string_lossy()),Err(e)=>result(false,&e.to_string())}
+    let write=write_private_file(&path.join("pkglist.txt"),format!("{}\n",pkgs.join("\n")))
+        .and_then(|_|write_private_file(&path.join("modules.txt"),command_text("lsmod",&[])))
+        .and_then(|_|write_private_file(&path.join("hardware.json"),hardware))
+        .and_then(|_|write_private_file(&path.join("metadata.json"),format!("{{\"date\":{},\"driver_count\":{},\"system\":{},\"gpu\":{}}}",quote(&date),pkgs.len(),sys,gpu)));
+    match write{Ok(_)=>result(true,&path.to_string_lossy()),Err(e)=>{let _=fs::remove_dir_all(&path);result(false,&e.to_string())}}
 }
 fn dir_size(path:&Path)->u64{
     let mut total=0;
