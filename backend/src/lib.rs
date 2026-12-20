@@ -836,10 +836,11 @@ fn nvidia_post_transaction(action: &str) -> Result<(), String> {
     const CONFIG: &str = "/etc/modprobe.d/parch-driver-manager-nvidia.conf";
     const MARKER: &str = "# Managed by Parch Driver Manager";
     let previous = host_file_text(CONFIG);
+    let exists = host_command("test", &["-e", CONFIG]).status.success();
     let managed = previous.lines().any(|line| line.trim() == MARKER);
 
     if action == "install" {
-        if !previous.is_empty() && !managed {
+        if exists && !managed {
             return Err("The NVIDIA configuration path already contains unmanaged content; it was left untouched".into());
         }
         let next = format!("{MARKER}\nblacklist nouveau\noptions nouveau modeset=0\n");
