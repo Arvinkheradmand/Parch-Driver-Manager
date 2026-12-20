@@ -435,8 +435,8 @@ fn nvidia_repair()->String{
             return result(false,&format!("Headers were installed for available kernels, but the running kernel {kernel} still has no build tree. Boot the matching kernel and retry."));
         }
     }
-    if needs_dkms&&!executable_exists("dkms"){return result(false,"The installed NVIDIA branch requires DKMS, but the dkms command is unavailable.");}
-    if executable_exists("dkms"){
+    if needs_dkms{
+        if !executable_exists("dkms"){return result(false,"The installed NVIDIA branch requires DKMS, but the dkms command is unavailable.");}
         if let Err(e)=privileged(&["/usr/bin/dkms","autoinstall","-k",&kernel],None){return result(false,&format!("DKMS rebuild failed: {e}"));}
     }
     if let Err(e)=privileged(&["/usr/bin/depmod","-a",&kernel],None){return result(false,&format!("depmod failed: {e}"));}
