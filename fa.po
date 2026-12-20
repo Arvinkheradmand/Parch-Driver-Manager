@@ -863,3 +863,21 @@ msgstr "از قبل با پروفایل‌های نصب‌شده مشترک اس
 
 msgid "Packages listed in this backup will be installed and managed driver configuration files will be restored."
 msgstr "بسته‌های موجود در این نسخه پشتیبان نصب می‌شوند و فایل‌های پیکربندی مدیریت‌شدهٔ درایورها نیز بازیابی خواهند شد."
+
+msgid "Save diagnostic report"
+msgstr "ذخیرهٔ گزارش عیب‌یابی"
+
+msgid "Save Logs"
+msgstr "ذخیرهٔ گزارش‌ها"
+
+msgid "Save operation logs"
+msgstr "ذخیرهٔ گزارش عملیات"
+
+msgid "Save"
+msgstr "ذخیره"
+
+msgid "File saved successfully"
+msgstr "فایل با موفقیت ذخیره شد"
+
+msgid "Unable to save file"
+msgstr "ذخیرهٔ فایل ممکن نشد"
