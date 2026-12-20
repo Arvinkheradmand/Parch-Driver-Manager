@@ -164,7 +164,8 @@ fn firmware_exists(name: &str) -> bool {
 
 fn package_owner(path: &str) -> String {
     if path.is_empty() { return String::new(); }
-    let output = host_command("pacman", &["-Qo", "--quiet", path]);
+    let host_path = path.strip_prefix("/run/host").unwrap_or(path);
+    let output = host_command("pacman", &["-Qo", "--quiet", host_path]);
     if output.status.success() { output_text(&output) } else { String::new() }
 }
 fn firmware_package_candidates(name: &str) -> Vec<String> {
