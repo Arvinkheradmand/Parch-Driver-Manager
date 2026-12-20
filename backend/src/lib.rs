@@ -610,14 +610,24 @@ fn resolve_package_plan(action: &str, profile: &Profile) -> Result<(Vec<String>,
         }
         Ok((targets, resolved))
     } else if action == "remove" {
+        let profile_index = PROFILES.iter()
+            .position(|candidate| std::ptr::eq(candidate, profile))
+            .unwrap_or(usize::MAX);
         let targets = profile.packages.iter()
-            .filter(|package| installed.contains(**package))
+            .filter(|package| {
+                installed.contains(**package)
+                    && !PROFILES.iter().enumerate().any(|(index, other)| {
+                        index != profile_index
+                            && other.packages.contains(*package)
+                            && other.packages.iter().any(|other_package| installed.contains(*other_package))
+                    })
+            })
             .map(|package| (*package).to_owned())
             .collect::<Vec<_>>();
         if targets.is_empty() {
-            return Err("None of this profile's packages are installed".into());
+            return Err("No packages can be removed safely: the profile's packages are either not installed or are shared with other installed driver profiles. Remove the dependent profiles first.".into());
         }
-        // Removal deliberately avoids -s/-ss: dependencies are never cascaded away.
+        // Shared profile packages and dependencies are deliberately preserved.
         Ok((targets.clone(), targets))
     } else {
         Ok((Vec::new(), Vec::new()))
