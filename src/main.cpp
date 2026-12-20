@@ -273,7 +273,12 @@ void profile_page(const char* category,const char* title,const char* description
         GtkWidget* related=adw_preferences_group_new();
         adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(related),_("USB Adapter Driver Management"));
         adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(related),_("USB network, Bluetooth and audio adapters use the same driver profiles as their PCI counterparts. Most storage, keyboard, mouse and camera drivers are already supplied by the Linux kernel."));
-        GtkWidget* actions=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
+        GtkWidget* actions=gtk_flow_box_new();
+        gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(actions),GTK_SELECTION_NONE);
+        gtk_flow_box_set_min_children_per_line(GTK_FLOW_BOX(actions),1);
+        gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(actions),3);
+        gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(actions),6);
+        gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(actions),6);
         const std::array<std::pair<const char*,guint>,3> destinations{{{_("Network drivers"),1},{_("Audio drivers"),2},{_("Bluetooth drivers"),3}}};
         for(const auto& destination:destinations){
             GtkWidget* button=gtk_button_new_with_label(destination.first);
@@ -283,7 +288,7 @@ void profile_page(const char* category,const char* title,const char* description
                 GtkListBoxRow* row=gtk_list_box_get_row_at_index(state.sidebar,index);
                 if(row)gtk_list_box_select_row(state.sidebar,row);
             }),GUINT_TO_POINTER(destination.second));
-            gtk_box_append(GTK_BOX(actions),button);
+            gtk_flow_box_insert(GTK_FLOW_BOX(actions),button,-1);
         }
         adw_preferences_group_add(ADW_PREFERENCES_GROUP(related),actions);
         gtk_box_append(GTK_BOX(box),related);
