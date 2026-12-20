@@ -1205,7 +1205,24 @@ fn backup_create() -> String {
     }
     result(true, &final_path.to_string_lossy())
 }
-fn dir_size(path:&Path)->u64{let mut total=0; if let Ok(entries)=fs::read_dir(path){for e in entries.flatten(){let p=e.path();if let Ok(m)=fs::metadata(&p){if m.is_file(){total+=m.len()}else if m.is_dir(){total+=dir_size(&p)}}}} total}
+fn dir_size(path:&Path)->u64{
+    let mut total=0;
+    if let Ok(entries)=fs::read_dir(path){
+        for entry in entries.flatten(){
+            let child=entry.path();
+            let Ok(metadata)=fs::symlink_metadata(&child) else { continue; };
+            if metadata.file_type().is_symlink() {
+                continue;
+            }
+            if metadata.is_file() {
+                total=total.saturating_add(metadata.len());
+            } else if metadata.is_dir() {
+                total=total.saturating_add(dir_size(&child));
+            }
+        }
+    }
+    total
+}
 fn backup_list()->String{
     let dir=backup_dir();let mut rows=Vec::new();
     if let Ok(items)=fs::read_dir(&dir){for item in items.flatten(){
