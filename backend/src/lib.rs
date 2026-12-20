@@ -1048,7 +1048,6 @@ fn backup_candidate_path(path: &str) -> Result<PathBuf, String> {
 }
 
 fn resolve_backup_packages(packages: &[String]) -> Result<Vec<String>, String> {
-    ensure_no_pending_system_upgrade()?;
     if packages.is_empty() {
         return Ok(Vec::new());
     }
@@ -1056,6 +1055,7 @@ fn resolve_backup_packages(packages: &[String]) -> Result<Vec<String>, String> {
     if packages.iter().all(|package| installed.contains(package)) {
         return Ok(Vec::new());
     }
+    ensure_no_pending_system_upgrade()?;
     let mut args = vec!["-Sp", "--needed", "--print-format", "%n"];
     args.extend(packages.iter().map(String::as_str));
     let output = host_command("pacman", &args);
