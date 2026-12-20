@@ -362,16 +362,18 @@ void profile_page(const char* category,const char* title,const char* description
                     g_signal_connect_data(update,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){auto* selected=static_cast<Profile*>(data);confirm_action(GTK_WINDOW(state.window),_("Update driver packages?"),_("Only installed packages belonging to this profile will be updated."),"update",selected->id);}),new Profile(profile),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);
                     gtk_box_append(GTK_BOX(actions),update);
                 }
-                GtkWidget* remove=gtk_button_new_with_label(_("Remove"));
-                gtk_widget_add_css_class(remove,"destructive-action");
-                gtk_widget_add_css_class(remove,"pill");
-                g_signal_connect_data(remove,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){auto* selected=static_cast<Profile*>(data);std::string preview=std::string(_("This will remove the selected driver packages."))+"\n\n"+_("Packages: ")+selected->packages;const std::string shared=shared_packages_preview(*selected);if(!shared.empty())preview+="\n\n"+_("Shared packages will be kept: ")+shared;confirm_action(GTK_WINDOW(state.window),_("Remove driver?"),preview.c_str(),"remove",selected->id);}),new Profile(profile),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);
-                gtk_box_append(GTK_BOX(actions),remove);
-                if(!profile.module.empty()){
-                    GtkWidget* toggle=gtk_button_new_with_label(profile.module_disabled?_("Enable"):_("Disable"));
-                    gtk_widget_add_css_class(toggle,"pill");
-                    g_signal_connect_data(toggle,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){auto* selected=static_cast<Profile*>(data);const bool disabled=selected->module_disabled;confirm_action(GTK_WINDOW(state.window),disabled?_("Enable kernel module?"):_("Disable kernel module?"),disabled?_("The module blacklist entry will be removed and the module loaded."):_("The module will be blacklisted and unloaded."),disabled?"enable":"disable",selected->id);}),new Profile(profile),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);
-                    gtk_box_append(GTK_BOX(actions),toggle);
+                if(profile.complete){
+                    GtkWidget* remove=gtk_button_new_with_label(_("Remove"));
+                    gtk_widget_add_css_class(remove,"destructive-action");
+                    gtk_widget_add_css_class(remove,"pill");
+                    g_signal_connect_data(remove,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){auto* selected=static_cast<Profile*>(data);std::string preview=std::string(_("This will remove the selected driver packages."))+"\n\n"+_("Packages: ")+selected->packages;const std::string shared=shared_packages_preview(*selected);if(!shared.empty())preview+="\n\n"+_("Shared packages will be kept: ")+shared;confirm_action(GTK_WINDOW(state.window),_("Remove driver?"),preview.c_str(),"remove",selected->id);}),new Profile(profile),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);
+                    gtk_box_append(GTK_BOX(actions),remove);
+                    if(!profile.module.empty()){
+                        GtkWidget* toggle=gtk_button_new_with_label(profile.module_disabled?_("Enable"):_("Disable"));
+                        gtk_widget_add_css_class(toggle,"pill");
+                        g_signal_connect_data(toggle,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){auto* selected=static_cast<Profile*>(data);const bool disabled=selected->module_disabled;confirm_action(GTK_WINDOW(state.window),disabled?_("Enable kernel module?"):_("Disable kernel module?"),disabled?_("The module blacklist entry will be removed and the module loaded."):_("The module will be blacklisted and unloaded."),disabled?"enable":"disable",selected->id);}),new Profile(profile),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);
+                        gtk_box_append(GTK_BOX(actions),toggle);
+                    }
                 }
             }else{
                 GtkWidget* install=gtk_button_new_with_label(_("Install"));
