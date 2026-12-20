@@ -379,31 +379,122 @@ fn operate(action: &str, id: usize, token: &str) -> String {
 }
 
 fn backup_dir()->PathBuf{std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(||PathBuf::from("/tmp")).join("ParchDriverBackups")}
-fn backup_create()->String{
-    let dir=backup_dir();
-    if let Err(e)=fs::create_dir_all(&dir){return result(false,&e.to_string())}
-    let now=SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
-    let stamp=command_text("date",&["+%Y%m%d-%H%M%S"]);
-    let stamp=if stamp.is_empty(){now.to_string()}else{stamp};
-    let mut path=dir.join(format!("{BACKUP_PREFIX}{stamp}"));
-    let mut suffix=1;
-    while path.exists(){path=dir.join(format!("{BACKUP_PREFIX}{stamp}-{suffix}"));suffix+=1;}
-    if let Err(e)=fs::create_dir_all(&path){return result(false,&e.to_string())}
-    let date=command_text("date",&["+%Y-%m-%d %H:%M:%S"]);
-    let date=if date.is_empty(){now.to_string()}else{date};
-    let installed=installed_packages();
-    let mut pkgs=Vec::new();
-    for p in PROFILES{for pkg in p.packages{if installed.contains(*pkg)&&!pkgs.contains(pkg){pkgs.push(*pkg)}}}
-    pkgs.sort_unstable();
-    let raw=get_lspci();
-    let sys=system_json_from(&raw);
-    let gpu=gpu_json_from(&raw);
-    let hardware=hardware_json_from(&raw);
-    let write=fs::write(path.join("pkglist.txt"),format!("{}\n",pkgs.join("\n")))
-        .and_then(|_|fs::write(path.join("modules.txt"),command_text("lsmod",&[])))
-        .and_then(|_|fs::write(path.join("hardware.json"),hardware))
-        .and_then(|_|fs::write(path.join("metadata.json"),format!("{{\"date\":{},\"driver_count\":{},\"system\":{},\"gpu\":{}}}",quote(&date),pkgs.len(),sys,gpu)));
-    match write{Ok(_)=>result(true,&path.to_string_lossy()),Err(e)=>result(false,&e.to_string())}
+fn sync_file(path: &Path) -> Result<(), String> {
+    let file = File::open(path).map_err(|error| error.to_string())?;
+    file.sync_all().map_err(|error| error.to_string())
+}
+
+fn sha256_file(path: &Path) -> Result<String, String> {
+    let path_text = path.to_str().ok_or_else(|| "Backup path is not valid UTF-8".to_owned())?;
+    let output = host_command("sha256sum", &[path_text]);
+    if !output.status.success() {
+        return Err("sha256sum could not verify the backup files".into());
+    }
+    String::from_utf8_lossy(&output.stdout).split_whitespace().next()
+        .map(str::to_owned)
+        .filter(|value| value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        .ok_or_else(|| "sha256sum returned an invalid digest".into())
+}
+
+fn backup_create() -> String {
+    let root = backup_dir();
+    if let Err(error) = fs::create_dir_all(&root) {
+        return result(false, &error.to_string());
+    }
+    let current = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+    let stamp = command_text("date", &["+%Y%m%d-%H%M%S"]);
+    let stamp = if stamp.is_empty() { current.to_string() } else { stamp };
+    let mut final_path = root.join(format!("{BACKUP_PREFIX}{stamp}"));
+    let mut suffix = 1;
+    while final_path.exists() {
+        final_path = root.join(format!("{BACKUP_PREFIX}{stamp}-{suffix}"));
+        suffix += 1;
+    }
+    let temp_path = root.join(format!(".{BACKUP_PREFIX}{stamp}.tmp-{}", std::process::id()));
+    if temp_path.exists() {
+        if let Err(error) = fs::remove_dir_all(&temp_path) {
+            return result(false, &format!("Cannot clean an earlier incomplete backup: {error}"));
+        }
+    }
+    if let Err(error) = fs::create_dir(&temp_path) {
+        return result(false, &error.to_string());
+    }
+
+    let date = command_text("date", &["+%Y-%m-%d %H:%M:%S"]);
+    let date = if date.is_empty() { current.to_string() } else { date };
+    let installed = installed_packages();
+    let mut driver_packages = Vec::new();
+    for profile in PROFILES {
+        for package in profile.packages {
+            if installed.contains(*package) && !driver_packages.contains(package) {
+                driver_packages.push(*package);
+            }
+        }
+    }
+    driver_packages.sort_unstable();
+
+    let full_inventory = host_command("pacman", &["-Q"]);
+    if !full_inventory.status.success() {
+        let _ = fs::remove_dir_all(&temp_path);
+        return result(false, "Cannot read the complete installed package inventory; backup was not created");
+    }
+
+    let raw = get_lspci();
+    let system = system_json_from(&raw);
+    let gpu = gpu_json_from(&raw);
+    let hardware = hardware_json_from(&raw);
+    let architecture = std::env::consts::ARCH;
+    let kernel = host_file_text("/proc/sys/kernel/osrelease");
+    let os_release = host_file_text("/etc/os-release");
+    let os = os_release.lines().find_map(|line| line.strip_prefix("PRETTY_NAME=").map(|value| value.trim_matches('"').to_owned())).unwrap_or_else(|| "Unknown".into());
+
+    let files = [
+        ("pkglist.txt", format!("{}\n", driver_packages.join("\n"))),
+        ("packages-full.txt", String::from_utf8_lossy(&full_inventory.stdout).into_owned()),
+        ("modules.txt", command_text("lsmod", &[])),
+        ("hardware.json", hardware),
+        ("metadata.json", format!(
+            "{{\"schema_version\":2,\"date\":{},\"driver_count\":{},\"architecture\":{},\"kernel\":{},\"os\":{},\"system\":{},\"gpu\":{}}}",
+            quote(&date), driver_packages.len(), quote(architecture), quote(kernel.trim()), quote(&os), system, gpu
+        )),
+    ];
+
+    for (name, contents) in &files {
+        let path = temp_path.join(name);
+        if let Err(error) = fs::write(&path, contents).and_then(|_| sync_file(&path).map_err(std::io::Error::other)) {
+            let _ = fs::remove_dir_all(&temp_path);
+            return result(false, &format!("Backup write failed for {name}: {error}"));
+        }
+    }
+
+    let mut checksums = String::new();
+    for (name, _) in &files {
+        match sha256_file(&temp_path.join(name)) {
+            Ok(digest) => checksums.push_str(&format!("{digest}  {name}\n")),
+            Err(error) => {
+                let _ = fs::remove_dir_all(&temp_path);
+                return result(false, &error);
+            }
+        }
+    }
+    let checksum_path = temp_path.join("SHA256SUMS");
+    if let Err(error) = fs::write(&checksum_path, checksums)
+        .and_then(|_| sync_file(&checksum_path).map_err(std::io::Error::other))
+    {
+        let _ = fs::remove_dir_all(&temp_path);
+        return result(false, &format!("Cannot write backup checksums: {error}"));
+    }
+    if let Ok(directory) = File::open(&temp_path) {
+        let _ = directory.sync_all();
+    }
+    if let Err(error) = fs::rename(&temp_path, &final_path) {
+        let _ = fs::remove_dir_all(&temp_path);
+        return result(false, &format!("Cannot publish completed backup: {error}"));
+    }
+    if let Ok(directory) = File::open(&root) {
+        let _ = directory.sync_all();
+    }
+    result(true, &final_path.to_string_lossy())
 }
 fn dir_size(path:&Path)->u64{let mut total=0; if let Ok(entries)=fs::read_dir(path){for e in entries.flatten(){let p=e.path();if let Ok(m)=fs::metadata(&p){if m.is_file(){total+=m.len()}else if m.is_dir(){total+=dir_size(&p)}}}} total}
 fn backup_list()->String{
