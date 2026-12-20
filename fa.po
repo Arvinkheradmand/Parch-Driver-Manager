@@ -551,3 +551,18 @@ msgstr "سخت‌افزار فعال شد."
 
 #~ msgid "No device found"
 #~ msgstr "دستگاهی یافت نشد"
+
+msgid "Update hardware databases now"
+msgstr "به‌روزرسانی پایگاه‌های داده سخت‌افزار"
+
+msgid "Database status: "
+msgstr "وضعیت پایگاه داده: "
+
+msgid "Database update warning: "
+msgstr "هشدار به‌روزرسانی پایگاه داده: "
+
+msgid "Database update returned no details"
+msgstr "به‌روزرسانی پایگاه داده جزئیاتی برنگرداند"
+
+msgid "Unable to read the hardware database update result."
+msgstr "خواندن نتیجه به‌روزرسانی پایگاه داده سخت‌افزار ممکن نشد."
