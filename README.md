@@ -38,6 +38,10 @@ On hybrid Intel/AMD + NVIDIA systems, the PRIME helper is added. NVIDIA configur
 
 ## Runtime and packaging
 
+The backup directory defaults to \`~/ParchDriverBackups\` and can be overridden with \`PARCH_DM_BACKUP_DIR\`. Persistent application logs use \`~/.cache/parch-driver-manager/parch-dm.log\` by default and can be redirected with \`PARCH_DM_CACHE_DIR\`.
+
+## Runtime and packaging
+
 The application targets Arch-based systems using pacman. Host package databases, kernel modules, initramfs tools and PolicyKit remain host responsibilities. Flatpak host integration uses \`flatpak-spawn --host\`; a sandbox cannot independently manage the host kernel.
 
 ### Native development build
