@@ -875,3 +875,6 @@ msgstr "این کار سرویس‌های صوتی مرتبط را متوقف و
 
 msgid "This will stop the Bluetooth service and remove the selected packages."
 msgstr "این کار سرویس بلوتوث را متوقف و بسته‌های انتخاب‌شده را حذف می‌کند."
+ 
+msgid "NetworkManager and iwd services; Wi-Fi backend selection remains user-managed"
+msgstr "سرویس‌های NetworkManager و iwd؛ انتخاب backend وای‌فای همچنان به‌صورت دستی انجام می‌شود."
