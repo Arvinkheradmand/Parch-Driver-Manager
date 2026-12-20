@@ -684,7 +684,7 @@ void confirm_backup_restore(const std::string& path) {
             gtk_text_buffer_set_text(gtk_text_view_get_buffer(GTK_TEXT_VIEW(view)),packages_text.c_str(),-1);
             gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll),view);
             gtk_box_append(GTK_BOX(content),scroll);
-            gtk_dialog_add_buttons(GTK_DIALOG(dialog),_("Cancel"),GTK_RESPONSE_CANCEL,_("Restore"),GTK_RESPONSE_ACCEPT);
+            gtk_dialog_add_buttons(GTK_DIALOG(dialog),_("Cancel"),GTK_RESPONSE_CANCEL,_("Restore"),GTK_RESPONSE_ACCEPT,nullptr);
             struct Payload { std::string path,token; };
             auto* payload=new Payload{result->path,token};
             g_signal_connect(dialog,"response",G_CALLBACK(+[](GtkDialog* dialog,int response,gpointer data) {
