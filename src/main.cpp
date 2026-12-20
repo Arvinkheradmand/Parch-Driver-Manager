@@ -516,9 +516,9 @@ void logs_page(){GtkWidget* scroll=page_shell();GtkWidget* box=GTK_WIDGET(g_obje
 g_signal_connect(copy,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){gdk_clipboard_set_text(gdk_display_get_clipboard(gdk_display_get_default()),state.logs.c_str());toast(_("Logs copied to clipboard"));}),nullptr);
 gtk_box_append(GTK_BOX(header),copy);
 GtkWidget* clear=gtk_button_new_with_label(_("Clear Logs"));g_signal_connect(clear,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){state.logs.clear();save_logs();gtk_text_buffer_set_text(state.log_buffer,"",0);}),nullptr);gtk_box_append(GTK_BOX(header),clear);gtk_box_append(GTK_BOX(box),header);
-GtkWidget* search=gtk_search_entry_new();
+GtkWidget* search=gtk_entry_new();
 gtk_entry_set_placeholder_text(GTK_ENTRY(search),_("Search logs"));
-g_signal_connect(search,"search-changed",G_CALLBACK(+[](GtkSearchEntry* entry,gpointer){
+g_signal_connect(search,"changed",G_CALLBACK(+[](GtkEditable* entry,gpointer){
     const char* query=gtk_editable_get_text(GTK_EDITABLE(entry));
     if(!query||!*query)return;
     GtkTextIter start,match_start,match_end;
