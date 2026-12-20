@@ -662,12 +662,13 @@ void build_sidebar(){
         GtkWidget* row=adw_action_row_new();
         adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row),item[1]);
         adw_action_row_set_subtitle(ADW_ACTION_ROW(row),item[3]);
-        g_object_set_data_full(G_OBJECT(row),"page-key",g_strdup(item[0]),g_free);
         GtkWidget* icon=gtk_image_new_from_icon_name(item[2]);
         gtk_widget_set_margin_end(icon,8);
         adw_action_row_add_prefix(ADW_ACTION_ROW(row),icon);
         state.sidebar_rows.push_back(ADW_ACTION_ROW(row));
         gtk_list_box_append(state.sidebar,row);
+        GtkListBoxRow* list_row=gtk_list_box_get_row_at_index(state.sidebar,static_cast<int>(i));
+        if(list_row)g_object_set_data_full(G_OBJECT(list_row),"page-key",g_strdup(item[0]),g_free);
     }
     g_signal_connect(state.sidebar,"row-selected",G_CALLBACK(+[](GtkListBox*,GtkListBoxRow* row,gpointer){select_page(row);}),nullptr);
 }
