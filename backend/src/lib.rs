@@ -497,13 +497,19 @@ fn active_gpu_module(raw:&str,vendor:&str,blacklist:&str)->String{
 }
 fn profiles_json(category:&str)->String {
     let raw=cached_lspci().to_ascii_lowercase();
+    let usb_raw=command_text("lsusb",&[]).to_ascii_lowercase();
+    let has_intel_audio=raw.lines().any(|line|(line.contains("audio device")||line.contains("audio controller")||line.contains("multimedia audio"))&&line.contains("intel"));
     let installed=installed_packages();
     let mut updates=command_text("pacman",&["-Qu"]);
     let aur_updates=if executable_exists("paru"){command_text("paru",&["-Qua"])}else if executable_exists("yay"){command_text("yay",&["-Qua"])}else{String::new()};
     if !aur_updates.is_empty(){updates.push('\n');updates.push_str(&aur_updates);}
     let blacklist=host_read_text("/etc/modprobe.d/parch-dm-blacklist.conf");
     let rows:Vec<String>=PROFILES.iter().enumerate()
-        .filter(|(_,p)|(category=="ALL" || p.category==category) && (p.category!="GPU" || (p.name.starts_with("NVIDIA")&&(raw.contains("nvidia")||raw.contains("[10de:"))) || (p.name.starts_with("AMD")&&(raw.contains("amd")||raw.contains("ati")||raw.contains("radeon")||raw.contains("advanced micro devices")||raw.contains("[1002:")) || (p.name.starts_with("Intel")&&(raw.contains("intel")||raw.contains("[8086:")))) && (p.name!="Intel SOF Audio Firmware" || raw.contains("intel")))
+        .filter(|(_,p)|(category=="ALL" || p.category==category)
+            && (p.category!="GPU" || (p.name.starts_with("NVIDIA")&&(raw.contains("nvidia")||raw.contains("[10de:"))) || (p.name.starts_with("AMD")&&(raw.contains("amd")||raw.contains("ati")||raw.contains("radeon")||raw.contains("advanced micro devices")||raw.contains("[1002:")) || (p.name.starts_with("Intel")&&(raw.contains("intel")||raw.contains("[8086:"))))
+            && (p.name!="Intel SOF Audio Firmware" || has_intel_audio)
+            && (p.name!="Broadcom Wi-Fi (broadcom-wl)" || raw.contains("broadcom")||raw.contains("[14e4:")||usb_raw.contains("broadcom"))
+            && (p.name!="RTL8821CE Wi-Fi" || raw.contains("rtl8821ce")||raw.contains("8821ce")))
         .map(|(i,p)|{
             let all_packages_installed=p.packages.iter().all(|pkg|installed.contains(*pkg));
             let key_installed=if p.name.starts_with("NVIDIA Proprietary (Prebuilt)") {
