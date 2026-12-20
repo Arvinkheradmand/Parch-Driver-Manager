@@ -369,8 +369,10 @@ fn profiles_json_from(raw_text:&str,category:&str,devices_json:&str)->String {
             let module_disabled=if p.module.is_empty(){false}else{
                 host_file_text("/etc/modprobe.d/parch-driver-manager.conf").lines().any(|line|line.trim()==format!("blacklist {}",p.module))
             };
-            format!("{{\"id\":{},\"category\":{},\"name\":{},\"description\":{},\"module\":{},\"packages\":[{}],\"installed\":{},\"any_installed\":{},\"installed_count\":{},\"module_active\":{},\"module_disabled\":{}}}",
-                i,quote(p.category),quote(p.name),quote(p.description),quote(p.module),packages_json(p.packages),all_packages_installed,any_package_installed,installed_count,module_active,module_disabled)
+            let aur_package = p.packages.iter().find(|package| matches!(**package, "broadcom-wl-dkms" | "rtl8821ce-dkms-git")).copied().unwrap_or("");
+            let source = if aur_package.is_empty() { "official" } else { "aur-review" };
+            format!("{{\"id\":{},\"category\":{},\"name\":{},\"description\":{},\"module\":{},\"packages\":[{}],\"installed\":{},\"any_installed\":{},\"installed_count\":{},\"module_active\":{},\"module_disabled\":{},\"source\":{},\"aur_package\":{}}}",
+                i,quote(p.category),quote(p.name),quote(p.description),quote(p.module),packages_json(p.packages),all_packages_installed,any_package_installed,installed_count,module_active,module_disabled,quote(source),quote(aur_package))
         }).collect();
     format!("[{}]",rows.join(","))
 }
