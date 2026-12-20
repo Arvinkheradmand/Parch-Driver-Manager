@@ -519,6 +519,24 @@ fn gpu_vendor_detected(raw:&str,vendor:&str)->bool{
         }
     })
 }
+fn nvidia_model_has(raw:&str,tokens:&[&str])->bool{
+    raw.lines().any(|line|{
+        let lower=line.to_ascii_lowercase();
+        let is_gpu=(lower.contains("vga compatible controller")||lower.contains("3d controller")||lower.contains("display controller"))
+            &&(lower.contains("nvidia")||lower.contains("[10de:"));
+        is_gpu&&tokens.iter().any(|token|lower.contains(token))
+    })
+}
+fn nvidia_legacy_390(raw:&str)->bool{
+    nvidia_model_has(raw,&["geforce gtx 4","geforce gtx 5","geforce gt 4","geforce gt 5","fermi","gf100","gf104","gf106","gf108","gf110","gf114","gf116","gf117","gf118","gf119"])
+}
+fn nvidia_legacy_470(raw:&str)->bool{
+    nvidia_model_has(raw,&["geforce gtx 6","geforce gtx 7","geforce gt 6","geforce gt 7","quadro k","tesla k","kepler","gk10","gk20"])
+        && !nvidia_model_has(raw,&["gtx 750","gtx 750 ti"])
+}
+fn nvidia_open_supported(raw:&str)->bool{
+    nvidia_model_has(raw,&["geforce rtx 20","geforce rtx 30","geforce rtx 40","geforce rtx 50","geforce gtx 16","quadro rtx","turing","ampere","ada","blackwell","tu10","tu11","ga10","ad10","gb20"])
+}
 fn profiles_json(category:&str)->String {
     let raw=cached_lspci().to_ascii_lowercase();
     let usb_raw=command_text("lsusb",&[]).to_ascii_lowercase();
@@ -533,7 +551,11 @@ fn profiles_json(category:&str)->String {
             && (p.category!="GPU" || (p.name.starts_with("NVIDIA")&&gpu_vendor_detected(&raw,"NVIDIA")) || (p.name.starts_with("AMD")&&gpu_vendor_detected(&raw,"AMD")) || (p.name.starts_with("Intel")&&gpu_vendor_detected(&raw,"Intel")))
             && (p.name!="Intel SOF Audio Firmware" || has_intel_audio)
             && (p.name!="Broadcom Wi-Fi (broadcom-wl)" || raw.contains("broadcom")||raw.contains("[14e4:")||usb_raw.contains("broadcom"))
-            && (p.name!="RTL8821CE Wi-Fi" || raw.contains("rtl8821ce")||raw.contains("8821ce")))
+            && (p.name!="RTL8821CE Wi-Fi" || raw.contains("rtl8821ce")||raw.contains("8821ce"))
+            && (!p.name.starts_with("NVIDIA Legacy 390") || nvidia_legacy_390(&raw))
+            && (!p.name.starts_with("NVIDIA Legacy 470") || nvidia_legacy_470(&raw))
+            && (!p.name.starts_with("NVIDIA Open") || nvidia_open_supported(&raw))
+            && (!p.name.starts_with("NVIDIA Proprietary") || (!nvidia_legacy_390(&raw)&&!nvidia_legacy_470(&raw))))
         .map(|(i,p)|{
             let all_packages_installed=p.packages.iter().all(|pkg|installed.contains(*pkg));
             let key_installed=if p.name.starts_with("NVIDIA Proprietary (Prebuilt)") {
