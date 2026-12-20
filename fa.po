@@ -977,3 +977,6 @@ msgstr "مجموعه استاندارد بلوتوث با یکپارچه‌سا�
 
 msgid "Standard Bluetooth stack with GTK Blueman"
 msgstr "مجموعه استاندارد بلوتوث همراه با Blueman مبتنی بر GTK"
+ 
+msgid "Remove installed packages"
+msgstr "حذف بسته‌های نصب‌شده"
