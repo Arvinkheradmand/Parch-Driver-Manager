@@ -738,6 +738,10 @@ void profile_page(const char* category,const char* title,const char* description
         adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(group),_("Available Drivers"));
         adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(group),_("Manage driver packages for this hardware category"));
         GtkWidget* list=gtk_list_box_new();
+        GtkWidget* profile_placeholder=gtk_label_new(_("No matching driver profiles"));
+        gtk_widget_set_margin_top(profile_placeholder,18);
+        gtk_widget_set_margin_bottom(profile_placeholder,18);
+        gtk_list_box_set_placeholder(GTK_LIST_BOX(list),profile_placeholder);
         gtk_list_box_set_selection_mode(GTK_LIST_BOX(list),GTK_SELECTION_NONE);
         gtk_widget_add_css_class(list,"boxed-list");
         adw_preferences_group_add(ADW_PREFERENCES_GROUP(group),list);
@@ -899,6 +903,10 @@ void all_devices_page(JsonObject* root) {
     adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(group),_("Complete Hardware Inventory"));
     adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(group),_("PCI and USB devices discovered from the host system."));
     GtkWidget* list=gtk_list_box_new();
+    GtkWidget* device_placeholder=gtk_label_new(_("No matching hardware devices"));
+    gtk_widget_set_margin_top(device_placeholder,18);
+    gtk_widget_set_margin_bottom(device_placeholder,18);
+    gtk_list_box_set_placeholder(GTK_LIST_BOX(list),device_placeholder);
     gtk_list_box_set_selection_mode(GTK_LIST_BOX(list),GTK_SELECTION_NONE);
     gtk_widget_add_css_class(list,"boxed-list");
     JsonArray* devices=root?json_object_get_array_member(root,"devices"):nullptr;
@@ -1207,6 +1215,10 @@ void backup_page(){
     gtk_widget_set_hexpand(backup_search,TRUE);
     gtk_box_append(GTK_BOX(box),backup_search);
     state.backup_list=GTK_LIST_BOX(gtk_list_box_new());
+    GtkWidget* backup_placeholder=gtk_label_new(_("No matching backups"));
+    gtk_widget_set_margin_top(backup_placeholder,18);
+    gtk_widget_set_margin_bottom(backup_placeholder,18);
+    gtk_list_box_set_placeholder(state.backup_list,backup_placeholder);
     gtk_list_box_set_selection_mode(state.backup_list,GTK_SELECTION_SINGLE);
     gtk_list_box_set_filter_func(state.backup_list,+[](GtkListBoxRow* row,gpointer data)->gboolean {
         const char* query=gtk_editable_get_text(GTK_EDITABLE(data));
