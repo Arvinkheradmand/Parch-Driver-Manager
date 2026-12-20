@@ -1304,8 +1304,44 @@ fn backup_action(action:&str,path:&str)->String{
             if !packages.iter().any(|p|p==package){packages.push(package.to_string());}
         }
         let installed=installed_packages();
+        let has_nvidia_driver=packages.iter().any(|package|package=="nvidia"||package=="nvidia-open"||package=="nvidia-lts"||(package.starts_with("nvidia-")&&package!="nvidia-prime"));
+        if has_nvidia_driver&&secure_boot_state()!=Some(false){return result(false,"Secure Boot is enabled or could not be verified. Resolve module-signing requirements before restoring NVIDIA drivers.");}
+        let uses_dkms=packages.iter().any(|package|package.contains("dkms"));
+        if uses_dkms{
+            let kernel=kernel_release();
+            if kernel.is_empty(){return result(false,"Unable to determine the running kernel version for DKMS restore.");}
+            if !host_path_exists(&format!("/usr/lib/modules/{kernel}/build")){
+                let headers=match matching_kernel_headers(){Ok(headers)=>headers,Err(error)=>return result(false,&error)};
+                packages.extend(headers.into_iter().filter(|header|!installed.contains(header)));
+            }
+            if !installed.contains("dkms"){packages.push("dkms".into());}
+        }
+        packages.sort();packages.dedup();
         let newly_installed:Vec<String>=packages.iter().filter(|package|!installed.contains(*package)).cloned().collect();
         if let Err(error)=install_packages(&packages){return result(false,&error);}
+        if uses_dkms{
+            let kernel=kernel_release();
+            if !host_path_exists(&format!("/usr/lib/modules/{kernel}/build")){
+                let rollback=rollback_new_packages(&newly_installed);
+                let suffix=if rollback.is_ok(){" Newly installed packages were rolled back."}else{" WARNING: package rollback failed."};
+                return result(false,&format!("The running kernel {kernel} still has no matching build tree for DKMS restore.{suffix}"));
+            }
+            if !executable_exists("dkms"){
+                let rollback=rollback_new_packages(&newly_installed);
+                let suffix=if rollback.is_ok(){" Newly installed packages were rolled back."}else{" WARNING: package rollback failed."};
+                return result(false,&format!("The DKMS command is unavailable during restore.{suffix}"));
+            }
+            if let Err(error)=privileged(&["/usr/bin/dkms","autoinstall","-k",&kernel],None){
+                let rollback=rollback_new_packages(&newly_installed);
+                let suffix=if rollback.is_ok(){" Newly installed packages were rolled back."}else{" WARNING: package rollback failed."};
+                return result(false,&format!("DKMS restore build failed: {error}.{suffix}"));
+            }
+            if let Err(error)=privileged(&["/usr/bin/depmod","-a",&kernel],None){
+                let rollback=rollback_new_packages(&newly_installed);
+                let suffix=if rollback.is_ok(){" Newly installed packages were rolled back."}else{" WARNING: package rollback failed."};
+                return result(false,&format!("Kernel module dependency refresh failed after restore: {error}.{suffix}"));
+            }
+        }
         if let Err(error)=restore_managed_configs(&candidate){
             let rollback=rollback_new_packages(&newly_installed);
             let suffix=if rollback.is_ok(){" Newly installed packages were rolled back."}else{" WARNING: package rollback failed."};
