@@ -448,6 +448,8 @@ void show_device_details_async(std::string device_name,std::string modalias) {
                                     if(std::find(firmware_packages.begin(),firmware_packages.end(),package)==firmware_packages.end()) firmware_packages.emplace_back(package);
                                 }
                             }
+                        } else if(member(file,"available","false")!="true") {
+                            details+="\n"+std::string(_("No package suggestion was found. Sync pacman file lists on the Databases page, then refresh device details."));
                         }
                     }
                 }
