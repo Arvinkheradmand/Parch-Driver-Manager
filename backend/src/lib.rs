@@ -139,14 +139,42 @@ fn rebuild_initramfs()->Result<(),String>{
 }
 fn configure_nvidia()->Result<(),String>{
     let path="/etc/modprobe.d/parch-dm-nvidia.conf";
+    let previous=fs::read_to_string(path).ok();
     let content="# Managed by Parch Driver Manager.\nblacklist nouveau\noptions nouveau modeset=0\noptions nvidia_drm modeset=1\n";
     privileged(&["/usr/bin/tee",path],Some(content))?;
     if let Err(error)=rebuild_initramfs(){
-        let _=privileged(&["/usr/bin/rm","-f",path],None);
+        match previous{
+            Some(old)=>{let _=privileged(&["/usr/bin/tee",path],Some(&old));}
+            None=>{let _=privileged(&["/usr/bin/rm","-f",path],None);}
+        }
         let _=rebuild_initramfs();
         return Err(error);
     }
+    let legacy_path="/etc/modprobe.d/blacklist-nouveau.conf";
+    if let Ok(legacy)=fs::read_to_string(legacy_path){
+        let active:Vec<&str>=legacy.lines().map(str::trim).filter(|line|!line.is_empty()&&!line.starts_with('#')).collect();
+        if active.len()==2&&active.contains(&"blacklist nouveau")&&active.contains(&"options nouveau modeset=0"){
+            privileged(&["/usr/bin/rm","-f",legacy_path],None)?;
+            if let Err(error)=rebuild_initramfs(){
+                let _=privileged(&["/usr/bin/tee",legacy_path],Some(&legacy));
+                let _=rebuild_initramfs();
+                return Err(error);
+            }
+        }
+    }
     Ok(())
+}
+fn remove_nvidia_configuration()->Result<(),String>{
+    let app_path="/etc/modprobe.d/parch-dm-nvidia.conf";
+    privileged(&["/usr/bin/rm","-f",app_path],None)?;
+    let legacy_path="/etc/modprobe.d/blacklist-nouveau.conf";
+    if let Ok(legacy)=fs::read_to_string(legacy_path){
+        let active:Vec<&str>=legacy.lines().map(str::trim).filter(|line|!line.is_empty()&&!line.starts_with('#')).collect();
+        if active.len()==2&&active.contains(&"blacklist nouveau")&&active.contains(&"options nouveau modeset=0"){
+            privileged(&["/usr/bin/rm","-f",legacy_path],None)?;
+        }
+    }
+    rebuild_initramfs()
 }
 fn nvidia_json_from(raw:&str)->String{
     let smi=host_command("nvidia-smi",&["--query-gpu=name,driver_version,pci.bus_id","--format=csv,noheader"]);
@@ -315,8 +343,7 @@ fn operate(action:&str,id:usize)->String {
                 if let Err(error)=privileged(&args,None){return result(false,&error);}
             }
             if profile.name.starts_with("NVIDIA"){
-                let _=privileged(&["/usr/bin/rm","-f","/etc/modprobe.d/parch-dm-nvidia.conf","/etc/modprobe.d/blacklist-nouveau.conf"],None);
-                if let Err(error)=rebuild_initramfs(){return result(false,&format!("Packages were removed, but initramfs regeneration failed: {error}"));}
+                if let Err(error)=remove_nvidia_configuration(){return result(false,&format!("Packages were removed, but NVIDIA boot configuration cleanup failed: {error}"));}
             }
         }
         if profile.category=="Bluetooth"{
