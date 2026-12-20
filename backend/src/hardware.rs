@@ -12,6 +12,14 @@ struct IdDatabase {
     products: BTreeMap<(String, String), String>,
 }
 
+fn sysfs_path(path: &str) -> PathBuf {
+    if std::env::var_os("FLATPAK_ID").is_some() {
+        let host_path = PathBuf::from("/run/host").join(path.trim_start_matches('/'));
+        if host_path.exists() { return host_path; }
+    }
+    PathBuf::from(path)
+}
+
 fn read_first(paths: &[&str]) -> Option<String> {
     paths.iter().find_map(|path| fs::read_to_string(path).ok())
 }
@@ -60,6 +68,10 @@ fn parse_ids(data: &str, usb: bool) -> IdDatabase {
 fn pci_database() -> IdDatabase {
     database::cached_database("pci.ids")
         .or_else(|| read_first(&[
+            "/run/host/usr/share/hwdata/pci.ids",
+            "/run/host/usr/share/misc/pci.ids",
+            "/run/host/usr/share/pci.ids",
+            "/run/host/var/lib/pciutils/pci.ids",
             "/usr/share/hwdata/pci.ids",
             "/usr/share/misc/pci.ids",
             "/usr/share/pci.ids",
@@ -72,6 +84,9 @@ fn pci_database() -> IdDatabase {
 fn usb_database() -> IdDatabase {
     database::cached_database("usb.ids")
         .or_else(|| read_first(&[
+            "/run/host/usr/share/hwdata/usb.ids",
+            "/run/host/usr/share/misc/usb.ids",
+            "/run/host/usr/share/usb.ids",
             "/usr/share/hwdata/usb.ids",
             "/usr/share/misc/usb.ids",
             "/usr/share/usb.ids",
@@ -149,7 +164,7 @@ fn usb_interface_category(class: &str, subclass: &str, protocol: &str, driver: &
 }
 
 fn pci_devices(db: &IdDatabase) -> Vec<String> {
-    let root = Path::new("/sys/bus/pci/devices");
+    let root = sysfs_path("/sys/bus/pci/devices");
     let mut devices = Vec::new();
 
     for path in sorted_entries(root) {
@@ -186,7 +201,7 @@ fn pci_devices(db: &IdDatabase) -> Vec<String> {
 }
 
 fn usb_devices(db: &IdDatabase, bluetooth_active: bool, rfkill_status: &str) -> Vec<String> {
-    let root = Path::new("/sys/bus/usb/devices");
+    let root = sysfs_path("/sys/bus/usb/devices");
     let entries = sorted_entries(root);
     let mut devices = Vec::new();
 
@@ -294,14 +309,14 @@ fn usb_devices(db: &IdDatabase, bluetooth_active: bool, rfkill_status: &str) -> 
 /// Enumerate PCI and USB devices using sysfs. Human-readable ID files are
 /// optional: raw IDs and modaliases remain available if hwdata is missing.
 pub fn devices_json() -> Option<String> {
-    if !Path::new("/sys/bus/pci/devices").is_dir() && !Path::new("/sys/bus/usb/devices").is_dir() {
+    if !sysfs_path("/sys/bus/pci/devices").is_dir() && !sysfs_path("/sys/bus/usb/devices").is_dir() {
         return None;
     }
 
     let bluetooth_active = super::host_command("systemctl", &["is-active", "--quiet", "bluetooth.service"])
         .status.success();
     let mut rfkill_status = "unblocked";
-    if let Ok(entries) = fs::read_dir("/sys/class/rfkill") {
+    if let Ok(entries) = fs::read_dir(sysfs_path("/sys/class/rfkill")) {
         for entry in entries.flatten() {
             let path = entry.path();
             if read_value(&path.join("type")).eq_ignore_ascii_case("bluetooth") {
