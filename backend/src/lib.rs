@@ -123,9 +123,18 @@ fn operate(action:&str,id:usize)->String {
     let installed=installed_packages();let pkgs:Vec<&str>=p.packages.iter().copied().filter(|x|installed.contains(*x)==(action=="remove")).collect();
     if action=="install"||action=="remove"{
         if !pkgs.is_empty(){let mut args=vec!["/usr/bin/pacman",if action=="install"{"-S"}else{"-Rns"},"--noconfirm"];if action=="install"{args.push("--needed");}args.extend(pkgs.iter().copied());if let Err(e)=privileged(&args,None){return result(false,&e);}}
-        if p.name.starts_with("NVIDIA")&&action=="remove"{let _=privileged(&["/usr/bin/rm","-f","/etc/modprobe.d/blacklist-nouveau.conf"],None);let _=privileged(&["/usr/bin/mkinitcpio","-P"],None);}
-        if p.name.starts_with("NVIDIA")&&action=="install"{if let Err(e)=privileged(&["/usr/bin/tee","/etc/modprobe.d/blacklist-nouveau.conf"],Some("blacklist nouveau\noptions nouveau modeset=0\n")){return result(false,&e)}if let Err(e)=privileged(&["/usr/bin/mkinitcpio","-P"],None){return result(false,&e)}}
-        if p.category=="Bluetooth"{let args=if action=="install"{["/usr/bin/systemctl","enable","--now","bluetooth.service"]}else{["/usr/bin/systemctl","disable","--now","bluetooth.service"]};let _=privileged(&args,None);}
+        if p.name.starts_with("NVIDIA")&&action=="remove"{
+            if let Err(e)=privileged(&["/usr/bin/rm","-f","/etc/modprobe.d/blacklist-nouveau.conf"],None){return result(false,&e)}
+            if let Err(e)=privileged(&["/usr/bin/mkinitcpio","-P"],None){return result(false,&e)}
+        }
+        if p.name.starts_with("NVIDIA")&&action=="install"{
+            if let Err(e)=privileged(&["/usr/bin/tee","/etc/modprobe.d/blacklist-nouveau.conf"],Some("blacklist nouveau\noptions nouveau modeset=0\n")){return result(false,&e)}
+            if let Err(e)=privileged(&["/usr/bin/mkinitcpio","-P"],None){return result(false,&e)}
+        }
+        if p.category=="Bluetooth"{
+            let args=if action=="install"{["/usr/bin/systemctl","enable","--now","bluetooth.service"]}else{["/usr/bin/systemctl","disable","--now","bluetooth.service"]};
+            if let Err(e)=privileged(&args,None){return result(false,&e)}
+        }
         return result(true,if action=="install"{"Driver profile installed"}else{"Driver profile removed"});
     }
     if action=="enable"||action=="disable"{
@@ -167,12 +176,26 @@ fn backup_create()->String{
         .and_then(|_|fs::write(path.join("metadata.json"),format!("{{\"date\":{},\"driver_count\":{},\"system\":{},\"gpu\":{}}}",quote(&date),pkgs.len(),sys,gpu)));
     match write{Ok(_)=>result(true,&path.to_string_lossy()),Err(e)=>result(false,&e.to_string())}
 }
-fn dir_size(path:&Path)->u64{let mut total=0; if let Ok(entries)=fs::read_dir(path){for e in entries.flatten(){let p=e.path();if let Ok(m)=fs::metadata(&p){if m.is_file(){total+=m.len()}else if m.is_dir(){total+=dir_size(&p)}}}} total}
+fn dir_size(path:&Path)->u64{
+    let mut total=0;
+    if let Ok(entries)=fs::read_dir(path){
+        for entry in entries.flatten(){
+            let child=entry.path();
+            if let Ok(meta)=fs::symlink_metadata(&child){
+                if meta.file_type().is_symlink(){continue;}
+                if meta.is_file(){total=total.saturating_add(meta.len());}
+                else if meta.is_dir(){total=total.saturating_add(dir_size(&child));}
+            }
+        }
+    }
+    total
+}
 fn backup_list()->String{
     let dir=backup_dir();let mut rows=Vec::new();
     if let Ok(items)=fs::read_dir(&dir){for item in items.flatten(){
         let path=item.path();let name=item.file_name().to_string_lossy().to_string();
-        if !name.starts_with(BACKUP_PREFIX)||!path.is_dir(){continue;}
+        let safe_dir=fs::symlink_metadata(&path).map(|m|m.is_dir()&&!m.file_type().is_symlink()).unwrap_or(false);
+        if !name.starts_with(BACKUP_PREFIX)||!safe_dir{continue;}
         let pkgs=fs::read_to_string(path.join("pkglist.txt")).unwrap_or_default();
         let count=pkgs.lines().filter(|x|!x.trim().is_empty()).count();
         let metadata=fs::read_to_string(path.join("metadata.json")).unwrap_or_default();
