@@ -812,3 +812,6 @@ msgstr "در صورت وجود، برنامه از فایل‌های شناسه 
 
 msgid "PCI / USB ID databases"
 msgstr "پایگاه‌های شناسه PCI / USB"
+
+msgid "Another package plan is being prepared."
+msgstr "در حال آماده‌سازی یک طرح دیگر برای نصب بسته‌ها هستیم."
