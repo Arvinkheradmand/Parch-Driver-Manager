@@ -73,11 +73,18 @@ fn gpu_json_from(raw:&str)->String { let mut vendors=Vec::new();let mut models=V
     }
     format!("{{\"vendor\":{},\"model\":{},\"vendors\":[{}]}}",quote(&if vendors.is_empty(){"Unknown".into()}else{vendors.join(", ")}),quote(&models.join(", ")),vendors.iter().map(|v|quote(v)).collect::<Vec<_>>().join(","))
 }
+fn host_file_text(path:&str)->String {
+    if std::env::var_os("FLATPAK_ID").is_some() {
+        command_text("cat", &[path])
+    } else {
+        fs::read_to_string(path).unwrap_or_default()
+    }
+}
 fn system_json_from(raw:&str)->String {
-    let cpu=fs::read_to_string("/proc/cpuinfo").unwrap_or_default().lines().find_map(|line|line.strip_prefix("model name\t:").map(str::trim).map(str::to_owned)).unwrap_or_else(||"Unknown".into());
-    let mem=fs::read_to_string("/proc/meminfo").unwrap_or_default().lines().find_map(|line|line.strip_prefix("MemTotal:").and_then(|v|v.split_whitespace().next()).and_then(|v|v.parse::<f64>().ok()).map(|v|format!("{:.1} GB",v/1024.0/1024.0))).unwrap_or_else(||"Unknown".into());
-    let host=fs::read_to_string("/etc/hostname").unwrap_or_default().trim().to_owned();
-    let dmi=|name:&str|fs::read_to_string(format!("/sys/class/dmi/id/{name}")).unwrap_or_default().trim().to_owned();
+    let cpu=host_file_text("/proc/cpuinfo").lines().find_map(|line|line.strip_prefix("model name\t:").map(str::trim).map(str::to_owned)).unwrap_or_else(||"Unknown".into());
+    let mem=host_file_text("/proc/meminfo").lines().find_map(|line|line.strip_prefix("MemTotal:").and_then(|v|v.split_whitespace().next()).and_then(|v|v.parse::<f64>().ok()).map(|v|format!("{:.1} GB",v/1024.0/1024.0))).unwrap_or_else(||"Unknown".into());
+    let host=host_file_text("/etc/hostname").trim().to_owned();
+    let dmi=|name:&str|host_file_text(&format!("/sys/class/dmi/id/{name}")).trim().to_owned();
     let vendor=dmi("sys_vendor");
     let model=dmi("product_name");
     let chassis_raw=dmi("chassis_type");
@@ -87,9 +94,9 @@ fn system_json_from(raw:&str)->String {
         "17"|"23"=>"server",
         _=>"unknown",
     }.to_owned();
-    let os_release=fs::read_to_string("/etc/os-release").unwrap_or_default();
+    let os_release=host_file_text("/etc/os-release");
     let os=os_release.lines().find_map(|line|line.strip_prefix("PRETTY_NAME=").map(|v|v.trim_matches('"').to_owned())).unwrap_or_else(||"Unknown".into());
-    let kernel=fs::read_to_string("/proc/sys/kernel/osrelease").unwrap_or_default().trim().to_owned();
+    let kernel=host_file_text("/proc/sys/kernel/osrelease").trim().to_owned();
     let kernel_flavor=if kernel.contains("-lts"){"lts"}else if kernel.contains("-zen"){"zen"}else if kernel.contains("-hardened"){"hardened"}else{"default"};
     let session_env=std::env::var("XDG_SESSION_TYPE").unwrap_or_default().to_ascii_lowercase();
     let session=if session_env=="wayland"||session_env=="x11"{session_env}else if std::env::var_os("WAYLAND_DISPLAY").is_some(){"wayland".into()}else if std::env::var_os("DISPLAY").is_some(){"x11".into()}else{"unknown".into()};
