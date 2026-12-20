@@ -1595,9 +1595,9 @@ fn backup_create() -> String {
     }
 
     let raw = get_lspci();
+    let hardware = hardware_json_from(&raw);
     let system = system_json_from(&raw, &hardware);
     let gpu = gpu_json_from(&raw, &hardware);
-    let hardware = hardware_json_from(&raw);
     let architecture = std::env::consts::ARCH;
     let kernel = host_file_text("/proc/sys/kernel/osrelease");
     let os_release = host_file_text("/etc/os-release");
