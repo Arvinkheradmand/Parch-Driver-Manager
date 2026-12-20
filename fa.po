@@ -1067,3 +1067,9 @@ msgstr "ماژول‌های متن‌باز کرنل NVIDIA به کارت گرا
 
 msgid "The current proprietary NVIDIA profile does not match this legacy GPU. Choose the matching legacy profile shown for the detected adapter."
 msgstr "پروفایل اختصاصی فعلی NVIDIA با این کارت قدیمی سازگار نیست. پروفایل قدیمی متناسب با کارت شناسایی‌شده را انتخاب کنید."
+
+msgid "Matching kernel headers: "
+msgstr "Headerهای هماهنگ با کرنل: "
+
+msgid "The matching kernel headers could not be identified automatically; install the exact headers package for the running kernel."
+msgstr "Headerهای مناسب برای کرنل فعلی به‌صورت خودکار شناسایی نشدند؛ بستهٔ Header دقیق همین کرنل را نصب کنید."
