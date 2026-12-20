@@ -780,7 +780,14 @@ void profile_page(const char* category,const char* title,const char* description
                 GtkWidget* install=gtk_button_new_with_label(_("Install"));
                 gtk_widget_add_css_class(install,"suggested-action");
                 gtk_widget_add_css_class(install,"pill");
-                g_signal_connect_data(install,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){auto* selected=static_cast<Profile*>(data);confirm_action(GTK_WINDOW(state.window),_("Install driver?"),_("Required packages will be installed using the system package manager."),"install",selected->id);}),new Profile(profile),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);
+                g_signal_connect_data(install,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){
+                    auto* selected=static_cast<Profile*>(data);
+                    const char* details=selected->category=="Network"?_("Required packages will be installed and their network services enabled. Network connectivity may be affected."):
+                        selected->category=="Audio"?_("Required packages will be installed and PipeWire user services activated. Audio playback may restart."):
+                        selected->category=="Bluetooth"?_("Required packages will be installed and bluetooth.service enabled."):
+                        _("Required packages will be installed using the system package manager.");
+                    confirm_action(GTK_WINDOW(state.window),_("Install driver?"),details,"install",selected->id);
+                }),new Profile(profile),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);
                 gtk_flow_box_append(GTK_FLOW_BOX(actions),install);
             }
             adw_action_row_add_suffix(ADW_ACTION_ROW(row),actions);
