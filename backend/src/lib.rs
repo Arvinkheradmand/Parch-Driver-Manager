@@ -175,8 +175,10 @@ fn restore_profile_services(states: &[ServiceState]) -> Result<(), String> {
             set_service_state(state.unit, state.user, "enable", false)
         } else if state.active {
             set_service_state(state.unit, state.user, "start", false)
+        } else if state.unit == "wireplumber.service" {
+            set_service_state(state.unit, state.user, "stop", false)
         } else {
-            Ok(())
+            set_service_state(state.unit, state.user, "disable", true)
         };
         if let Err(error) = result {
             errors.push(format!("{}: {error}", state.unit));
@@ -869,11 +871,7 @@ fn operate(action: &str, id: usize, token: &str) -> String {
         }
         args.push("--noconfirm");
         args.extend(targets.iter().map(String::as_str));
-        let service_states = if action == "remove" {
-            snapshot_profile_services(profile, &targets)
-        } else {
-            Vec::new()
-        };
+        let service_states = snapshot_profile_services(profile, &targets);
         if action == "remove" {
             if let Err(error) = stop_profile_services(&service_states) {
                 return result(false, &format!("Could not stop profile services before package removal; no packages were removed: {error}"));
@@ -898,7 +896,11 @@ fn operate(action: &str, id: usize, token: &str) -> String {
 
         if action == "install" {
             if let Err(error) = activate_profile_services(profile, &targets) {
-                return result(false, &format!("Packages were installed and verified, but one or more profile services could not be activated: {error}"));
+                let rollback = restore_profile_services(&service_states);
+                return result(false, &match rollback {
+                    Ok(()) => format!("Packages were installed and verified, but profile service activation failed: {error}. Previous service states were restored."),
+                    Err(rollback_error) => format!("Packages were installed and verified, but profile service activation failed: {error}. Restoring previous service states also failed: {rollback_error}"),
+                });
             }
         }
         if profile.name.starts_with("NVIDIA") {
