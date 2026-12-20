@@ -33,6 +33,8 @@ const PROFILES: &[Profile] = &[
     Profile{name:"Parch Bluetooth Stack",description:"Parch Bluetooth meta-package with BlueZ and Bluedevil",category:"Bluetooth",packages:&["parch-bluetooth","bluez","bluez-utils","bluedevil"],module:"btusb"},
     Profile{name:"BlueZ + KDE Bluedevil",description:"Standard Bluetooth stack with KDE integration",category:"Bluetooth",packages:&["bluez","bluez-utils","bluedevil"],module:"btusb"},
     Profile{name:"BlueZ + Blueman",description:"Standard Bluetooth stack with GTK Blueman",category:"Bluetooth",packages:&["bluez","bluez-utils","blueman"],module:"btusb"},
+    Profile{name:"Android MTP File Transfer",description:"GVfs MTP support for Android phones and portable media devices",category:"USB",packages:&["gvfs-mtp"],module:""},
+    Profile{name:"Apple Mobile Device Support",description:"libimobiledevice, ifuse and usbmuxd support for iPhone and iPad access",category:"USB",packages:&["libimobiledevice","ifuse","usbmuxd"],module:""},
 ];
 
 fn quote(s: &str) -> String {
@@ -543,8 +545,14 @@ fn privileged(args:&[&str],input:Option<&str>)->Result<String,String>{
         Err(if message.is_empty(){format!("{} exited with status {}",args[0],output.status)}else{message})
     }
 }
+fn rollback_packages_added_since(packages:&[String],before:&HashSet<String>)->Result<(),String>{
+    let current=installed_packages();
+    let newly_installed:Vec<String>=packages.iter().filter(|package|!before.contains(*package)&&current.contains(*package)).cloned().collect();
+    rollback_new_packages(&newly_installed)
+}
 fn install_packages(packages:&[String])->Result<(),String>{
     if packages.is_empty(){return Ok(());}
+    let before=installed_packages();
     let mut repository=Vec::new();
     let mut aur=Vec::new();
     for package in packages{
@@ -554,16 +562,26 @@ fn install_packages(packages:&[String])->Result<(),String>{
     if !repository.is_empty(){
         let mut args=vec!["/usr/bin/pacman","-S","--needed","--noconfirm"];
         args.extend(repository.iter().map(|p|p.as_str()));
-        privileged(&args,None)?;
+        if let Err(error)=privileged(&args,None){
+            let rollback=rollback_packages_added_since(packages,&before);
+            let suffix=if rollback.is_ok(){" Newly installed packages were rolled back."}else{" WARNING: automatic rollback failed."};
+            return Err(format!("{error}.{suffix}"));
+        }
     }
     if !aur.is_empty(){
-        let helper=if executable_exists("paru"){"paru"}else if executable_exists("yay"){"yay"}else{return Err(format!("These packages are not available in configured pacman repositories: {}. Install paru or yay to use this profile.",aur.join(", ")));};
+        let helper=if executable_exists("paru"){"paru"}else if executable_exists("yay"){"yay"}else{
+            let rollback=rollback_packages_added_since(packages,&before);
+            let suffix=if rollback.is_ok(){" Newly installed repository packages were rolled back."}else{" WARNING: automatic rollback failed."};
+            return Err(format!("These packages are not available in configured pacman repositories: {}. Install paru or yay to use this profile.{suffix}",aur.join(", ")));
+        };
         let mut args=vec!["-S","--needed","--noconfirm"];
         args.extend(aur.iter().map(|p|p.as_str()));
         let output=host_command(helper,&args);
         if !output.status.success(){
             let message=String::from_utf8_lossy(&output.stderr).trim().to_string();
-            return Err(if message.is_empty(){format!("{helper} could not install the AUR packages.")}else{message});
+            let rollback=rollback_packages_added_since(packages,&before);
+            let suffix=if rollback.is_ok(){" Newly installed packages were rolled back."}else{" WARNING: automatic rollback failed."};
+            return Err(format!("{}{suffix}",if message.is_empty(){format!("{helper} could not install the AUR packages.")}else{message}));
         }
     }
     Ok(())
@@ -669,8 +687,11 @@ fn operate(action:&str,id:usize)->String {
             }
         }
         if profile.category=="Bluetooth"{
-            let args=if action=="remove"{["/usr/bin/systemctl","disable","--now","bluetooth.service"]}else{["/usr/bin/systemctl","enable","--now","bluetooth.service"]};
-            if let Err(error)=privileged(&args,None){return result(false,&format!("Package operation completed, but Bluetooth service update failed: {error}"));}
+            // Keep BlueZ running while any Bluetooth profile still owns the shared stack.
+            let bluez_remains=installed_packages().contains("bluez");
+            let enable_service=action!="remove"||bluez_remains;
+            let args=if enable_service{["/usr/bin/systemctl","enable","--now","bluetooth.service"]}else{["/usr/bin/systemctl","disable","--now","bluetooth.service"]};
+            if let Err(error)=privileged(&args,None){return result(false,&format!("Package operation completed, but Bluetooth service state could not be reconciled: {error}"));}
         }
         return result(true,if action=="install"{"Driver profile installed. A reboot may be required."}else if action=="update"{"Installed driver packages were updated. A reboot may be required."}else{"Driver profile removed."});
     }
@@ -705,33 +726,40 @@ fn operate(action:&str,id:usize)->String {
 }
 fn gpu_repair()->String{
     let raw=get_lspci();
-    if !nvidia_detected(&raw){
-        let gpu=gpu_json_from(&raw);
-        if gpu.contains("\"vendor\":\"Unknown\""){return result(false,"No supported graphics adapter was detected.");}
+    let has_nvidia=nvidia_detected(&raw);
+    let gpu_lines:Vec<&str>=raw.lines().collect();
+    let mut modules:Vec<&str>=Vec::new();
+    for (index,line) in gpu_lines.iter().enumerate(){
+        let lower=line.to_ascii_lowercase();
+        if !(lower.contains("vga compatible controller")||lower.contains("3d controller")||lower.contains("display controller")){continue;}
+        let block_end=((index+1)..gpu_lines.len()).find(|next|!gpu_lines[*next].starts_with(' ')&&!gpu_lines[*next].starts_with('\t')).unwrap_or(gpu_lines.len());
+        let block=gpu_lines[index..block_end].join("\n");
+        if lower.contains("[1002:")||lower.contains("advanced micro devices")||lower.contains("radeon")||lower.contains("amd"){
+            let active_radeon=block.lines().any(|entry|entry.trim()=="Kernel driver in use: radeon");
+            let chosen=if active_radeon||!host_command("modinfo",&["amdgpu"]).status.success(){"radeon"}else{"amdgpu"};
+            if !modules.contains(&chosen){modules.push(chosen);}
+        }else if lower.contains("[8086:")||lower.contains("intel"){
+            let preferred=if ["arc","dg1","dg2","meteor lake","alchemist","battlemage"].iter().any(|token|lower.contains(token)){"xe"}else{"i915"};
+            let fallback=if preferred=="xe"{"i915"}else{"xe"};
+            let chosen=if host_command("modinfo",&[preferred]).status.success(){preferred}else{fallback};
+            if !host_command("modinfo",&[chosen]).status.success(){return result(false,&format!("Neither supported Intel graphics module is available for this kernel (tried {preferred} and {fallback})."));}
+            if !modules.contains(&chosen){modules.push(chosen);}
+        }
+    }
+    if !modules.is_empty(){
         let kernel=kernel_release();
         if kernel.is_empty(){return result(false,"Unable to determine the running kernel version.");}
         if let Err(error)=privileged(&["/usr/bin/depmod","-a",&kernel],None){return result(false,&format!("Kernel module dependency refresh failed: {error}"));}
-        let mut modules=Vec::new();
-        for line in raw.lines(){
-            let lower=line.to_ascii_lowercase();
-            if !(lower.contains("vga compatible controller")||lower.contains("3d controller")||lower.contains("display controller")){continue;}
-            if lower.contains("[1002:")||lower.contains("advanced micro devices")||lower.contains("radeon")||lower.contains("amd"){
-                if !modules.iter().any(|m|m=="amdgpu"){modules.push("amdgpu");}
-            }else if lower.contains("[8086:")||lower.contains("intel"){
-                let preferred=if ["arc","dg1","dg2","meteor lake","alchemist","battlemage"].iter().any(|token|lower.contains(token)){"xe"}else{"i915"};
-                let fallback=if preferred=="xe"{"i915"}else{"xe"};
-                let chosen=if host_command("modinfo",&[preferred]).status.success(){preferred}else{fallback};
-                if !modules.iter().any(|m|*m==chosen){modules.push(chosen);}
-            }
-        }
-        if modules.is_empty(){return result(false,"The detected graphics vendor has no safe built-in repair action.");}
-        for module in modules{
+        for module in &modules{
             if !host_path_exists(&format!("/sys/module/{module}")){
                 if !host_command("modinfo",&[module]).status.success(){return result(false,&format!("The {module} kernel module is unavailable for the running kernel."));}
                 if let Err(error)=privileged(&["/usr/bin/modprobe",module],None){return result(false,&format!("Unable to load the {module} graphics module: {error}"));}
             }
         }
-        return result(true,"Open-source graphics modules were checked, kernel dependencies refreshed and missing supported modules loaded. No packages or boot settings were changed.");
+    }
+    if !has_nvidia{
+        if modules.is_empty(){return result(false,"No supported Intel or AMD graphics module was identified for repair.");}
+        return result(true,"All detected Intel and AMD graphics modules were checked and missing supported modules were loaded. No packages or boot settings were changed.");
     }
     if secure_boot_state()!=Some(false){return result(false,"Secure Boot is enabled or could not be verified. Resolve module-signing requirements before repairing NVIDIA.");}
     let installed=installed_packages();
@@ -961,7 +989,7 @@ mod tests {
     #[test]
     fn every_profile_has_a_supported_category_and_packages() {
         for p in PROFILES {
-            assert!(matches!(p.category, "GPU" | "Network" | "Audio" | "Bluetooth"));
+            assert!(matches!(p.category, "GPU" | "Network" | "Audio" | "Bluetooth" | "USB"));
             assert!(!p.name.is_empty());
             assert!(!p.packages.is_empty());
             assert!(p.packages.iter().all(|pkg| pkg.chars().all(|c| c.is_ascii_alphanumeric() || "@._+-".contains(c))));
