@@ -46,6 +46,12 @@ fn output_text(o: &Output) -> String { String::from_utf8_lossy(&o.stdout).trim()
 fn host_command(program:&str,args:&[&str])->Output {
     if std::env::var_os("FLATPAK_ID").is_some(){let mut a=vec!["--host",program];a.extend_from_slice(args);run("flatpak-spawn",&a)}else{run(program,args)}
 }
+fn host_command_timeout(program:&str,args:&[&str],seconds:u32)->Output{
+    let duration=format!("{seconds}s");
+    let mut timeout_args=vec!["--signal=TERM","--kill-after=2s",duration.as_str(),program];
+    timeout_args.extend_from_slice(args);
+    if executable_exists("timeout"){host_command("timeout",&timeout_args)}else{host_command(program,args)}
+}
 fn command_text(program:&str,args:&[&str])->String { let o=host_command(program,args); if o.status.success(){output_text(&o)}else{String::new()} }
 fn installed_packages()->HashSet<String> { let out=host_command("pacman", &["-Qq"]); if out.status.success(){String::from_utf8_lossy(&out.stdout).lines().map(str::to_owned).collect()}else{HashSet::new()} }
 fn packages_json(pkgs:&[&str])->String { pkgs.iter().map(|p|quote(p)).collect::<Vec<_>>().join(",") }
@@ -182,7 +188,7 @@ fn remove_nvidia_configuration()->Result<(),String>{
 fn nvidia_json_from(raw:&str)->String{
     let detected=nvidia_detected(raw);
     if !detected{return "{\"detected\":false}".into();}
-    let smi=host_command("nvidia-smi",&["--query-gpu=name,driver_version,pci.bus_id","--format=csv,noheader"]);
+    let smi=host_command_timeout("nvidia-smi",&["--query-gpu=name,driver_version,pci.bus_id","--format=csv,noheader"],8);
     let smi_ok=smi.status.success();
     let smi_text=if smi_ok{output_text(&smi)}else{String::new()};
     let smi_error=if smi_ok{String::new()}else{String::from_utf8_lossy(&smi.stderr).trim().to_owned()};
@@ -432,7 +438,7 @@ fn nvidia_repair()->String{
         let args=if module=="nvidia_drm"{vec!["/usr/bin/modprobe",module,"modeset=1"]}else{vec!["/usr/bin/modprobe",module]};
         if let Err(e)=privileged(&args,None){return result(false,&format!("Could not load {module}: {e}"));}
     }
-    let smi=host_command("nvidia-smi",&[]);
+    let smi=host_command_timeout("nvidia-smi",&[],8);
     if !smi.status.success(){
         let error=String::from_utf8_lossy(&smi.stderr).trim().to_string();
         return result(false,&format!("Kernel modules were rebuilt and loaded, but nvidia-smi failed: {error}"));
