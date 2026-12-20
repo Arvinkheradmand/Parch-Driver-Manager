@@ -692,8 +692,7 @@ void all_devices_page(JsonObject* root) {
 
 void confirm_dkms_rebuild() {
     if(!state.window) return;
-    if(state.package_transaction_running) { toast(_("Another package transaction is already running. Other parts of the application remain available.")); return; }
-    GtkWidget* dialog=gtk_message_dialog_new(GTK_WINDOW(state.window),GTK_DIALOG_MODAL,GTK_MESSAGE_WARNING,GTK_BUTTONS_NONE,"%s",_("Rebuild DKMS modules?"));
+    GtkWidget* dialog=gtk_message_dialog_new(GTK_WINDOW(state.window),GTK_DIALOG_DESTROY_WITH_PARENT,GTK_MESSAGE_WARNING,GTK_BUTTONS_NONE,"%s",_("Rebuild DKMS modules?"));
     gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),"%s",_("DKMS will rebuild registered third-party kernel modules for the currently running kernel. Matching kernel headers are required."));
     gtk_dialog_add_buttons(GTK_DIALOG(dialog),_("Cancel"),GTK_RESPONSE_CANCEL,_("Rebuild"),GTK_RESPONSE_ACCEPT,nullptr);
     g_signal_connect(dialog,"response",G_CALLBACK(+[](GtkDialog* dialog,int response,gpointer){
