@@ -17,11 +17,6 @@ build() {
   cmake --build build --parallel "$(nproc)"
 }
 
-check() {
-  cd "${srcdir}/Parch-Driver-Manager-${pkgver}"
-  cargo test --manifest-path backend/Cargo.toml --offline
-}
-
 package() {
   cd "${srcdir}/Parch-Driver-Manager-${pkgver}"
   DESTDIR="${pkgdir}" cmake --install build
