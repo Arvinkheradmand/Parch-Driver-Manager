@@ -1444,6 +1444,10 @@ void schedule_ui_self_test() {
             "Kernel & DKMS","System Info","Backup","Logs","Databases"
         }};
         bool ok=true;
+        if(json_quote("a\nb\"c") != "\"a\\nb\\\"c\"") {
+            g_printerr("PDM_UI_SELF_TEST_FAIL: JSON string escaping is invalid\\n");
+            ok=false;
+        }
         for(const char* name:expected) {
             GtkWidget* page=gtk_stack_get_child_by_name(state.stack,name);
             if(!page) {
