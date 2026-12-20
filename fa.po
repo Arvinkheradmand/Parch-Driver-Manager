@@ -587,3 +587,48 @@ msgstr "امکان ادامه وجود ندارد: "
 
 msgid "Unable to prepare a safe package transaction."
 msgstr "آماده‌سازی یک تراکنش امن بسته‌ها ممکن نشد."
+
+msgid "Details"
+msgstr "جزئیات"
+
+msgid "Hardware alias: "
+msgstr "شناسه سخت‌افزاری: "
+
+msgid "Running kernel: "
+msgstr "کرنل در حال اجرا: "
+
+msgid "Kernel module: "
+msgstr "ماژول کرنل: "
+
+msgid "Loaded"
+msgstr "بارگذاری‌شده"
+
+msgid "Not loaded"
+msgstr "بارگذاری‌نشده"
+
+msgid "Module file: "
+msgstr "فایل ماژول: "
+
+msgid "Package: "
+msgstr "بسته: "
+
+msgid "Firmware files:"
+msgstr "فایل‌های Firmware:"
+
+msgid "Available"
+msgstr "موجود"
+
+msgid "Missing"
+msgstr "موجود نیست"
+
+msgid "Available firmware packages:"
+msgstr "بسته‌های Firmware موجود در مخازن:"
+
+msgid "Unable to read device details."
+msgstr "خواندن جزئیات دستگاه ممکن نشد."
+
+msgid "No additional driver information is available."
+msgstr "اطلاعات بیشتری درباره درایور در دسترس نیست."
+
+msgid "The device alias could not be resolved by the running kernel."
+msgstr "برای شناسه این دستگاه، ماژولی در کرنل فعلی پیدا نشد."
