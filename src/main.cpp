@@ -264,6 +264,7 @@ void backup_page(){
     refresh_backups();
 }
 void refresh_backups(){
+    state.selected_backup.clear();
     if(!state.backup_list)return;
     GtkWidget* child=gtk_widget_get_first_child(GTK_WIDGET(state.backup_list));
     while(child){GtkWidget* next=gtk_widget_get_next_sibling(child);gtk_list_box_remove(state.backup_list,child);child=next;}
