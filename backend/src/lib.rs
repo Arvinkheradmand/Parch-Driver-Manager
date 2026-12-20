@@ -565,6 +565,11 @@ fn profiles_json(category:&str)->String {
     let aur_updates=if executable_exists("paru"){command_text("paru",&["-Qua"])}else if executable_exists("yay"){command_text("yay",&["-Qua"])}else{String::new()};
     if !aur_updates.is_empty(){updates.push('\n');updates.push_str(&aur_updates);}
     let blacklist=host_read_text("/etc/modprobe.d/parch-dm-blacklist.conf");
+    let running_kernel=kernel_release();
+    let kernel_build_ready=!running_kernel.is_empty()&&host_path_exists(&format!("/usr/lib/modules/{running_kernel}/build"));
+    let header_result=if kernel_build_ready{Ok(Vec::new())}else{matching_kernel_headers()};
+    let header_packages=header_result.clone().unwrap_or_default();
+    let headers_identified=header_result.is_ok();
     let rows:Vec<String>=PROFILES.iter().enumerate()
         .filter(|(_,p)|(category=="ALL" || p.category==category)
             && (p.category!="GPU" || (p.name.starts_with("NVIDIA")&&gpu_vendor_detected(&raw,"NVIDIA")) || (p.name.starts_with("AMD")&&gpu_vendor_detected(&raw,"AMD")) || (p.name.starts_with("Intel")&&gpu_vendor_detected(&raw,"Intel")))
@@ -577,6 +582,8 @@ fn profiles_json(category:&str)->String {
             && (!p.name.starts_with("NVIDIA Proprietary") || (!nvidia_legacy_390(&raw)&&!nvidia_legacy_470(&raw))))
         .map(|(i,p)|{
             let all_packages_installed=p.packages.iter().all(|pkg|installed.contains(*pkg));
+            let uses_dkms=p.packages.iter().any(|package|package.contains("dkms"));
+            let dkms_ready=!uses_dkms||kernel_build_ready;
             let key_installed=if p.name.starts_with("NVIDIA Proprietary (Prebuilt)") {
                 installed.contains("nvidia")
             } else if p.name.starts_with("NVIDIA Open (Prebuilt)") {
@@ -633,10 +640,14 @@ fn profiles_json(category:&str)->String {
             let mut owned_sorted:Vec<&str>=owned.iter().map(String::as_str).collect();
             owned_sorted.sort_unstable();
             let owned_json=owned_sorted.iter().map(|package|quote(package)).collect::<Vec<_>>().join(",");
-            let missing:Vec<&str>=p.packages.iter().copied().filter(|package|!installed.contains(*package)).collect();
-            let missing_json=packages_json(&missing);
-            format!("{{\"id\":{},\"category\":{},\"name\":{},\"description\":{},\"module\":{},\"packages\":[{}],\"owned_packages\":[{}],\"missing_packages\":[{}],\"installed\":{},\"complete\":{},\"managed\":{},\"module_disabled\":{},\"update_available\":{}}}",
-                i,quote(p.category),quote(p.name),quote(p.description),quote(&module),packages_json(p.packages),owned_json,missing_json,is_installed,all_packages_installed,managed,module_disabled,update_available)
+            let mut missing:Vec<String>=p.packages.iter().filter(|package|!installed.contains(**package)).map(|package|(*package).to_string()).collect();
+            if uses_dkms&&!kernel_build_ready{missing.extend(header_packages.iter().filter(|package|!installed.contains(*package)).cloned());}
+            missing.sort();missing.dedup();
+            let missing_json=missing.iter().map(|package|quote(package)).collect::<Vec<_>>().join(",");
+            let headers_json=header_packages.iter().map(|package|quote(package)).collect::<Vec<_>>().join(",");
+            let complete=all_packages_installed&&dkms_ready;
+            format!("{{\"id\":{},\"category\":{},\"name\":{},\"description\":{},\"module\":{},\"packages\":[{}],\"owned_packages\":[{}],\"missing_packages\":[{}],\"header_packages\":[{}],\"dkms_ready\":{},\"headers_identified\":{},\"installed\":{},\"complete\":{},\"managed\":{},\"module_disabled\":{},\"update_available\":{}}}",
+                i,quote(p.category),quote(p.name),quote(p.description),quote(&module),packages_json(p.packages),owned_json,missing_json,headers_json,dkms_ready,headers_identified,is_installed,complete,managed,module_disabled,update_available)
         }).collect();
     format!("[{}]",rows.join(","))
 }
