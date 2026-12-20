@@ -216,6 +216,14 @@ void show_device_details_async(std::string device_name,std::string modalias) {
                         details+=member(file,"available","false")=="true"?std::string(" (")+_("Available")+")":std::string(" (")+_("Missing")+")";
                         const std::string firmware_package=member(file,"package","");
                         if(!firmware_package.empty()) details+=" • "+firmware_package;
+                        JsonArray* package_candidates=json_object_get_array_member(file,"package_candidates");
+                        if(package_candidates && json_array_get_length(package_candidates)>0) {
+                            details+="\n"+std::string(_("Available firmware packages:"));
+                            for(guint candidate=0;candidate<json_array_get_length(package_candidates);++candidate) {
+                                const char* package=json_array_get_string_element(package_candidates,candidate);
+                                if(package) details+="\n  • "+std::string(package);
+                            }
+                        }
                     }
                 }
             }
