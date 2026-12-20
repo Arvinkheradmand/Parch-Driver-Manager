@@ -495,6 +495,17 @@ fn active_gpu_module(raw:&str,vendor:&str,blacklist:&str)->String{
     }
     fallback
 }
+fn profile_primary_package(profile:&Profile)->Option<&'static str>{
+    if profile.name.starts_with("AMD Open Source")||profile.name.starts_with("Intel Open Source"){
+        profile.packages.get(1).copied().or_else(||profile.packages.first().copied())
+    }else if profile.name.starts_with("iwd + NetworkManager"){
+        profile.packages.get(1).copied().or_else(||profile.packages.first().copied())
+    }else if profile.name.starts_with("BlueZ + KDE")||profile.name.starts_with("BlueZ + Blueman"){
+        profile.packages.get(2).copied().or_else(||profile.packages.first().copied())
+    }else{
+        profile.packages.first().copied()
+    }
+}
 fn profiles_json(category:&str)->String {
     let raw=cached_lspci().to_ascii_lowercase();
     let usb_raw=command_text("lsusb",&[]).to_ascii_lowercase();
@@ -555,7 +566,7 @@ fn profiles_json(category:&str)->String {
             } else { false };
             // Installed packages are not automatically considered app-owned. Ownership records protect packages that predate this application.
             let owned=profile_owned_packages(i);
-            let managed=owned.iter().any(|package|installed.contains(package));
+            let managed=profile_primary_package(p).map(|primary|owned.contains(primary)&&installed.contains(primary)).unwrap_or(false);
             let is_installed=all_packages_installed||key_installed||managed;
             let module=if p.name.starts_with("AMD"){active_gpu_module(&raw,"AMD",&blacklist)}else if p.name.starts_with("Intel"){active_gpu_module(&raw,"Intel",&blacklist)}else{p.module.to_string()};
             let module_disabled=if module.is_empty(){false}else{
@@ -748,7 +759,8 @@ fn operate(action:&str,id:usize)->String {
             let owned=profile_owned_packages(id);
             let mut packages:Vec<String>=profile.packages.iter().filter(|package|installed.contains(**package)&&owned.contains(**package)).map(|package|(*package).to_string()).collect();
             let another_nvidia_profile_before=profile.name.starts_with("NVIDIA")&&PROFILES.iter().enumerate().any(|(other_id,other)|other_id!=id&&other.category=="GPU"&&other.name.starts_with("NVIDIA")&&other.packages.first().map(|driver_package|installed.contains(*driver_package)).unwrap_or(false));
-            let driver_package_owned=profile.packages.first().map(|driver_package|owned.contains(*driver_package)).unwrap_or(false);
+            let driver_package_owned=profile_primary_package(profile).map(|driver_package|owned.contains(driver_package)).unwrap_or(false);
+            if (profile.name.starts_with("AMD Open Source")||profile.name.starts_with("Intel Open Source"))&&!driver_package_owned{packages.clear();}
             let remove_prime=profile.name.starts_with("NVIDIA")&&driver_package_owned&&!another_nvidia_profile_before&&nvidia_prime_is_managed()&&installed.contains("nvidia-prime");
             if remove_prime{packages.push("nvidia-prime".into());}
             packages.sort_unstable();packages.dedup();
@@ -760,7 +772,7 @@ fn operate(action:&str,id:usize)->String {
             packages.retain(|package|{
                 !PROFILES.iter().enumerate().any(|(other_id,other)|other_id!=id&&other.packages.contains(&package.as_str())&&other.packages.iter().any(|required|*required!=package.as_str()&&installed.contains(*required)))
             });
-            let driver_package_removed=profile.packages.first().map(|driver|packages.iter().any(|package|package.as_str()==*driver)).unwrap_or(false);
+            let driver_package_removed=profile_primary_package(profile).map(|driver|packages.iter().any(|package|package.as_str()==driver)).unwrap_or(false);
             if !packages.is_empty(){
                 let mut args=vec!["/usr/bin/pacman","-R","--noconfirm"];
                 args.extend(packages.iter().map(|package|package.as_str()));
