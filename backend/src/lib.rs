@@ -18,7 +18,7 @@ const PROFILES: &[Profile] = &[
     Profile{name:"AMD Open Source",description:"Open-source AMDGPU stack (Mesa, Xorg and Vulkan)",category:"GPU",packages:&["mesa","xf86-video-amdgpu","vulkan-radeon"],module:"amdgpu"},
     Profile{name:"Intel Open Source",description:"Open-source Intel graphics stack (Mesa, Xorg and Vulkan)",category:"GPU",packages:&["mesa","xf86-video-intel","vulkan-intel"],module:"i915"},
     Profile{name:"NetworkManager",description:"NetworkManager, connection editor and basic networking tools",category:"Network",packages:&["networkmanager","nm-connection-editor"],module:""},
-    Profile{name:"iwd + NetworkManager",description:"NetworkManager with iwd backend for Wi-Fi",category:"Network",packages:&["networkmanager","iwd"],module:""},
+    Profile{name:"iwd + NetworkManager",description:"NetworkManager and iwd packages; existing Wi-Fi backend configuration is not changed",category:"Network",packages:&["networkmanager","iwd"],module:""},
     Profile{name:"Broadcom Wi-Fi (broadcom-wl)",description:"Broadcom proprietary Wi-Fi driver via DKMS",category:"Network",packages:&["broadcom-wl-dkms"],module:"wl"},
     Profile{name:"RTL8821CE Wi-Fi",description:"Realtek RTL8821CE driver",category:"Network",packages:&["rtl8821ce-dkms-git"],module:"8821ce"},
     Profile{name:"PipeWire Audio",description:"PipeWire with ALSA, PulseAudio compatibility and WirePlumber",category:"Audio",packages:&["pipewire","pipewire-alsa","pipewire-pulse","wireplumber"],module:""},
@@ -72,7 +72,7 @@ fn hardware_json_from(raw:&str)->String { let mut devices=Vec::new();let bt_serv
         } else if let Some((_,_,_,driver))=current.as_mut(){let t=line.trim();if let Some(v)=t.strip_prefix("Kernel driver in use:"){*driver=v.trim().to_string();}}
     }
     if let Some((pci,name,cat,driver))=current{devices.push(format!("{{\"pci\":{},\"name\":{},\"category\":{},\"driver\":{}{} }}",quote(&pci),quote(&name),quote(&cat),if driver.is_empty(){"null".into()}else{quote(&driver)},if cat=="Bluetooth"{format!(",\"service_active\":{},\"rfkill_status\":{}",bt_service,quote(bt_rfkill))}else{String::new()}));}
-    let usb=command_text("lsusb", &[]); for line in usb.lines(){let l=line.to_ascii_lowercase();let cat=if l.contains("bluetooth"){"Bluetooth"}else if l.contains("wireless")||l.contains("wifi")||l.contains("wlan"){"Network"}else{continue};devices.push(format!("{{\"pci\":\"\",\"name\":{},\"category\":{},\"driver\":null{}}}",quote(line),quote(cat),if cat=="Bluetooth"{format!(",\"service_active\":{},\"rfkill_status\":{}",bt_service,quote(bt_rfkill))}else{String::new()}));}
+    let usb=command_text("lsusb", &[]); for line in usb.lines(){let l=line.to_ascii_lowercase();let cat=if l.contains("bluetooth"){"Bluetooth"}else if l.contains("wireless")||l.contains("wifi")||l.contains("wlan")||l.contains("ethernet"){"Network"}else if l.contains("audio")||l.contains("sound"){"Audio"}else{continue};devices.push(format!("{{\"pci\":\"\",\"name\":{},\"category\":{},\"driver\":null{}}}",quote(line),quote(cat),if cat=="Bluetooth"{format!(",\"service_active\":{},\"rfkill_status\":{}",bt_service,quote(bt_rfkill))}else{String::new()}));}
     if !devices.iter().any(|d|d.contains("Bluetooth")) && fs::read_dir("/sys/class/bluetooth").map(|mut x|x.next().is_some()).unwrap_or(false){devices.push(format!("{{\"pci\":\"\",\"name\":{},\"category\":\"Bluetooth\",\"driver\":null,\"service_active\":{},\"rfkill_status\":{}}}",quote("Bluetooth Adapter"),bt_service,quote(bt_rfkill)));}
     format!("[{}]",devices.join(","))
 }
@@ -169,12 +169,11 @@ fn operate(action:&str,id:usize)->String {
             if !missing.is_empty(){return result(false,&format!("Required packages are unavailable in configured repositories: {}",missing.join(", ")))}
         }
         if !pkgs.is_empty(){let mut args=vec!["/usr/bin/pacman",if action=="install"{"-S"}else{"-R"},"--noconfirm"];if action=="install"{args.push("--needed");}args.extend(pkgs.iter().copied());if let Err(e)=privileged(&args,None){return result(false,&e);}}
-        if p.category=="Bluetooth" {
-            let bluetooth_remains=installed_packages().contains("bluez");
-            if action=="install" || !bluetooth_remains {
-                let args=if action=="install"{["/usr/bin/systemctl","enable","--now","bluetooth.service"]}else{["/usr/bin/systemctl","disable","--now","bluetooth.service"]};
-                if let Err(e)=privileged(&args,None){return result(false,&e)}
-            }
+        if p.category=="Bluetooth" && action=="install" {
+            if let Err(e)=privileged(&["/usr/bin/systemctl","enable","--now","bluetooth.service"],None){return result(false,&format!("Packages installed, but Bluetooth service could not be enabled: {e}"))}
+        }
+        if p.category=="Network" && p.packages.contains(&"networkmanager") && action=="install" {
+            if let Err(e)=privileged(&["/usr/bin/systemctl","enable","--now","NetworkManager.service"],None){return result(false,&format!("Packages installed, but NetworkManager service could not be enabled: {e}"))}
         }
         return result(true,if action=="install"{"Driver profile installed"}else{"Driver profile removed"});
     }
