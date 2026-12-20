@@ -1463,7 +1463,7 @@ void schedule_ui_self_test() {
         }
         guint sidebar_count=0;
         for(GtkWidget* child=gtk_widget_get_first_child(GTK_WIDGET(state.sidebar));child;child=gtk_widget_get_next_sibling(child)) ++sidebar_count;
-        const guint stack_count=g_list_model_get_n_items(gtk_stack_get_pages(state.stack));
+        const guint stack_count=g_list_model_get_n_items(G_LIST_MODEL(gtk_stack_get_pages(state.stack)));
         if(sidebar_count!=expected.size()) {
             g_printerr("PDM_UI_SELF_TEST_FAIL: expected 10 sidebar entries, found %u\n",sidebar_count);
             ok=false;
