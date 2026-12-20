@@ -1872,6 +1872,10 @@ fn backup_restore_plan(path: &str) -> String {
         Ok(value) => value,
         Err(error) => return result(false, &error),
     };
+    let legacy = match backup_uses_legacy_format(&candidate) {
+        Ok(value) => value,
+        Err(error) => return result(false, &error),
+    };
     if packages.is_empty() {
         return result(false, "This backup contains no recognized driver packages to restore");
     }
@@ -1894,7 +1898,7 @@ fn backup_restore_plan(path: &str) -> String {
         id: 0,
         targets: packages,
         resolved: resolved.clone(),
-        context: candidate.to_string_lossy().into_owned(),
+        context: format!("{}|legacy={legacy}", candidate.to_string_lossy()),
         token: token.clone(),
         created_at: current,
     };
@@ -1902,9 +1906,14 @@ fn backup_restore_plan(path: &str) -> String {
         return result(false, &error);
     }
     format!(
-        "{{\"ok\":true,\"token\":{},\"message\":{},\"packages\":[{}]}}",
+        "{{\"ok\":true,\"token\":{},\"legacy\":{},\"message\":{},\"packages\":[{}]}}",
         quote(&token),
-        quote("The following packages and dependencies will be installed after review"),
+        legacy,
+        quote(if legacy {
+            "Legacy Python backup: package names and repository availability were validated, but no original checksum manifest exists."
+        } else {
+            "The following packages and dependencies will be installed after review"
+        }),
         resolved.iter().map(|name| quote(name)).collect::<Vec<_>>().join(",")
     )
 }
@@ -1923,7 +1932,12 @@ fn backup_restore_commit(path: &str, token: &str) -> String {
         Ok(value) => value,
         Err(error) => return result(false, &error),
     };
-    if candidate.to_string_lossy() != plan.context {
+    let legacy = match backup_uses_legacy_format(&candidate) {
+        Ok(value) => value,
+        Err(error) => return result(false, &error),
+    };
+    let expected_context = format!("{}|legacy={legacy}", candidate.to_string_lossy());
+    if expected_context != plan.context {
         return result(false, "The selected backup changed after review. Nothing was changed");
     }
     let packages = match verify_backup(&candidate) {
@@ -1952,10 +1966,20 @@ fn backup_restore_commit(path: &str, token: &str) -> String {
     }
     let metadata = fs::read_to_string(candidate.join("metadata.json")).unwrap_or_default();
     let kernel = host_file_text("/proc/sys/kernel/osrelease");
-    if !metadata.contains(&format!("\"kernel\":{}", quote(kernel.trim()))) {
-        return result(true, "Driver packages restored and verified. The kernel differs from the backup; rebuild DKMS modules and verify the initramfs before rebooting");
+    let kernel_matches = metadata.contains(&format!("\"kernel\":{}", quote(kernel.trim())))
+        || metadata.contains(&format!("\"version\":{}", quote(kernel.trim())));
+    if !kernel_matches {
+        return result(true, if legacy {
+            "Legacy Python backup restored and verified. Its original checksums and kernel version could not be verified; rebuild DKMS modules and verify the initramfs before rebooting."
+        } else {
+            "Driver packages restored and verified. The kernel differs from the backup; rebuild DKMS modules and verify the initramfs before rebooting"
+        });
     }
-    result(true, "Driver packages restored and verified")
+    result(true, if legacy {
+        "Legacy Python backup package list restored and verified. The original backup had no checksum manifest."
+    } else {
+        "Driver packages restored and verified"
+    })
 }
 
 fn backup_action(action: &str, path: &str) -> String {
