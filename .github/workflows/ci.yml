@@ -99,8 +99,9 @@ jobs:
             xorg-server-xvfb xorg-xauth dbus
           cargo test --manifest-path backend/Cargo.toml --offline --all-targets
           useradd --create-home builder
-          chown -R builder:builder /workspace
-          runuser -u builder -- makepkg --printsrcinfo > /tmp/pdm-srcinfo
+          mkdir -p /tmp/pdm-build /workspace/packages
+          chown builder:builder /tmp/pdm-build /workspace/packages
+          runuser -u builder -- env BUILDDIR=/tmp/pdm-build PKGDEST=/workspace/packages makepkg --printsrcinfo > /tmp/pdm-srcinfo
           grep -q 'pkgname = parch-driver-manager' /tmp/pdm-srcinfo
           cmake -S . -B build-arch -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build-arch --parallel 2
@@ -116,14 +117,14 @@ jobs:
           status=$?
           set -e
           test "$status" -eq 0 -o "$status" -eq 124 -o "$status" -eq 137
-          runuser -u builder -- makepkg --noconfirm --nodeps --cleanbuild
-          test -f /workspace/parch-driver-manager-2.0.0-1-x86_64.pkg.tar.zst
+          runuser -u builder -- env BUILDDIR=/tmp/pdm-build PKGDEST=/workspace/packages makepkg --noconfirm --nodeps --cleanbuild
+          test -f /workspace/packages/parch-driver-manager-2.0.0-1-x86_64.pkg.tar.zst
           ARCH
       - name: Upload Arch Linux package
         uses: actions/upload-artifact@v4
         with:
           name: parch-driver-manager-archlinux-x86_64
-          path: parch-driver-manager-2.0.0-1-x86_64.pkg.tar.zst
+          path: packages/parch-driver-manager-2.0.0-1-x86_64.pkg.tar.zst
           if-no-files-found: error
           retention-days: 14
 
