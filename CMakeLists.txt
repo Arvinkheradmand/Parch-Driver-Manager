@@ -28,4 +28,5 @@ install(FILES assets/com.parchlinux.DriverManager.desktop DESTINATION ${CMAKE_IN
 install(FILES assets/com.parchlinux.DriverManager.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
 install(FILES assets/com.parchlinux.DriverManager.metainfo.xml DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
 install(FILES assets/com.parchlinux.driver-manager.gschema.xml DESTINATION ${CMAKE_INSTALL_DATADIR}/glib-2.0/schemas)
+install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/${PROJECT_NAME})
 install(FILES "${FA_MO}" DESTINATION ${CMAKE_INSTALL_DATADIR}/locale/fa/LC_MESSAGES RENAME parch-driver-manager.mo)
