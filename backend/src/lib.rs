@@ -746,8 +746,10 @@ fn operate(action: &str, id: usize, token: &str) -> String {
         }
         if let Err(error) = privileged(&args, None) {
             if action == "remove" && profile.category == "Bluetooth" {
-                let restore = if bluetooth_was_enabled {
+                let restore = if bluetooth_was_enabled && bluetooth_was_active {
                     privileged(&["/usr/bin/systemctl", "enable", "--now", "bluetooth.service"], None)
+                } else if bluetooth_was_enabled {
+                    privileged(&["/usr/bin/systemctl", "enable", "bluetooth.service"], None)
                 } else if bluetooth_was_active {
                     privileged(&["/usr/bin/systemctl", "start", "bluetooth.service"], None)
                 } else {
