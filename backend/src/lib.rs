@@ -1082,7 +1082,7 @@ fn resolve_backup_packages(packages: &[String]) -> Result<Vec<String>, String> {
     if resolved.is_empty() {
         return Err("The package manager returned an empty backup restore plan although some backup packages are missing".into());
     }
-    let conflicts = installed_package_conflicts(&resolved, &installed);
+    let conflicts = installed_package_conflicts(&resolved, &installed)?;
     if !conflicts.is_empty() {
         return Err(format!("Backup restore would conflict with already installed package(s): {}. Resolve these conflicts manually, then review the backup again. No packages were changed.", conflicts.join(", ")));
     }
