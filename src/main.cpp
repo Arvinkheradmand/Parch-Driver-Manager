@@ -284,8 +284,23 @@ void info_page(JsonObject* root){
         GtkWidget* features=adw_preferences_group_new();
         adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(features),_("Platform Features"));
         add_info_row(features,_("Hybrid Graphics"),member(sys,"hybrid_graphics")=="true"?_("Enabled"):_("Disabled"));
-        add_info_row(features,_("Secure Boot"),member(sys,"secure_boot")=="true"?_("Enabled"):_("Disabled"));
+        const std::string secure_state=member(sys,"secure_boot","unknown");
+        add_info_row(features,_("Secure Boot"),secure_state=="true"?_("Enabled"):secure_state=="false"?_("Disabled"):_("Unknown"));
         gtk_box_append(GTK_BOX(box),features);
+        JsonObject* nvidia=json_object_get_object_member(root,"nvidia");
+        if(nvidia&&member(nvidia,"detected","false")=="true"){
+            GtkWidget* diagnostics=adw_preferences_group_new();
+            adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(diagnostics),_("NVIDIA Driver Diagnostics"));
+            add_info_row(diagnostics,_("nvidia-smi"),member(nvidia,"nvidia_smi",_("Not available")));
+            add_info_row(diagnostics,_("nvidia-smi error"),member(nvidia,"nvidia_smi_error",_("None")));
+            add_info_row(diagnostics,_("NVIDIA module loaded"),member(nvidia,"nvidia_module_loaded"));
+            add_info_row(diagnostics,_("Nouveau module loaded"),member(nvidia,"nouveau_module_loaded"));
+            add_info_row(diagnostics,_("NVIDIA DRM modeset"),member(nvidia,"nvidia_drm_modeset",_("Not available")));
+            add_info_row(diagnostics,_("Kernel headers available"),member(nvidia,"kernel_headers_available"));
+            add_info_row(diagnostics,_("DKMS status"),member(nvidia,"dkms_status",_("Not available")));
+            add_info_row(diagnostics,_("PRIME helper"),member(nvidia,"prime_run_available"));
+            gtk_box_append(GTK_BOX(box),diagnostics);
+        }
     }
     gtk_stack_add_named(state.stack,scroll,"System Info");
 }
