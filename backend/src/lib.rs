@@ -660,6 +660,90 @@ fn ensure_no_pending_system_upgrade() -> Result<(), String> {
     Ok(())
 }
 
+fn parse_pacman_size(value: &str) -> Result<u64, String> {
+    let mut parts = value.split_whitespace();
+    let amount = parts.next().and_then(|part| part.parse::<f64>().ok())
+        .ok_or_else(|| format!("Unrecognized pacman package size: {value}"))?;
+    let unit = parts.next().unwrap_or("B");
+    let multiplier = match unit {
+        "B" => 1.0,
+        "KiB" => 1024.0,
+        "MiB" => 1024.0 * 1024.0,
+        "GiB" => 1024.0 * 1024.0 * 1024.0,
+        "TiB" => 1024.0 * 1024.0 * 1024.0 * 1024.0,
+        "KB" => 1000.0,
+        "MB" => 1000.0 * 1000.0,
+        "GB" => 1000.0 * 1000.0 * 1000.0,
+        _ => return Err(format!("Unsupported pacman size unit: {unit}")),
+    };
+    Ok((amount * multiplier).ceil() as u64)
+}
+
+fn available_disk_bytes(path: &str) -> Result<u64, String> {
+    let output = host_command("df", &["-Pk", path]);
+    if !output.status.success() {
+        return Err(format!("Could not inspect free disk space for {path}"));
+    }
+    let row = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .last()
+        .ok_or_else(|| format!("No disk-space information was returned for {path}"))?;
+    let columns = row.split_whitespace().collect::<Vec<_>>();
+    let available_kib = columns.get(3)
+        .and_then(|value| value.parse::<u64>().ok())
+        .ok_or_else(|| format!("Could not parse available disk space for {path}"))?;
+    Ok(available_kib.saturating_mul(1024))
+}
+
+fn ensure_package_space(packages: &[String]) -> Result<(), String> {
+    if packages.is_empty() {
+        return Ok(());
+    }
+    let mut download_bytes = 0u64;
+    let mut installed_bytes = 0u64;
+    for package in packages {
+        let info = host_command("pacman", &["-Si", package]);
+        if !info.status.success() {
+            return Err(format!("Could not inspect package sizes for {package}; installation was blocked"));
+        }
+        let mut download_size = None;
+        let mut installed_size = None;
+        for line in String::from_utf8_lossy(&info.stdout).lines() {
+            let Some((field, value)) = line.split_once(':') else { continue; };
+            match field.trim() {
+                "Download Size" => download_size = Some(parse_pacman_size(value.trim())?),
+                "Installed Size" => installed_size = Some(parse_pacman_size(value.trim())?),
+                _ => {}
+            }
+        }
+        download_bytes = download_bytes.saturating_add(
+            download_size.ok_or_else(|| format!("Download size is unavailable for {package}"))?
+        );
+        installed_bytes = installed_bytes.saturating_add(
+            installed_size.ok_or_else(|| format!("Installed size is unavailable for {package}"))?
+        );
+    }
+
+    // Leave a 15% safety margin for metadata, temporary files and package hooks.
+    let required_download = download_bytes.saturating_mul(115) / 100;
+    let required_install = installed_bytes.saturating_mul(115) / 100;
+    let cache_path = if host_command("test", &["-d", "/var/cache/pacman/pkg"]).status.success() {
+        "/var/cache/pacman/pkg"
+    } else {
+        "/var"
+    };
+    let cache_available = available_disk_bytes(cache_path)?;
+    let root_available = available_disk_bytes("/")?;
+    if cache_available < required_download {
+        return Err(format!("Insufficient free space in the package cache: approximately {required_download} bytes are needed, but only {cache_available} bytes are available."));
+    }
+    if root_available < required_install {
+        return Err(format!("Insufficient free space on the system filesystem: approximately {required_install} bytes are needed, but only {root_available} bytes are available."));
+    }
+    Ok(())
+}
+
 fn installed_package_conflicts(packages: &[String], installed: &HashSet<String>) -> Result<Vec<String>, String> {
     let mut conflicts = HashSet::new();
     for package in packages {
@@ -763,6 +847,7 @@ fn resolve_package_plan(action: &str, profile: &Profile) -> Result<(Vec<String>,
         if !conflicts.is_empty() {
             return Err(format!("The installation would conflict with already installed package(s): {}. Resolve these conflicts manually, then review the transaction again. No packages were changed.", conflicts.join(", ")));
         }
+        ensure_package_space(&resolved)?;
         Ok((targets, resolved))
     } else if action == "remove" {
         let profile_index = PROFILES.iter()
@@ -815,6 +900,7 @@ fn resolve_single_package_plan(package: &str) -> Result<(Vec<String>, Vec<String
     if !conflicts.is_empty() {
         return Err(format!("The installation would conflict with already installed package(s): {}. Resolve these conflicts manually, then review the transaction again. No packages were changed.", conflicts.join(", ")));
     }
+    ensure_package_space(&resolved)?;
     Ok((vec![package.to_owned()], resolved))
 }
 
@@ -1596,6 +1682,7 @@ fn resolve_backup_packages(packages: &[String]) -> Result<Vec<String>, String> {
     if !conflicts.is_empty() {
         return Err(format!("Backup restore would conflict with already installed package(s): {}. Resolve these conflicts manually, then review the backup again. No packages were changed.", conflicts.join(", ")));
     }
+    ensure_package_space(&resolved)?;
     Ok(resolved)
 }
 
