@@ -21,67 +21,62 @@ fn cache_dir() -> PathBuf {
     base.join("parch-driver-manager").join("databases")
 }
 
-pub fn cached_database(name: &str) -> Option<String> {
+fn checksum_matches(path: &Path, manifest: &Path) -> bool {
+    let expected = match fs::read_to_string(manifest) {
+        Ok(value) => value.split_whitespace().next().unwrap_or("").to_owned(),
+        Err(_) => return false,
+    };
+    if expected.len() != 64 || !expected.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return false;
+    }
+    let Some(path_text) = path.to_str() else { return false; };
+    let actual = host_command("sha256sum", &[path_text]);
+    if !actual.status.success() {
+        return false;
+    }
+    let digest = String::from_utf8_lossy(&actual.stdout)
+        .split_whitespace()
+        .next()
+        .unwrap_or("")
+        .to_owned();
+    digest == expected
+}
+
+fn cached_database_path(name: &str) -> Option<PathBuf> {
     if name != "pci.ids" && name != "usb.ids" {
         return None;
     }
-    let current_path = cache_dir().join(name);
-    if let Some(current) = fs::read_to_string(&current_path)
-        .ok()
-        .filter(|data| valid_database(name, data))
-    {
-        let checksum_path = cache_dir().join(format!("{name}.sha256"));
-        if !checksum_path.exists() {
+    let dir = cache_dir();
+    let current_path = dir.join(name);
+    if let Ok(current) = fs::read_to_string(&current_path) {
+        if valid_database(name, &current) {
+            let manifest = dir.join(format!("{name}.sha256"));
             // Accept pre-manifest caches for backward compatibility. Every
             // successful refresh writes a checksum manifest.
-            return Some(current);
-        }
-        let expected = fs::read_to_string(&checksum_path)
-            .ok()
-            .and_then(|value| value.split_whitespace().next().map(str::to_owned));
-        let actual = host_command("sha256sum", &[current_path.to_str()?]);
-        let actual_digest = if actual.status.success() {
-            String::from_utf8_lossy(&actual.stdout).split_whitespace().next().unwrap_or("").to_owned()
-        } else {
-            String::new()
-        };
-        if expected.as_deref() == Some(actual_digest.as_str())
-            && actual_digest.len() == 64
-            && actual_digest.bytes().all(|byte| byte.is_ascii_hexdigit())
-        {
-            return Some(current);
+            if !manifest.exists() || checksum_matches(&current_path, &manifest) {
+                return Some(current_path);
+            }
         }
     }
 
     // Fall back only to a structurally valid previous generation whose
     // checksum matches the manifest written before the last replacement.
-    let previous_path = cache_dir().join(format!("{name}.previous"));
+    let previous_path = dir.join(format!("{name}.previous"));
     let previous = fs::read_to_string(&previous_path).ok()?;
     if !valid_database(name, &previous) {
         return None;
     }
-    let checksum_path = PathBuf::from(format!("{}.sha256", previous_path.display()));
-    let expected = fs::read_to_string(checksum_path)
-        .ok()?
-        .split_whitespace()
-        .next()?
-        .to_owned();
-    if expected.len() != 64 || !expected.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        return None;
+    let manifest = PathBuf::from(format!("{}.sha256", previous_path.display()));
+    if checksum_matches(&previous_path, &manifest) {
+        Some(previous_path)
+    } else {
+        None
     }
-    let actual = host_command("sha256sum", &[previous_path.to_str()?]);
-    if !actual.status.success() {
-        return None;
-    }
-    let actual_digest = String::from_utf8_lossy(&actual.stdout)
-        .split_whitespace()
-        .next()
-        .unwrap_or("")
-        .to_owned();
-    if actual_digest != expected {
-        return None;
-    }
-    Some(previous)
+}
+
+pub fn cached_database(name: &str) -> Option<String> {
+    let path = cached_database_path(name)?;
+    fs::read_to_string(path).ok().filter(|data| valid_database(name, data))
 }
 
 fn timestamp(path: &Path) -> u64 {
@@ -282,14 +277,14 @@ fn download_database(name: &str, url: &str) -> Result<usize, String> {
 }
 
 fn database_metadata(name: &str, source: &str) -> String {
-    let path = cache_dir().join(name);
+    let path = cached_database_path(name).unwrap_or_else(|| cache_dir().join(name));
     let size = fs::metadata(&path).map(|metadata| metadata.len()).unwrap_or(0);
     let modified = fs::metadata(&path).ok()
         .and_then(|metadata| metadata.modified().ok())
         .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
         .map(|duration| duration.as_secs())
         .unwrap_or(0);
-    let digest = fs::read_to_string(cache_dir().join(format!("{name}.sha256")))
+    let digest = fs::read_to_string(PathBuf::from(format!("{}.sha256", path.display())))
         .ok()
         .and_then(|value| value.split_whitespace().next().map(str::to_owned))
         .unwrap_or_default();
