@@ -18,7 +18,7 @@
 
 namespace {
 constexpr const char* APP_ID = "com.parchlinux.DriverManager";
-struct Profile { guint id{}; std::string category, name, description, module, packages; bool installed{}, complete{}, managed{}, module_disabled{}, update_available{}; };
+struct Profile { guint id{}; std::string category, name, description, module, packages, owned_packages, missing_packages; bool installed{}, complete{}, managed{}, module_disabled{}, update_available{}; };
 struct AppState {
     GtkApplication* app{};
     AdwApplicationWindow* window{};
@@ -193,6 +193,14 @@ std::vector<Profile> parse_profiles(char* raw) {
             JsonArray* packages=json_object_get_array_member(o,"packages");
             for(guint j=0;j<json_array_get_length(packages);++j){if(j)p.packages+=" ";p.packages+=json_array_get_string_element(packages,j);}
         }
+        if(json_object_has_member(o,"owned_packages")){
+            JsonArray* packages=json_object_get_array_member(o,"owned_packages");
+            for(guint j=0;j<json_array_get_length(packages);++j){if(j)p.owned_packages+=" ";p.owned_packages+=json_array_get_string_element(packages,j);}
+        }
+        if(json_object_has_member(o,"missing_packages")){
+            JsonArray* packages=json_object_get_array_member(o,"missing_packages");
+            for(guint j=0;j<json_array_get_length(packages);++j){if(j)p.missing_packages+=" ";p.missing_packages+=json_array_get_string_element(packages,j);}
+        }
         out.push_back(std::move(p));
     }
     json_node_unref(root);
@@ -200,7 +208,7 @@ std::vector<Profile> parse_profiles(char* raw) {
 }
 
 std::string shared_packages_preview(const Profile& selected){
-    std::istringstream selected_stream(selected.packages);
+    std::istringstream selected_stream(selected.owned_packages);
     std::string package,shared;
     while(selected_stream>>package){
         bool used_elsewhere=false;
@@ -360,7 +368,7 @@ void profile_page(const char* category,const char* title,const char* description
                     gtk_widget_add_css_class(repair,"pill");
                     g_signal_connect_data(repair,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){
                         auto* selected=static_cast<Profile*>(data);
-                        confirm_action(GTK_WINDOW(state.window),_("Complete driver profile?"),_("Already installed packages will be kept; only missing packages will be installed."),"install",selected->id);
+                        const std::string preview=std::string(_("Already installed packages will be kept; only missing packages will be installed."))+"\n\n"+_("Packages: ")+selected->missing_packages;confirm_action(GTK_WINDOW(state.window),_("Complete driver profile?"),preview.c_str(),"install",selected->id);
                     }),new Profile(profile),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);
                     gtk_box_append(GTK_BOX(actions),repair);
                 }
@@ -375,7 +383,7 @@ void profile_page(const char* category,const char* title,const char* description
                     GtkWidget* remove=gtk_button_new_with_label(_("Remove"));
                     gtk_widget_add_css_class(remove,"destructive-action");
                     gtk_widget_add_css_class(remove,"pill");
-                    g_signal_connect_data(remove,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){auto* selected=static_cast<Profile*>(data);std::string preview=std::string(_("This will remove the selected driver packages."))+"\n\n"+_("Packages: ")+selected->packages;const std::string shared=shared_packages_preview(*selected);if(!shared.empty())preview+="\n\n"+_("Shared packages will be kept: ")+shared;confirm_action(GTK_WINDOW(state.window),_("Remove driver?"),preview.c_str(),"remove",selected->id);}),new Profile(profile),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);
+                    g_signal_connect_data(remove,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){auto* selected=static_cast<Profile*>(data);std::string preview=std::string(_("This will remove only packages installed by Parch Driver Manager for this profile."))+"\n\n"+_("Packages: ")+selected->owned_packages;const std::string shared=shared_packages_preview(*selected);if(!shared.empty())preview+="\n\n"+_("Shared packages will be kept: ")+shared;confirm_action(GTK_WINDOW(state.window),_("Remove driver?"),preview.c_str(),"remove",selected->id);}),new Profile(profile),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);
                     gtk_box_append(GTK_BOX(actions),remove);
                     if(!profile.module.empty()){
                         GtkWidget* toggle=gtk_button_new_with_label(profile.module_disabled?_("Enable"):_("Disable"));
@@ -388,7 +396,7 @@ void profile_page(const char* category,const char* title,const char* description
                 GtkWidget* install=gtk_button_new_with_label(_("Install"));
                 gtk_widget_add_css_class(install,"suggested-action");
                 gtk_widget_add_css_class(install,"pill");
-                g_signal_connect_data(install,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){auto* selected=static_cast<Profile*>(data);std::string preview=std::string(_("Required packages will be installed using the system package manager."))+"\n\n"+_("Packages: ")+selected->packages;const std::string shared=shared_packages_preview(*selected);if(!shared.empty())preview+="\n\n"+_("Already shared with installed profiles: ")+shared;confirm_action(GTK_WINDOW(state.window),_("Install driver?"),preview.c_str(),"install",selected->id);}),new Profile(profile),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);
+                g_signal_connect_data(install,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){auto* selected=static_cast<Profile*>(data);std::string preview=std::string(_("Required packages will be installed using the system package manager."))+"\n\n"+_("Packages: ")+selected->missing_packages;const std::string shared=shared_packages_preview(*selected);if(!shared.empty())preview+="\n\n"+_("Already shared with installed profiles: ")+shared;confirm_action(GTK_WINDOW(state.window),_("Install driver?"),preview.c_str(),"install",selected->id);}),new Profile(profile),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);
                 gtk_box_append(GTK_BOX(actions),install);
             }
             adw_action_row_add_suffix(ADW_ACTION_ROW(row),actions);
