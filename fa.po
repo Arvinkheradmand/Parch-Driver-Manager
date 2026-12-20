@@ -551,3 +551,84 @@ msgstr "سخت‌افزار فعال شد."
 
 #~ msgid "No device found"
 #~ msgstr "دستگاهی یافت نشد"
+
+msgid "Architecture"
+msgstr "معماری"
+
+msgid "Unknown"
+msgstr "نامشخص"
+
+msgid "None"
+msgstr "هیچ‌کدام"
+
+msgid "Not available"
+msgstr "در دسترس نیست"
+
+msgid "NVIDIA Driver Recovery"
+msgstr "بازیابی درایور انویدیا"
+
+msgid "Diagnose and repair DKMS, module dependencies, Nouveau conflicts and NVIDIA DRM modeset configuration."
+msgstr "عیب‌یابی و تعمیر DKMS، وابستگی‌های ماژول، تداخل Nouveau و تنظیمات DRM انویدیا."
+
+msgid "Repair NVIDIA driver"
+msgstr "تعمیر درایور انویدیا"
+
+msgid "Repair NVIDIA driver?"
+msgstr "درایور انویدیا تعمیر شود؟"
+
+msgid "This rebuilds DKMS modules, refreshes module dependencies, updates the initramfs and attempts to load the NVIDIA modules. It will not reboot the computer."
+msgstr "این عملیات ماژول‌های DKMS را دوباره می‌سازد، وابستگی‌های ماژول را به‌روزرسانی می‌کند، initramfs را بازسازی می‌کند و برای بارگذاری ماژول‌های انویدیا تلاش می‌کند. رایانه را راه‌اندازی مجدد نمی‌کند."
+
+msgid "Repair"
+msgstr "تعمیر"
+
+msgid "NVIDIA repair: "
+msgstr "تعمیر انویدیا: "
+
+msgid "NVIDIA Driver Diagnostics"
+msgstr "عیب‌یابی درایور انویدیا"
+
+msgid "nvidia-smi"
+msgstr "وضعیت nvidia-smi"
+
+msgid "nvidia-smi error"
+msgstr "خطای nvidia-smi"
+
+msgid "NVIDIA module loaded"
+msgstr "ماژول انویدیا بارگذاری شده"
+
+msgid "Nouveau module loaded"
+msgstr "ماژول Nouveau بارگذاری شده"
+
+msgid "NVIDIA DRM modeset"
+msgstr "حالت DRM انویدیا"
+
+msgid "Kernel headers available"
+msgstr "هدرهای کرنل موجود هستند"
+
+msgid "DKMS status"
+msgstr "وضعیت DKMS"
+
+msgid "PRIME helper"
+msgstr "ابزار PRIME"
+
+msgid "Unable to start background operation."
+msgstr "اجرای عملیات پس‌زمینه شروع نشد."
+
+msgid "NVIDIA Proprietary (Prebuilt)"
+msgstr "درایور اختصاصی انویدیا (از پیش ساخته‌شده)"
+
+msgid "Prebuilt NVIDIA kernel module for the standard linux kernel; choose a DKMS profile for other kernel variants"
+msgstr "ماژول از پیش ساخته‌شده انویدیا برای کرنل استاندارد لینوکس؛ برای نسخه‌های دیگر کرنل از پروفایل DKMS استفاده کنید."
+
+msgid "NVIDIA Proprietary DKMS"
+msgstr "درایور اختصاصی انویدیا با DKMS"
+
+msgid "Proprietary NVIDIA kernel driver for supported GPUs; requires matching kernel headers"
+msgstr "درایور اختصاصی انویدیا برای کارت‌های گرافیک پشتیبانی‌شده؛ به هدرهای هماهنگ کرنل نیاز دارد."
+
+msgid "NVIDIA Legacy 390xx"
+msgstr "درایور قدیمی انویدیا 390xx"
+
+msgid "Legacy driver branch for older NVIDIA GPUs; compatibility depends on the kernel and repositories"
+msgstr "شاخه قدیمی درایور برای کارت‌های گرافیک قدیمی انویدیا؛ سازگاری به کرنل و مخازن نرم‌افزاری بستگی دارد."
