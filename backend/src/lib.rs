@@ -274,7 +274,7 @@ fn backup_create()->String{
     match write{Ok(_)=>result(true,&path.to_string_lossy()),Err(e)=>{let _=fs::remove_dir_all(&path);result(false,&e.to_string())}}
 }
 fn dir_size(path:&Path)->u64{
-    let mut total=0;
+    let mut total: u64=0;
     if let Ok(entries)=fs::read_dir(path){
         for entry in entries.flatten(){
             let child=entry.path();
