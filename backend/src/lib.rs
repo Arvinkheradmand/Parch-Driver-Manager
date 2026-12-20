@@ -506,7 +506,7 @@ fn profiles_json(category:&str)->String {
     let blacklist=host_read_text("/etc/modprobe.d/parch-dm-blacklist.conf");
     let rows:Vec<String>=PROFILES.iter().enumerate()
         .filter(|(_,p)|(category=="ALL" || p.category==category)
-            && (p.category!="GPU" || (p.name.starts_with("NVIDIA")&&(raw.contains("nvidia")||raw.contains("[10de:"))) || (p.name.starts_with("AMD")&&(raw.contains("amd")||raw.contains("ati")||raw.contains("radeon")||raw.contains("advanced micro devices")||raw.contains("[1002:")) || (p.name.starts_with("Intel")&&(raw.contains("intel")||raw.contains("[8086:"))))
+            && (p.category!="GPU" || (p.name.starts_with("NVIDIA")&&(raw.contains("nvidia")||raw.contains("[10de:"))) || (p.name.starts_with("AMD")&&(raw.contains("amd")||raw.contains("ati")||raw.contains("radeon")||raw.contains("advanced micro devices")||raw.contains("[1002:"))) || (p.name.starts_with("Intel")&&(raw.contains("intel")||raw.contains("[8086:"))))
             && (p.name!="Intel SOF Audio Firmware" || has_intel_audio)
             && (p.name!="Broadcom Wi-Fi (broadcom-wl)" || raw.contains("broadcom")||raw.contains("[14e4:")||usb_raw.contains("broadcom"))
             && (p.name!="RTL8821CE Wi-Fi" || raw.contains("rtl8821ce")||raw.contains("8821ce")))
