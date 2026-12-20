@@ -92,13 +92,22 @@ fn download_database(name: &str, url: &str) -> Result<usize, String> {
         url,
     ]);
     if !output.status.success() {
-        let _ = fs::remove_file(&temporary);
-        let detail = String::from_utf8_lossy(&output.stderr).trim().to_owned();
-        return Err(if detail.is_empty() {
-            format!("Download failed for {name}; check the network and HTTPS access")
-        } else {
-            format!("Download failed for {name}: {detail}")
-        });
+        let curl_detail = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        let fallback = host_command("wget", &[
+            "--https-only", "--timeout=25", "--tries=1", "--quota=32m",
+            "--output-document", temporary.to_str().unwrap_or(""),
+            url,
+        ]);
+        if !fallback.status.success() {
+            let _ = fs::remove_file(&temporary);
+            let wget_detail = String::from_utf8_lossy(&fallback.stderr).trim().to_owned();
+            let detail = [curl_detail, wget_detail].into_iter().filter(|value| !value.is_empty()).collect::<Vec<_>>().join("; ");
+            return Err(if detail.is_empty() {
+                format!("Download failed for {name}; install curl or wget on the host and check HTTPS access")
+            } else {
+                format!("Download failed for {name}: {detail}")
+            });
+        }
     }
 
     let downloaded_size = match fs::metadata(&temporary) {
