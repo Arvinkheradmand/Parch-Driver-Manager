@@ -1419,7 +1419,13 @@ fn verify_backup(candidate: &Path) -> Result<Vec<String>, String> {
         if !allowed.contains(&name) || expected.len() != 64 || !expected.bytes().all(|byte| byte.is_ascii_hexdigit()) {
             return Err("Backup checksum manifest contains an unsupported entry".into());
         }
-        let actual = sha256_file(&candidate.join(name))?;
+        let file_path = candidate.join(name);
+        let file_metadata = fs::symlink_metadata(&file_path)
+            .map_err(|error| format!("Backup file {name} is unavailable: {error}"))?;
+        if !file_metadata.is_file() || file_metadata.file_type().is_symlink() {
+            return Err(format!("Backup entry {name} is not a regular file"));
+        }
+        let actual = sha256_file(&file_path)?;
         if actual != expected {
             return Err(format!("Backup integrity check failed for {name}; restore was cancelled"));
         }
