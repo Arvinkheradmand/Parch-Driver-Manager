@@ -5,10 +5,12 @@ Native driver-management application for Parch Linux and compatible Arch-based s
 ## Application areas
 
 - GPU, Network, Audio and Bluetooth hardware discovery and driver profiles
+- Per-device USB inventory with best-effort phone, storage, input, camera, audio, network and accessory classification
 - Install/remove driver profiles and enable/disable kernel modules
 - Hardware, operating-system, kernel, session, CPU, memory and architecture information
 - Driver package backups, restore and guarded deletion
-- Persistent activity log, progress feedback and background execution
+- Persistent activity log with clipboard export, diagnostic report export to clipboard, progress feedback and background execution
+- Driver package update detection and profile-scoped updates
 - English and Persian translations with persistent language preference
 - Light, dark and system theme preferences
 - Responsive Libadwaita split view and Adwaita visual language
