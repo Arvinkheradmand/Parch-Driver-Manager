@@ -1028,3 +1028,12 @@ msgstr "Ctrl + R  تازه‌سازی سخت‌افزار\nCtrl + Q  خروج ا
  
 msgid "This is a legacy Python backup without a checksum manifest. Package names and repository availability were checked, but original file integrity cannot be verified."
 msgstr "این پشتیبان از نسخه قدیمی Python است و فایل checksum ندارد. نام بسته‌ها و موجودبودن آن‌ها در مخازن بررسی شده، اما یکپارچگی فایل‌های اصلی قابل تأیید نیست."
+
+msgid "No matching driver profiles"
+msgstr "هیچ پروفایل درایوری مطابق جست‌وجو پیدا نشد"
+
+msgid "No matching hardware devices"
+msgstr "هیچ دستگاه سخت‌افزاری مطابق جست‌وجو پیدا نشد"
+
+msgid "No matching backups"
+msgstr "هیچ نسخه پشتیبانی مطابق جست‌وجو پیدا نشد"
