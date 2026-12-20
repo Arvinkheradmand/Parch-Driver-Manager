@@ -255,6 +255,8 @@ void run_profile(const char* action,guint id,const std::string& token) {
     std::string op=action;
     run_async([op,id,token](){return pdm_operation_commit_json(op.c_str(),id,token.c_str());},op=="install"?_("Installed: "):_("Completed: "),true,true);
 }
+void connect_cancel_on_close(GtkWidget* dialog);
+
 void confirm_action(GtkWindow* parent,const char* title,const char* body,const char* action,guint id) {
     (void)parent;
     if(state.operation_planning) { toast(_("A package plan is already being prepared. Other parts of the application remain available.")); return; }
