@@ -448,7 +448,7 @@ fn operate(action:&str,id:usize)->String {
                 if profile.name.contains("(LTS)")&&(!running_kernel.contains("-lts")||!installed.contains("linux-lts")||!host_path_exists(&format!("/usr/lib/modules/{running_kernel}"))){
                     return result(false,"This prebuilt driver requires the currently running linux-lts kernel to be installed. Boot linux-lts or choose a DKMS profile for your current kernel.");
                 }
-                if profile.name.contains("(Prebuilt)")&&(running_kernel.contains("-lts")||running_kernel.contains("-zen")||running_kernel.contains("-hardened")||running_kernel.contains("-cachyos")||running_kernel.contains("-parch")||!installed.contains("linux")||!Path::new("/usr/lib/modules").join(&running_kernel).exists()){
+                if profile.name.contains("(Prebuilt)")&&(running_kernel.contains("-lts")||running_kernel.contains("-zen")||running_kernel.contains("-hardened")||running_kernel.contains("-cachyos")||running_kernel.contains("-parch")||!installed.contains("linux")||!host_path_exists(&format!("/usr/lib/modules/{running_kernel}"))){
                     return result(false,"This prebuilt driver requires the currently running standard linux kernel. Choose a DKMS profile for other kernel variants.");
                 }
                 if profile.packages.iter().any(|p|p.contains("dkms")){
@@ -540,7 +540,7 @@ fn nvidia_repair()->String{
     if needs_dkms&&!host_path_exists(&format!("/usr/lib/modules/{kernel}/build")){
         let headers=match matching_kernel_headers(){Ok(v)=>v,Err(e)=>return result(false,&e)};
         if let Err(e)=install_packages(&headers){return result(false,&format!("Unable to install matching kernel headers: {e}"));}
-        if !Path::new("/usr/lib/modules").join(&kernel).join("build").exists(){
+        if !host_path_exists(&format!("/usr/lib/modules/{kernel}/build")){
             return result(false,&format!("Headers were installed for available kernels, but the running kernel {kernel} still has no build tree. Boot the matching kernel and retry."));
         }
     }
