@@ -1,7 +1,7 @@
 use std::{
     ffi::{CStr, CString},
     fs, io::Write,
-    os::raw::c_char,
+    os::{raw::c_char, unix::fs::PermissionsExt},
     path::{Path, PathBuf},
     collections::{HashMap, HashSet},
     process::{Command, Output, Stdio},
@@ -1101,8 +1101,14 @@ fn sha256_file(path: &Path) -> Result<String, String> {
 
 fn backup_create() -> String {
     let root = backup_dir();
+    if fs::symlink_metadata(&root).map(|metadata| metadata.file_type().is_symlink()).unwrap_or(false) {
+        return result(false, "The backup directory must not be a symbolic link");
+    }
     if let Err(error) = fs::create_dir_all(&root) {
         return result(false, &error.to_string());
+    }
+    if let Err(error) = fs::set_permissions(&root, fs::Permissions::from_mode(0o700)) {
+        return result(false, &format!("Cannot secure the backup directory permissions: {error}"));
     }
     let current = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
     let stamp = command_text("date", &["+%Y%m%d-%H%M%S"]);
@@ -1121,6 +1127,10 @@ fn backup_create() -> String {
     }
     if let Err(error) = fs::create_dir(&temp_path) {
         return result(false, &error.to_string());
+    }
+    if let Err(error) = fs::set_permissions(&temp_path, fs::Permissions::from_mode(0o700)) {
+        let _ = fs::remove_dir_all(&temp_path);
+        return result(false, &format!("Cannot secure the temporary backup permissions: {error}"));
     }
 
     let date = command_text("date", &["+%Y-%m-%d %H:%M:%S"]);
@@ -1168,6 +1178,10 @@ fn backup_create() -> String {
             let _ = fs::remove_dir_all(&temp_path);
             return result(false, &format!("Backup write failed for {name}: {error}"));
         }
+        if let Err(error) = fs::set_permissions(&path, fs::Permissions::from_mode(0o600)) {
+            let _ = fs::remove_dir_all(&temp_path);
+            return result(false, &format!("Cannot secure backup file {name}: {error}"));
+        }
         if let Err(error) = sync_file(&path) {
             let _ = fs::remove_dir_all(&temp_path);
             return result(false, &format!("Backup sync failed for {name}: {error}"));
@@ -1188,6 +1202,10 @@ fn backup_create() -> String {
     if let Err(error) = fs::write(&checksum_path, checksums) {
         let _ = fs::remove_dir_all(&temp_path);
         return result(false, &format!("Cannot write backup checksums: {error}"));
+    }
+    if let Err(error) = fs::set_permissions(&checksum_path, fs::Permissions::from_mode(0o600)) {
+        let _ = fs::remove_dir_all(&temp_path);
+        return result(false, &format!("Cannot secure backup checksums: {error}"));
     }
     if let Err(error) = sync_file(&checksum_path) {
         let _ = fs::remove_dir_all(&temp_path);
