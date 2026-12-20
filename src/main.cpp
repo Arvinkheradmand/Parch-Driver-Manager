@@ -156,7 +156,7 @@ std::string json_quote(const std::string& value) {
             case '\\': out << "\\\\"; break;
             case '\b': out << "\\b"; break;
             case '\f': out << "\\f"; break;
-            case '\n': out << "\\n"; break;
+            case '\n': out << "\n"; break;
             case '\r': out << "\\r"; break;
             case '\t': out << "\\t"; break;
             default:
@@ -1447,13 +1447,13 @@ void schedule_ui_self_test() {
         for(const char* name:expected) {
             GtkWidget* page=gtk_stack_get_child_by_name(state.stack,name);
             if(!page) {
-                g_printerr("PDM_UI_SELF_TEST_FAIL: missing page %s\\n",name);
+                g_printerr("PDM_UI_SELF_TEST_FAIL: missing page %s\n",name);
                 ok=false;
                 continue;
             }
             gtk_stack_set_visible_child_name(state.stack,name);
             if(g_strcmp0(gtk_stack_get_visible_child_name(state.stack),name)!=0) {
-                g_printerr("PDM_UI_SELF_TEST_FAIL: cannot select page %s\\n",name);
+                g_printerr("PDM_UI_SELF_TEST_FAIL: cannot select page %s\n",name);
                 ok=false;
             }
         }
@@ -1461,15 +1461,15 @@ void schedule_ui_self_test() {
         for(GtkWidget* child=gtk_widget_get_first_child(GTK_WIDGET(state.sidebar));child;child=gtk_widget_get_next_sibling(child)) ++sidebar_count;
         const guint stack_count=g_list_model_get_n_items(gtk_stack_get_pages(state.stack));
         if(sidebar_count!=expected.size()) {
-            g_printerr("PDM_UI_SELF_TEST_FAIL: expected 10 sidebar entries, found %u\\n",sidebar_count);
+            g_printerr("PDM_UI_SELF_TEST_FAIL: expected 10 sidebar entries, found %u\n",sidebar_count);
             ok=false;
         }
         if(stack_count!=expected.size()) {
-            g_printerr("PDM_UI_SELF_TEST_FAIL: expected 10 stack pages, found %u\\n",stack_count);
+            g_printerr("PDM_UI_SELF_TEST_FAIL: expected 10 stack pages, found %u\n",stack_count);
             ok=false;
         }
         state.ui_self_test_failed=!ok;
-        if(ok) g_print("PDM_UI_SELF_TEST_OK: 10 pages, 10 navigation entries, all pages selectable\\n");
+        if(ok) g_print("PDM_UI_SELF_TEST_OK: 10 pages, 10 navigation entries, all pages selectable\n");
         g_application_quit(G_APPLICATION(state.app));
         return G_SOURCE_REMOVE;
     },nullptr);
