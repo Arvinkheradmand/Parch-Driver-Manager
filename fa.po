@@ -695,3 +695,9 @@ msgstr "وضعیت ماژول کرنل به‌روزرسانی شد."
 
 msgid "Kernel module blacklisted; it was not loaded, so no unload was needed."
 msgstr "ماژول کرنل در فهرست مسدودسازی قرار گرفت؛ چون بارگذاری نشده بود، نیازی به خارج‌کردن آن نبود."
+
+msgid "NVIDIA Legacy 470xx"
+msgstr "درایور قدیمی انویدیا 470xx"
+
+msgid "Legacy driver branch for Kepler-generation NVIDIA GPUs; package availability depends on the configured AUR helper"
+msgstr "شاخه قدیمی درایور برای کارت‌های گرافیک انویدیای نسل Kepler؛ موجود بودن بسته به ابزار AUR نصب‌شده بستگی دارد."
