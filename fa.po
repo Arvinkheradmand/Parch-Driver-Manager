@@ -1055,3 +1055,15 @@ msgstr "پیکربندی بوت NVIDIA فقط زمانی حذف می‌شود ک
 
 msgid "No driver bound"
 msgstr "درایوری متصل نیست"
+
+msgid "The detected NVIDIA adapter is not identified as a supported 390-series legacy GPU."
+msgstr "کارت NVIDIA شناسایی‌شده در گروه سخت‌افزارهای پشتیبانی‌شدهٔ درایور قدیمی سری 390 قرار نگرفت."
+
+msgid "The detected NVIDIA adapter is not identified as a supported 470-series Kepler GPU."
+msgstr "کارت NVIDIA شناسایی‌شده به‌عنوان GPU سازگار با شاخهٔ قدیمی 470 و معماری Kepler تشخیص داده نشد."
+
+msgid "NVIDIA open kernel modules require a detected Turing-generation or newer GPU."
+msgstr "ماژول‌های متن‌باز کرنل NVIDIA به کارت گرافیک نسل Turing یا جدیدتر نیاز دارند."
+
+msgid "The current proprietary NVIDIA profile does not match this legacy GPU. Choose the matching legacy profile shown for the detected adapter."
+msgstr "پروفایل اختصاصی فعلی NVIDIA با این کارت قدیمی سازگار نیست. پروفایل قدیمی متناسب با کارت شناسایی‌شده را انتخاب کنید."
