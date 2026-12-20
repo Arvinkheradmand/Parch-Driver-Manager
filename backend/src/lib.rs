@@ -266,6 +266,16 @@ fn hardware_json_from(raw:&str)->String {
     }
     legacy_hardware_json_from(raw)
 }
+fn lspci_gpu_vendor_present(raw: &str, vendor_id: &str, vendor_name: &str) -> bool {
+    raw.lines().any(|line| {
+        let lower = line.to_ascii_lowercase();
+        (lower.contains("vga compatible controller")
+            || lower.contains("3d controller")
+            || lower.contains("display controller"))
+            && (lower.contains(&format!("[{vendor_id}:")) || lower.contains(vendor_name))
+    })
+}
+
 fn sysfs_gpu_vendor_present(devices_json: &str, vendor_id: &str) -> bool {
     let marker = format!("\"vendor_id\":\"{vendor_id}\"");
     devices_json.split("},{").any(|device| {
@@ -581,9 +591,9 @@ fn profiles_json_from(raw_text:&str,category:&str,devices_json:&str)->String {
     let raw=raw_text.to_ascii_lowercase();
     let installed=installed_packages();
     let modules=command_text("lsmod",&[]);
-    let nvidia_detected=raw.contains("nvidia")||raw.contains("[10de:")||sysfs_gpu_vendor_present(devices_json,"10de");
-    let amd_detected=raw.contains("amd")||raw.contains("ati")||raw.contains("[1002:")||sysfs_gpu_vendor_present(devices_json,"1002");
-    let intel_detected=raw.contains("intel")||raw.contains("[8086:")||sysfs_gpu_vendor_present(devices_json,"8086");
+    let nvidia_detected=lspci_gpu_vendor_present(raw_text,"10de","nvidia")||sysfs_gpu_vendor_present(devices_json,"10de");
+    let amd_detected=lspci_gpu_vendor_present(raw_text,"1002","amd")||lspci_gpu_vendor_present(raw_text,"1002","ati")||sysfs_gpu_vendor_present(devices_json,"1002");
+    let intel_detected=lspci_gpu_vendor_present(raw_text,"8086","intel")||sysfs_gpu_vendor_present(devices_json,"8086");
     let rows:Vec<String>=PROFILES.iter().enumerate()
         .filter(|(_,p)|(category=="ALL" || p.category==category) && (p.category!="GPU" || (p.name.starts_with("NVIDIA")&&nvidia_detected) || (p.name.starts_with("AMD")&&amd_detected) || (p.name.starts_with("Intel")&&intel_detected)))
         .map(|(i,p)|{
