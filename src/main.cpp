@@ -27,6 +27,8 @@ struct AppState {
     GtkListBox* backup_list{};
     std::string selected_backup;
     std::vector<Profile> profiles;
+    std::vector<AdwActionRow*> sidebar_rows;
+    std::array<std::string,7> sidebar_subtitles;
     bool busy{};
     guint pulse_id{};
     std::string logs;
@@ -98,20 +100,90 @@ std::vector<Profile> load_profiles(const char* category) {
     JsonArray* arr=json_node_get_array(root);for(guint i=0;i<json_array_get_length(arr);++i){JsonObject* o=json_array_get_object_element(arr,i);Profile p;p.id=static_cast<guint>(json_object_get_int_member(o,"id"));p.category=member(o,"category");p.name=member(o,"name");p.description=member(o,"description");p.module=member(o,"module","");p.installed=json_object_get_boolean_member(o,"installed");p.module_disabled=json_object_get_boolean_member(o,"module_disabled");if(json_object_has_member(o,"packages")){JsonArray* a=json_object_get_array_member(o,"packages");for(guint j=0;j<json_array_get_length(a);++j){if(j)p.packages+=" ";p.packages+=json_array_get_string_element(a,j);}}out.push_back(std::move(p));}json_node_unref(root);return out;
 }
 void profile_page(const char* category,const char* title,const char* description,JsonObject* root) {
-    GtkWidget* scroll=page_shell();GtkWidget* box=GTK_WIDGET(g_object_get_data(G_OBJECT(scroll),"page-box"));
-    if(root){JsonArray* devices=json_object_get_array_member(root,"devices");GtkWidget* hw=adw_preferences_group_new();adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(hw),_("Detected Hardware"));adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(hw),description);
-        guint count=0;if(devices)for(guint i=0;i<json_array_get_length(devices);++i){JsonObject* d=json_array_get_object_element(devices,i);if(member(d,"category","")==category){std::string driver=member(d,"driver",_("None"));std::string subtitle=std::string(_("Driver in use: "))+driver;if(category==std::string("Bluetooth")){if(member(d,"service_active","")=="false")subtitle+=std::string(" • ")+_("No Bluetooth service running");if(member(d,"rfkill_status","")=="soft-blocked")subtitle+=std::string(" • ")+_("Bluetooth is soft-blocked");if(member(d,"rfkill_status","")=="hard-blocked")subtitle+=std::string(" • ")+_("Bluetooth is hard-blocked");}add_status_row(hw,member(d,"name"),subtitle,driver!="None"||member(d,"service_active","")=="true");++count;}}
-        if(count)gtk_box_append(GTK_BOX(box),hw);else{GtkWidget* status=adw_status_page_new();adw_status_page_set_title(ADW_STATUS_PAGE(status),_("No matching hardware detected"));adw_status_page_set_icon_name(ADW_STATUS_PAGE(status),"dialog-information-symbolic");gtk_box_append(GTK_BOX(box),status);}}
-    GtkWidget* group=adw_preferences_group_new();adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(group),_("Available Drivers"));adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(group),_("Manage driver packages for this hardware category"));GtkWidget* list=gtk_list_box_new();gtk_list_box_set_selection_mode(GTK_LIST_BOX(list),GTK_SELECTION_NONE);gtk_widget_add_css_class(list,"boxed-list");adw_preferences_group_add(ADW_PREFERENCES_GROUP(group),list);
-    for(const auto& p:state.profiles){if(p.category!=category)continue;GtkWidget* row=adw_action_row_new();adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row),p.name.c_str());std::string sub=p.description+(p.installed?std::string(" • ")+_("Installed"):"");adw_action_row_set_subtitle(ADW_ACTION_ROW(row),sub.c_str());GtkWidget* actions=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);gtk_widget_set_valign(actions,GTK_ALIGN_CENTER);
-        if(p.installed){GtkWidget* remove=gtk_button_new_with_label(_("Remove"));gtk_widget_add_css_class(remove,"destructive-action");gtk_widget_add_css_class(remove,"pill");g_signal_connect_data(remove,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){auto* p=static_cast<Profile*>(data);confirm_action(GTK_WINDOW(state.window),_("Remove driver?"),_("This will remove the selected driver packages."),"remove",p->id);}),new Profile(p),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);gtk_box_append(GTK_BOX(actions),remove);
-            if(!p.module.empty()){GtkWidget* toggle=gtk_button_new_with_label(p.module_disabled?_("Enable") :_("Disable"));gtk_widget_add_css_class(toggle,"pill");g_signal_connect_data(toggle,"clicked",G_CALLBACK(+[](GtkButton* b,gpointer data){auto* p=static_cast<Profile*>(data);const bool disabled=p->module_disabled;confirm_action(GTK_WINDOW(state.window),disabled?_("Enable kernel module?") :_("Disable kernel module?"),disabled?_("The module blacklist entry will be removed and the module loaded.") :_("The module will be blacklisted and unloaded."),disabled?"enable":"disable",p->id);}),new Profile(p),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);gtk_box_append(GTK_BOX(actions),toggle);}
-        }else{GtkWidget* install=gtk_button_new_with_label(_("Install"));gtk_widget_add_css_class(install,"suggested-action");gtk_widget_add_css_class(install,"pill");g_signal_connect_data(install,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){auto* p=static_cast<Profile*>(data);confirm_action(GTK_WINDOW(state.window),_("Install driver?"),_("Required packages will be installed using the system package manager."),"install",p->id);}),new Profile(p),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);gtk_box_append(GTK_BOX(actions),install);}
-        adw_action_row_add_suffix(ADW_ACTION_ROW(row),actions);gtk_list_box_append(GTK_LIST_BOX(list),row);
+    GtkWidget* scroll=page_shell();
+    GtkWidget* box=GTK_WIDGET(g_object_get_data(G_OBJECT(scroll),"page-box"));
+    auto has_installed_profile=[&](const char* wanted){return std::any_of(state.profiles.begin(),state.profiles.end(),[&](const Profile& p){return p.category==wanted&&p.installed;});};
+    const bool network_stack=has_installed_profile("Network");
+    const bool bluetooth_stack=has_installed_profile("Bluetooth");
+    guint device_count=0;
+    if(root){
+        JsonArray* devices=json_object_get_array_member(root,"devices");
+        GtkWidget* hw=adw_preferences_group_new();
+        adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(hw),_("Detected Hardware"));
+        adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(hw),description);
+        if(devices)for(guint i=0;i<json_array_get_length(devices);++i){
+            JsonObject* d=json_array_get_object_element(devices,i);
+            if(member(d,"category","")!=category)continue;
+            ++device_count;
+            const std::string driver=member(d,"driver",_("None"));
+            std::string subtitle=std::string(_("Driver in use: "))+driver;
+            if(category==std::string("Bluetooth")){
+                if(member(d,"service_active","")=="false")subtitle+=std::string(" • ")+_("No Bluetooth service running");
+                if(member(d,"rfkill_status","")=="soft-blocked")subtitle+=std::string(" • ")+_("Bluetooth is soft-blocked");
+                if(member(d,"rfkill_status","")=="hard-blocked")subtitle+=std::string(" • ")+_("Bluetooth is hard-blocked");
+            }
+            const bool active=driver!="None"||(category==std::string("Network")&&network_stack)||(category==std::string("Bluetooth")&&(bluetooth_stack||member(d,"service_active","")=="true"));
+            add_status_row(hw,member(d,"name"),subtitle,active);
+        }
+        if(device_count)gtk_box_append(GTK_BOX(box),hw);
+        else{
+            GtkWidget* status=adw_status_page_new();
+            const char* status_title=category==std::string("GPU")?_("No GPU detected"):category==std::string("Network")?_("No Network devices detected"):category==std::string("Audio")?_("No Audio devices detected"):_("No Bluetooth devices detected");
+            const char* icon=category==std::string("GPU")?"computer-symbolic":category==std::string("Network")?"network-wireless-symbolic":category==std::string("Audio")?"audio-card-symbolic":"preferences-system-bluetooth-symbolic";
+            adw_status_page_set_title(ADW_STATUS_PAGE(status),status_title);
+            adw_status_page_set_icon_name(ADW_STATUS_PAGE(status),icon);
+            gtk_box_append(GTK_BOX(box),status);
+        }
     }
-    gtk_box_append(GTK_BOX(box),group);gtk_stack_add_named(state.stack,scroll,title);
+    const auto count=std::count_if(state.profiles.begin(),state.profiles.end(),[&](const Profile& p){return p.category==category;});
+    if(!count){
+        GtkWidget* status=adw_status_page_new();
+        adw_status_page_set_title(ADW_STATUS_PAGE(status),_("No profiles available"));
+        adw_status_page_set_description(ADW_STATUS_PAGE(status),_("No driver profiles were found for this category."));
+        adw_status_page_set_icon_name(ADW_STATUS_PAGE(status),"dialog-information-symbolic");
+        gtk_box_append(GTK_BOX(box),status);
+    }else{
+        GtkWidget* group=adw_preferences_group_new();
+        adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(group),_("Available Drivers"));
+        adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(group),_("Manage driver packages for this hardware category"));
+        GtkWidget* list=gtk_list_box_new();
+        gtk_list_box_set_selection_mode(GTK_LIST_BOX(list),GTK_SELECTION_NONE);
+        gtk_widget_add_css_class(list,"boxed-list");
+        adw_preferences_group_add(ADW_PREFERENCES_GROUP(group),list);
+        for(const auto& profile:state.profiles){
+            if(profile.category!=category)continue;
+            GtkWidget* row=adw_action_row_new();
+            adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row),profile.name.c_str());
+            std::string subtitle=profile.description+(profile.installed?std::string(" • ")+_("Installed"):"");
+            adw_action_row_set_subtitle(ADW_ACTION_ROW(row),subtitle.c_str());
+            GtkWidget* actions=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
+            gtk_widget_set_valign(actions,GTK_ALIGN_CENTER);
+            if(profile.installed){
+                GtkWidget* remove=gtk_button_new_with_label(_("Remove"));
+                gtk_widget_add_css_class(remove,"destructive-action");
+                gtk_widget_add_css_class(remove,"pill");
+                g_signal_connect_data(remove,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){auto* selected=static_cast<Profile*>(data);confirm_action(GTK_WINDOW(state.window),_("Remove driver?"),_("This will remove the selected driver packages."),"remove",selected->id);}),new Profile(profile),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);
+                gtk_box_append(GTK_BOX(actions),remove);
+                if(!profile.module.empty()){
+                    GtkWidget* toggle=gtk_button_new_with_label(profile.module_disabled?_("Enable"):_("Disable"));
+                    gtk_widget_add_css_class(toggle,"pill");
+                    g_signal_connect_data(toggle,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){auto* selected=static_cast<Profile*>(data);const bool disabled=selected->module_disabled;confirm_action(GTK_WINDOW(state.window),disabled?_("Enable kernel module?"):_("Disable kernel module?"),disabled?_("The module blacklist entry will be removed and the module loaded."):_("The module will be blacklisted and unloaded."),disabled?"enable":"disable",selected->id);}),new Profile(profile),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);
+                    gtk_box_append(GTK_BOX(actions),toggle);
+                }
+            }else{
+                GtkWidget* install=gtk_button_new_with_label(_("Install"));
+                gtk_widget_add_css_class(install,"suggested-action");
+                gtk_widget_add_css_class(install,"pill");
+                g_signal_connect_data(install,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){auto* selected=static_cast<Profile*>(data);confirm_action(GTK_WINDOW(state.window),_("Install driver?"),_("Required packages will be installed using the system package manager."),"install",selected->id);}),new Profile(profile),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);
+                gtk_box_append(GTK_BOX(actions),install);
+            }
+            adw_action_row_add_suffix(ADW_ACTION_ROW(row),actions);
+            gtk_list_box_append(GTK_LIST_BOX(list),row);
+        }
+        gtk_box_append(GTK_BOX(box),group);
+    }
+    gtk_stack_add_named(state.stack,scroll,title);
 }
-void add_info_row(GtkWidget* group,const char* title,const std::string& value){GtkWidget* row=adw_action_row_new();adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row),title);adw_action_row_set_subtitle(ADW_ACTION_ROW(row),value.c_str());adw_preferences_group_add(ADW_PREFERENCES_GROUP(group),row);}
 void info_page(JsonObject* root){GtkWidget* scroll=page_shell();GtkWidget* box=GTK_WIDGET(g_object_get_data(G_OBJECT(scroll),"page-box"));if(root){JsonObject* gpu=json_object_get_object_member(root,"gpu");JsonObject* sys=json_object_get_object_member(root,"system");GtkWidget* hw=adw_preferences_group_new();adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(hw),_("Hardware Configuration"));const std::string device=member(sys,"vendor","")+" "+member(sys,"model","");if(device!=" ")add_info_row(hw,_("Device"),device);add_info_row(hw,_("Processor"),member(sys,"cpu"));add_info_row(hw,_("GPU"),member(gpu,"vendor")+" ("+member(gpu,"model","")+")");add_info_row(hw,_("Memory"),member(sys,"memory"));gtk_box_append(GTK_BOX(box),hw);
     GtkWidget* env=adw_preferences_group_new();adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(env),_("System Environment"));add_info_row(env,_("Operating System"),member(sys,"os"));add_info_row(env,_("Kernel"),member(sys,"kernel"));add_info_row(env,_("Hostname"),member(sys,"hostname"));add_info_row(env,_("Display Server"),member(sys,"session"));add_info_row(env,_("Secure Boot"),member(sys,"secure_boot")=="true"?_("Enabled") :_("Disabled"));add_info_row(env,_("Hybrid Graphics"),member(sys,"hybrid_graphics")=="true"?_("Enabled") :_("Disabled"));gtk_box_append(GTK_BOX(box),env);}gtk_stack_add_named(state.stack,scroll,"System Info");}
 void refresh_backups();
