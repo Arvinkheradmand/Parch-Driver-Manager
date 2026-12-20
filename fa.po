@@ -881,3 +881,108 @@ msgstr "فایل با موفقیت ذخیره شد"
 
 msgid "Unable to save file"
 msgstr "ذخیرهٔ فایل ممکن نشد"
+
+msgid "Prebuilt open NVIDIA kernel module for supported GPUs on the standard linux kernel; Turing-generation and newer GPUs only"
+msgstr "ماژول متن‌باز ازپیش‌ساختهٔ NVIDIA برای کرنل استاندارد؛ فقط کارت‌های نسل Turing و جدیدتر پشتیبانی می‌شوند."
+
+msgid "NVIDIA Open Kernel Modules"
+msgstr "ماژول‌های کرنل متن‌باز NVIDIA"
+
+msgid "Open NVIDIA kernel modules for supported Turing-generation and newer GPUs; requires matching kernel headers"
+msgstr "ماژول‌های متن‌باز NVIDIA برای کارت‌های پشتیبانی‌شدهٔ Turing و جدیدتر؛ به Header هماهنگ با کرنل نیاز دارد."
+
+msgid "AMD Open Source"
+msgstr "درایور متن‌باز AMD"
+
+msgid "Kernel AMDGPU driver with Mesa and Vulkan userspace support; legacy Radeon adapters are detected separately"
+msgstr "درایور AMDGPU کرنل به‌همراه پشتیبانی Mesa و Vulkan؛ کارت‌های قدیمی Radeon جداگانه تشخیص داده می‌شوند."
+
+msgid "Intel Open Source"
+msgstr "درایور متن‌باز Intel"
+
+msgid "Kernel i915 or xe driver with Mesa and Vulkan userspace support; the active module is detected at runtime"
+msgstr "درایور کرنل i915 یا xe به‌همراه Mesa و Vulkan؛ ماژول فعال هنگام اجرا شناسایی می‌شود."
+
+msgid "NetworkManager + WPA supplicant"
+msgstr "NetworkManager به‌همراه WPA supplicant"
+
+msgid "NetworkManager, WPA supplicant Wi-Fi authentication and connection editor"
+msgstr "NetworkManager، احراز هویت Wi-Fi با WPA supplicant و ابزار مدیریت اتصال."
+
+msgid "iwd + NetworkManager"
+msgstr "iwd به‌همراه NetworkManager"
+
+msgid "NetworkManager with iwd backend for Wi-Fi"
+msgstr "NetworkManager به‌همراه iwd برای مدیریت Wi-Fi."
+
+msgid "Broadcom Wi-Fi (broadcom-wl)"
+msgstr "درایور Wi-Fi شرکت Broadcom (broadcom-wl)"
+
+msgid "Broadcom proprietary Wi-Fi driver via DKMS"
+msgstr "درایور اختصاصی Wi-Fi شرکت Broadcom از طریق DKMS."
+
+msgid "RTL8821CE Wi-Fi"
+msgstr "درایور Wi-Fi مدل RTL8821CE"
+
+msgid "Realtek RTL8821CE driver"
+msgstr "درایور Realtek RTL8821CE."
+
+msgid "PipeWire Audio"
+msgstr "سامانهٔ صوتی PipeWire"
+
+msgid "PipeWire with ALSA, PulseAudio compatibility and WirePlumber"
+msgstr "PipeWire به‌همراه ALSA، سازگاری PulseAudio و WirePlumber."
+
+msgid "Intel SOF Audio Firmware"
+msgstr "Firmware صوتی Intel SOF"
+
+msgid "Intel Sound Open Firmware and ALSA use-case profiles for supported Intel audio controllers"
+msgstr "Firmware مربوط به Intel Sound Open و پروفایل‌های ALSA برای کنترلرهای صوتی پشتیبانی‌شدهٔ Intel."
+
+msgid "Parch Bluetooth Stack"
+msgstr "مجموعهٔ بلوتوث Parch"
+
+msgid "Parch Bluetooth meta-package with BlueZ and Bluedevil"
+msgstr "بستهٔ یکپارچهٔ بلوتوث Parch به‌همراه BlueZ و Bluedevil."
+
+msgid "BlueZ + KDE Bluedevil"
+msgstr "BlueZ به‌همراه KDE Bluedevil"
+
+msgid "Standard Bluetooth stack with KDE integration"
+msgstr "مجموعهٔ استاندارد بلوتوث با یکپارچگی KDE."
+
+msgid "BlueZ + Blueman"
+msgstr "BlueZ به‌همراه Blueman"
+
+msgid "Standard Bluetooth stack with GTK Blueman"
+msgstr "مجموعهٔ استاندارد بلوتوث با رابط GTK Blueman."
+
+msgid "Android MTP File Transfer"
+msgstr "انتقال فایل گوشی اندرویدی با MTP"
+
+msgid "GVfs MTP support for Android phones and portable media devices"
+msgstr "پشتیبانی GVfs و MTP برای گوشی‌های اندرویدی و دستگاه‌های رسانه‌ای قابل‌حمل."
+
+msgid "Apple Mobile Device Support"
+msgstr "پشتیبانی از دستگاه‌های همراه Apple"
+
+msgid "libimobiledevice, ifuse and usbmuxd support for iPhone and iPad access"
+msgstr "پشتیبانی libimobiledevice، ifuse و usbmuxd برای دسترسی به iPhone و iPad."
+
+msgid "USB Adapter Driver Management"
+msgstr "مدیریت درایور دانگل‌ها و آداپتورهای USB"
+
+msgid "USB network, Bluetooth and audio adapters use the same driver profiles as their PCI counterparts. Most storage, keyboard, mouse and camera drivers are already supplied by the Linux kernel."
+msgstr "دانگل‌های شبکه، بلوتوث و صدا از همان پروفایل‌های درایوری استفاده می‌کنند که برای سخت‌افزار PCI به‌کار می‌رود. درایور بیشتر حافظه‌ها، صفحه‌کلیدها، ماوس‌ها و دوربین‌ها از قبل در کرنل لینوکس وجود دارد."
+
+msgid "Network drivers"
+msgstr "درایورهای شبکه"
+
+msgid "Audio drivers"
+msgstr "درایورهای صدا"
+
+msgid "Bluetooth drivers"
+msgstr "درایورهای بلوتوث"
+
+msgid "Connected USB devices, phone file-transfer support and adapter driver management"
+msgstr "دستگاه‌های USB متصل، پشتیبانی انتقال فایل گوشی و مدیریت درایور آداپتورها."
