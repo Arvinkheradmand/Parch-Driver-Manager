@@ -723,6 +723,7 @@ fn operate(action:&str,id:usize)->String {
             if install_prime{
                 if let Err(error)=mark_nvidia_prime_managed(){
                     let rollback=rollback_new_packages(&newly_installed);
+                    if rollback.is_ok()&&!newly_owned.is_empty(){let _=remove_profile_owned_packages(id,&newly_owned);}
                     let suffix=if rollback.is_ok(){" Newly installed packages were rolled back."}else{" WARNING: package rollback failed."};
                     return result(false,&format!("Unable to record ownership of the PRIME helper: {error}.{suffix}"));
                 }
