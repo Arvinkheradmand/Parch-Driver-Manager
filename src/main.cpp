@@ -128,7 +128,7 @@ void load_logs() {
     if(g_file_get_contents(path.c_str(),&contents,&length,nullptr)) {
         gsize start=length>65536?length-65536:0;
         if(start>0) {
-            while(start<length && contents[start]!='\\n') ++start;
+            while(start<length && contents[start]!='\n') ++start;
             if(start<length) ++start;
         }
         state.logs.assign(contents+start,length-start);
