@@ -26,11 +26,11 @@ msgstr "مدیریت درایورهای پارچ"
 
 #: src/parch_driver_manager/ui/app.py:79
 msgid "Parch Linux Team"
-msgstr ""
+msgstr "تیم پارچ لینوکس"
 
 #: src/parch_driver_manager/ui/app.py:80
 msgid "Hardware driver management tool for Parch GNU/Linux"
-msgstr ""
+msgstr "ابزار مدیریت درایورهای سخت‌افزار برای پارچ گنو/لینوکس"
 
 #: src/parch_driver_manager/ui/app.py:94
 msgid "General"
@@ -38,7 +38,7 @@ msgstr "عمومی"
 
 #: src/parch_driver_manager/ui/app.py:95
 msgid "Application"
-msgstr ""
+msgstr "برنامه"
 
 #: src/parch_driver_manager/ui/app.py:97
 msgid "Refresh hardware"
@@ -68,11 +68,11 @@ msgstr "یک دسته انتخاب کنید"
 
 #: src/parch_driver_manager/ui/window.py:144
 msgid "Toggle Sidebar"
-msgstr ""
+msgstr "باز و بسته کردن نوار کناری"
 
 #: src/parch_driver_manager/ui/window.py:151
 msgid "Menu"
-msgstr ""
+msgstr "منو"
 
 #: src/parch_driver_manager/ui/window.py:156
 msgid "Keyboard Shortcuts"
@@ -84,7 +84,7 @@ msgstr "درباره"
 
 #: src/parch_driver_manager/ui/window.py:209
 msgid "Active"
-msgstr ""
+msgstr "فعال"
 
 #: src/parch_driver_manager/ui/window.py:209
 #: src/parch_driver_manager/ui/window.py:658
@@ -116,7 +116,7 @@ msgstr "شبکه"
 #: src/parch_driver_manager/ui/window.py:213
 #: src/parch_driver_manager/ui/window.py:889
 msgid "Network Interfaces"
-msgstr ""
+msgstr "رابط‌های شبکه"
 
 #: src/parch_driver_manager/ui/window.py:214
 #: src/parch_driver_manager/ui/window.py:225
@@ -187,7 +187,7 @@ msgstr "گزارش عملیات"
 #: src/parch_driver_manager/ui/window.py:218
 #: src/parch_driver_manager/ui/window.py:894
 msgid "Activity and Event Logs"
-msgstr ""
+msgstr "گزارش فعالیت‌ها و رویدادها"
 
 #: src/parch_driver_manager/ui/window.py:305
 #, fuzzy
@@ -196,7 +196,7 @@ msgstr "پروفایلی انتخاب نشده است."
 
 #: src/parch_driver_manager/ui/window.py:306
 msgid "No driver profiles were found for this category."
-msgstr ""
+msgstr "برای این دسته هیچ پروفایل درایوری پیدا نشد."
 
 #: src/parch_driver_manager/ui/window.py:311
 msgid "Available Drivers"
@@ -204,7 +204,7 @@ msgstr "درایورهای موجود"
 
 #: src/parch_driver_manager/ui/window.py:311
 msgid "Manage driver packages for this hardware category"
-msgstr ""
+msgstr "مدیریت بسته‌های درایور برای این دسته سخت‌افزار"
 
 #: src/parch_driver_manager/ui/window.py:347
 #, fuzzy
@@ -236,7 +236,7 @@ msgstr "سخت‌افزار شناسایی‌شده"
 
 #: src/parch_driver_manager/ui/window.py:397
 msgid "Graphics adapters detected by system prober"
-msgstr ""
+msgstr "کارت‌های گرافیکی شناسایی‌شده توسط سیستم"
 
 #: src/parch_driver_manager/ui/window.py:407
 #: src/parch_driver_manager/ui/window.py:460
@@ -258,7 +258,7 @@ msgstr "کارت گرافیک یافت نشد"
 
 #: src/parch_driver_manager/ui/window.py:450
 msgid "Network interfaces detected by system prober"
-msgstr ""
+msgstr "رابط‌های شبکه شناسایی‌شده توسط سیستم"
 
 #: src/parch_driver_manager/ui/window.py:476
 msgid "No Network devices detected"
@@ -275,11 +275,11 @@ msgstr "دستگاه صوتی یافت نشد"
 
 #: src/parch_driver_manager/ui/window.py:552
 msgid "Bluetooth controllers and USB adapters"
-msgstr ""
+msgstr "کنترلرهای بلوتوث و دانگل‌های USB"
 
 #: src/parch_driver_manager/ui/window.py:562
 msgid "btusb"
-msgstr ""
+msgstr "btusb"
 
 #: src/parch_driver_manager/ui/window.py:566
 msgid "No Bluetooth service running"
@@ -299,7 +299,7 @@ msgstr "دستگاه بلوتوث یافت نشد"
 
 #: src/parch_driver_manager/ui/window.py:611
 msgid "Hardware Configuration"
-msgstr ""
+msgstr "پیکربندی سخت‌افزار"
 
 #: src/parch_driver_manager/ui/window.py:614
 msgid "Processor"
@@ -422,7 +422,7 @@ msgstr "پاک کردن"
 
 #: src/parch_driver_manager/ui/window.py:910
 msgid "An operation is already in progress."
-msgstr ""
+msgstr "یک عملیات در حال اجراست."
 
 #: src/parch_driver_manager/ui/window.py:919
 #, fuzzy
@@ -431,7 +431,7 @@ msgstr "گزارش عملیات"
 
 #: src/parch_driver_manager/ui/window.py:925
 msgid "Unexpected error"
-msgstr ""
+msgstr "خطای پیش‌بینی‌نشده."
 
 #: src/parch_driver_manager/ui/window.py:988
 #, fuzzy
