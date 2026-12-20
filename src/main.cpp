@@ -1069,19 +1069,75 @@ void update_sidebar(){
         if(!state.sidebar_subtitles[i].empty())adw_action_row_set_subtitle(state.sidebar_rows[i],state.sidebar_subtitles[i].c_str());
     }
 }
-GtkWidget* settings_menu(){GtkWidget* pop=gtk_popover_new();GtkWidget* box=gtk_box_new(GTK_ORIENTATION_VERTICAL,6);gtk_widget_set_margin_top(box,10);gtk_widget_set_margin_bottom(box,10);gtk_widget_set_margin_start(box,10);gtk_widget_set_margin_end(box,10);
-    GtkWidget* theme_label=gtk_label_new(_("Appearance"));align_label_to_start(theme_label);gtk_box_append(GTK_BOX(box),theme_label);
-    GtkWidget* update_database=gtk_button_new_with_label(_("Update hardware databases now"));
-    gtk_widget_add_css_class(update_database,"suggested-action");
-    g_signal_connect(update_database,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){update_databases_async(true);}),nullptr);
-    gtk_box_append(GTK_BOX(box),update_database);
-    const std::array<std::pair<const char*,const char*>,3> themes{{{_("System"),"auto"},{_("Light"),"light"},{_("Dark"),"dark"}}};
-    for(auto [label,value]:themes){GtkWidget* b=gtk_button_new_with_label(label);gtk_widget_add_css_class(b,"flat");g_signal_connect(b,"clicked",G_CALLBACK(+[](GtkButton* b,gpointer data){save_pref("theme",static_cast<const char*>(data));apply_theme();gtk_popover_popdown(GTK_POPOVER(gtk_widget_get_ancestor(GTK_WIDGET(b),GTK_TYPE_POPOVER)));}),const_cast<char*>(value));gtk_box_append(GTK_BOX(box),b);}
-    GtkWidget* divider=gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);gtk_box_append(GTK_BOX(box),divider);GtkWidget* lang=gtk_label_new(_("Language (restart required)"));align_label_to_start(lang);gtk_box_append(GTK_BOX(box),lang);
-    const std::array<std::pair<const char*,const char*>,2> languages{{{"English","en"},{"فارسی","fa"}}};for(auto [label,value]:languages){GtkWidget* b=gtk_button_new_with_label(label);gtk_widget_add_css_class(b,"flat");g_signal_connect(b,"clicked",G_CALLBACK(+[](GtkButton* b,gpointer data){save_pref("language",static_cast<const char*>(data));gtk_popover_popdown(GTK_POPOVER(gtk_widget_get_ancestor(GTK_WIDGET(b),GTK_TYPE_POPOVER)));toast(_("Restart the application to apply the language change."));}),const_cast<char*>(value));gtk_box_append(GTK_BOX(box),b);}
-    gtk_box_append(GTK_BOX(box),gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));GtkWidget* shortcuts=gtk_button_new_with_label(_("Keyboard Shortcuts"));gtk_widget_add_css_class(shortcuts,"flat");g_signal_connect(shortcuts,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){GtkWidget* d=gtk_message_dialog_new(GTK_WINDOW(state.window),GTK_DIALOG_MODAL,GTK_MESSAGE_INFO,GTK_BUTTONS_CLOSE,"%s",_("Keyboard Shortcuts"));gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(d),"%s",_("Ctrl + R  Refresh hardware\nCtrl + Q  Quit application"));g_signal_connect(d,"response",G_CALLBACK(+[](GtkDialog* dialog,int,gpointer){gtk_window_destroy(GTK_WINDOW(dialog));}),nullptr);gtk_window_present(GTK_WINDOW(d));}),nullptr);gtk_box_append(GTK_BOX(box),shortcuts);GtkWidget* about=gtk_button_new_with_label(_("About Parch Driver Manager"));gtk_widget_add_css_class(about,"flat");g_signal_connect(about,"clicked",G_CALLBACK(+[](GtkButton* b,gpointer){AdwAboutWindow* w=ADW_ABOUT_WINDOW(adw_about_window_new());adw_about_window_set_application_name(w,_("Parch Driver Manager"));adw_about_window_set_application_icon(w,APP_ID);adw_about_window_set_version(w,"2.0.0");adw_about_window_set_developer_name(w,"Parch GNU/Linux");adw_about_window_set_website(w,"https://github.com/Arvinkheradmand/Parch-Driver-Manager");adw_about_window_set_issue_url(w,"https://github.com/Arvinkheradmand/Parch-Driver-Manager/issues");adw_about_window_set_license_type(w,GTK_LICENSE_GPL_3_0);gtk_window_set_transient_for(GTK_WINDOW(w),GTK_WINDOW(state.window));gtk_window_present(GTK_WINDOW(w));}),nullptr);gtk_box_append(GTK_BOX(box),about);GtkWidget* quit=gtk_button_new_with_label(_("Quit"));gtk_widget_add_css_class(quit,"flat");g_signal_connect(quit,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){g_application_quit(G_APPLICATION(state.app));}),nullptr);gtk_box_append(GTK_BOX(box),quit);
-    gtk_popover_set_child(GTK_POPOVER(pop),box);return pop;
+GtkWidget* settings_menu() {
+    GMenu* root=g_menu_new();
+    GMenu* appearance=g_menu_new();
+    g_menu_append(appearance,_("System"),"app.theme-auto");
+    g_menu_append(appearance,_("Light"),"app.theme-light");
+    g_menu_append(appearance,_("Dark"),"app.theme-dark");
+    GMenuItem* appearance_item=g_menu_item_new_submenu(_("Appearance"),G_MENU_MODEL(appearance));
+    g_menu_append_item(root,appearance_item);
+    g_object_unref(appearance_item);
+    g_object_unref(appearance);
+
+    GMenu* language=g_menu_new();
+    g_menu_append(language,"English","app.language-en");
+    g_menu_append(language,"فارسی","app.language-fa");
+    GMenuItem* language_item=g_menu_item_new_submenu(_("Language (restart required)"),G_MENU_MODEL(language));
+    g_menu_append_item(root,language_item);
+    g_object_unref(language_item);
+    g_object_unref(language);
+
+    GMenu* actions=g_menu_new();
+    g_menu_append(actions,_("Update hardware databases now"),"app.update-databases");
+    g_menu_append(actions,_("Keyboard Shortcuts"),"app.shortcuts");
+    g_menu_append(actions,_("About Parch Driver Manager"),"app.about");
+    g_menu_append(actions,_("Quit"),"app.quit");
+    g_menu_append_section(root,nullptr,G_MENU_MODEL(actions));
+    g_object_unref(actions);
+
+    GtkWidget* popover=gtk_popover_menu_new_from_model(G_MENU_MODEL(root));
+    g_object_unref(root);
+    return popover;
 }
+
+void add_application_action(GtkApplication* app,const char* name,GCallback callback) {
+    GSimpleAction* action=g_simple_action_new(name,nullptr);
+    g_signal_connect(action,"activate",callback,nullptr);
+    g_action_map_add_action(G_ACTION_MAP(app),G_ACTION(action));
+    g_object_unref(action);
+}
+
+void install_menu_actions(GtkApplication* app) {
+    add_application_action(app,"theme-auto",G_CALLBACK(+[](GSimpleAction*,GVariant*){save_pref("theme","auto");apply_theme();}));
+    add_application_action(app,"theme-light",G_CALLBACK(+[](GSimpleAction*,GVariant*){save_pref("theme","light");apply_theme();}));
+    add_application_action(app,"theme-dark",G_CALLBACK(+[](GSimpleAction*,GVariant*){save_pref("theme","dark");apply_theme();}));
+    add_application_action(app,"language-en",G_CALLBACK(+[](GSimpleAction*,GVariant*){save_pref("language","en");toast(_("Restart the application to apply the language change."));}));
+    add_application_action(app,"language-fa",G_CALLBACK(+[](GSimpleAction*,GVariant*){save_pref("language","fa");toast(_("Restart the application to apply the language change."));}));
+    add_application_action(app,"update-databases",G_CALLBACK(+[](GSimpleAction*,GVariant*){update_databases_async(true);}));
+    add_application_action(app,"shortcuts",G_CALLBACK(+[](GSimpleAction*,GVariant*){
+        if(!state.window)return;
+        GtkWidget* dialog=gtk_message_dialog_new(GTK_WINDOW(state.window),GTK_DIALOG_MODAL,GTK_MESSAGE_INFO,GTK_BUTTONS_CLOSE,"%s",_("Keyboard Shortcuts"));
+        gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),"%s",_("Ctrl + R  Refresh hardware\nCtrl + Q  Quit application"));
+        g_signal_connect(dialog,"response",G_CALLBACK(+[](GtkDialog* dialog,int,gpointer){gtk_window_destroy(GTK_WINDOW(dialog));}),nullptr);
+        gtk_window_present(GTK_WINDOW(dialog));
+    }));
+    add_application_action(app,"about",G_CALLBACK(+[](GSimpleAction*,GVariant*){
+        if(!state.window)return;
+        AdwAboutWindow* window=ADW_ABOUT_WINDOW(adw_about_window_new());
+        adw_about_window_set_application_name(window,_("Parch Driver Manager"));
+        adw_about_window_set_application_icon(window,APP_ID);
+        adw_about_window_set_version(window,"2.0.0");
+        adw_about_window_set_developer_name(window,"Parch GNU/Linux");
+        adw_about_window_set_website(window,"https://github.com/Arvinkheradmand/Parch-Driver-Manager");
+        adw_about_window_set_issue_url(window,"https://github.com/Arvinkheradmand/Parch-Driver-Manager/issues");
+        adw_about_window_set_license_type(window,GTK_LICENSE_GPL_3_0);
+        gtk_window_set_transient_for(GTK_WINDOW(window),GTK_WINDOW(state.window));
+        gtk_window_present(GTK_WINDOW(window));
+    }));
+    add_application_action(app,"quit",G_CALLBACK(+[](GSimpleAction*,GVariant*){g_application_quit(G_APPLICATION(state.app));}));
+}
+
 void apply_css();
 void activate(GApplication* app,gpointer){if(state.window){gtk_window_present(GTK_WINDOW(state.window));return;}state.window=ADW_APPLICATION_WINDOW(adw_application_window_new(GTK_APPLICATION(app)));apply_theme();apply_css();gtk_window_set_title(GTK_WINDOW(state.window),_("Parch Driver Manager"));const int saved_w=g_key_file_get_integer(preferences,"Window","width",nullptr);const int saved_h=g_key_file_get_integer(preferences,"Window","height",nullptr);gtk_window_set_default_size(GTK_WINDOW(state.window),saved_w>0?std::clamp(saved_w,320,4096):950,saved_h>0?std::clamp(saved_h,280,4096):680);if(g_key_file_get_boolean(preferences,"Window","maximized",nullptr))gtk_window_maximize(GTK_WINDOW(state.window));GSimpleAction* refresh_action=g_simple_action_new("refresh",nullptr);g_signal_connect(refresh_action,"activate",G_CALLBACK(+[](GSimpleAction*,GVariant*){refresh_all();toast(_("Hardware information refreshed"));}),nullptr);g_action_map_add_action(G_ACTION_MAP(state.window),G_ACTION(refresh_action));g_object_unref(refresh_action);static const char* refresh_accels[]={"<primary>r",nullptr};gtk_application_set_accels_for_action(GTK_APPLICATION(state.app),"win.refresh",refresh_accels);
     g_signal_connect(state.window,"close-request",G_CALLBACK(+[](GtkWindow* w,gpointer){g_key_file_set_boolean(preferences,"Window","maximized",gtk_window_is_maximized(w));if(!gtk_window_is_maximized(w)){g_key_file_set_integer(preferences,"Window","width",gtk_widget_get_width(GTK_WIDGET(w)));g_key_file_set_integer(preferences,"Window","height",gtk_widget_get_height(GTK_WIDGET(w)));}gsize n=0;gchar* data=g_key_file_to_data(preferences,&n,nullptr);gchar* dir=g_path_get_dirname(preference_path.c_str());g_mkdir_with_parents(dir,0700);g_file_set_contents(preference_path.c_str(),data,static_cast<gssize>(n),nullptr);g_free(dir);g_free(data);state.window=nullptr;state.split=nullptr;state.stack=nullptr;state.backup_list=nullptr;state.log_buffer=nullptr;state.progress=nullptr;state.sidebar=nullptr;state.content_title=nullptr;return FALSE;}),nullptr);
@@ -1097,4 +1153,4 @@ void activate(GApplication* app,gpointer){if(state.window){gtk_window_present(GT
 }
 void apply_css(){GtkCssProvider* css=gtk_css_provider_new();gtk_css_provider_load_from_data(css,".navigation-sidebar row { min-height:48px; padding:6px 12px; border-radius:8px; margin:2px 6px; } .navigation-sidebar row label.title { font-weight:600; font-size:0.95em; } .navigation-sidebar row label.subtitle { font-size:0.8em; opacity:0.7; } .navigation-sidebar row image { opacity:0.85; } .success-icon { color:@success_color; } .warning-icon { color:@warning_color; } .error-icon { color:@error_color; } .card { background:@card_bg_color; border-radius:12px; padding:4px; border:1px solid @card_shade_color; } .status-badge { padding:2px 8px; border-radius:12px; font-size:0.8em; font-weight:600; } .pill { border-radius:9999px; padding:4px 16px; font-weight:600; } .driver-actions { min-width:0; } .driver-actions > flowboxchild { padding:0; }",-1);gtk_style_context_add_provider_for_display(gdk_display_get_default(),GTK_STYLE_PROVIDER(css),GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);g_object_unref(css);}
 }
-int main(int argc,char** argv){preferences=g_key_file_new();gchar* config=g_build_filename(g_get_user_config_dir(),"parch-driver-manager","settings.ini",nullptr);preference_path=config;g_free(config);g_key_file_load_from_file(preferences,preference_path.c_str(),G_KEY_FILE_KEEP_COMMENTS,nullptr);load_logs();const auto language=pref("language","en");if(language=="fa"){g_setenv("LANGUAGE","fa",TRUE);gtk_widget_set_default_direction(GTK_TEXT_DIR_RTL);}else{g_setenv("LANGUAGE","en",TRUE);gtk_widget_set_default_direction(GTK_TEXT_DIR_LTR);}setlocale(LC_ALL,"");const char* locale_dir="/usr/share/locale";if(g_getenv("FLATPAK_ID"))locale_dir="/app/share/locale";else if(g_getenv("APPDIR")){static std::string path=std::string(g_getenv("APPDIR"))+"/usr/share/locale";locale_dir=path.c_str();}bindtextdomain("parch-driver-manager",locale_dir);bind_textdomain_codeset("parch-driver-manager","UTF-8");textdomain("parch-driver-manager");AdwApplication* app=ADW_APPLICATION(adw_application_new(APP_ID,G_APPLICATION_DEFAULT_FLAGS));state.app=GTK_APPLICATION(app);GSimpleAction* quit_action=g_simple_action_new("quit",nullptr);g_signal_connect(quit_action,"activate",G_CALLBACK(+[](GSimpleAction*,GVariant*){g_application_quit(G_APPLICATION(state.app));}),nullptr);g_action_map_add_action(G_ACTION_MAP(app),G_ACTION(quit_action));g_object_unref(quit_action);static const char* quit_accels[]={"<primary>q",nullptr};gtk_application_set_accels_for_action(GTK_APPLICATION(app),"app.quit",quit_accels);g_signal_connect(app,"activate",G_CALLBACK(activate),nullptr);int status=g_application_run(G_APPLICATION(app),argc,argv);g_object_unref(app);g_key_file_unref(preferences);return status;}
+int main(int argc,char** argv){preferences=g_key_file_new();gchar* config=g_build_filename(g_get_user_config_dir(),"parch-driver-manager","settings.ini",nullptr);preference_path=config;g_free(config);g_key_file_load_from_file(preferences,preference_path.c_str(),G_KEY_FILE_KEEP_COMMENTS,nullptr);load_logs();const auto language=pref("language","en");if(language=="fa"){g_setenv("LANGUAGE","fa",TRUE);gtk_widget_set_default_direction(GTK_TEXT_DIR_RTL);}else{g_setenv("LANGUAGE","en",TRUE);gtk_widget_set_default_direction(GTK_TEXT_DIR_LTR);}setlocale(LC_ALL,"");const char* locale_dir="/usr/share/locale";if(g_getenv("FLATPAK_ID"))locale_dir="/app/share/locale";else if(g_getenv("APPDIR")){static std::string path=std::string(g_getenv("APPDIR"))+"/usr/share/locale";locale_dir=path.c_str();}bindtextdomain("parch-driver-manager",locale_dir);bind_textdomain_codeset("parch-driver-manager","UTF-8");textdomain("parch-driver-manager");AdwApplication* app=ADW_APPLICATION(adw_application_new(APP_ID,G_APPLICATION_DEFAULT_FLAGS));state.app=GTK_APPLICATION(app);install_menu_actions(GTK_APPLICATION(app));static const char* quit_accels[]={"<primary>q",nullptr};gtk_application_set_accels_for_action(GTK_APPLICATION(app),"app.quit",quit_accels);g_signal_connect(app,"activate",G_CALLBACK(activate),nullptr);int status=g_application_run(G_APPLICATION(app),argc,argv);g_object_unref(app);g_key_file_unref(preferences);return status;}
