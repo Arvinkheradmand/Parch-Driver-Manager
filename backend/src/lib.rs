@@ -26,7 +26,7 @@ const PROFILES: &[Profile] = &[
     Profile{name:"AMD Open Source",description:"Kernel AMDGPU driver with Mesa and Vulkan userspace support; legacy Radeon adapters are detected separately",category:"GPU",packages:&["mesa","vulkan-radeon"],module:""},
     Profile{name:"Intel Open Source",description:"Kernel i915 or xe driver with Mesa and Vulkan userspace support; the active module is detected at runtime",category:"GPU",packages:&["mesa","vulkan-intel"],module:""},
     Profile{name:"NetworkManager + WPA supplicant",description:"NetworkManager, WPA supplicant Wi-Fi authentication and connection editor",category:"Network",packages:&["networkmanager","wpa_supplicant","nm-connection-editor"],module:""},
-    Profile{name:"iwd + NetworkManager",description:"NetworkManager with iwd backend for Wi-Fi",category:"Network",packages:&["networkmanager","iwd"],module:""},
+    Profile{name:"iwd + NetworkManager",description:"Install NetworkManager and iwd; existing Wi-Fi backend configuration is not overwritten",category:"Network",packages:&["networkmanager","iwd"],module:""},
     Profile{name:"Broadcom Wi-Fi (broadcom-wl)",description:"Broadcom proprietary Wi-Fi driver via DKMS",category:"Network",packages:&["broadcom-wl-dkms"],module:"wl"},
     Profile{name:"RTL8821CE Wi-Fi",description:"Realtek RTL8821CE driver",category:"Network",packages:&["rtl8821ce-dkms-git"],module:"8821ce"},
     Profile{name:"PipeWire Audio",description:"PipeWire with ALSA, PulseAudio compatibility and WirePlumber",category:"Audio",packages:&["pipewire","pipewire-alsa","pipewire-pulse","wireplumber"],module:""},
@@ -711,6 +711,26 @@ fn operate(action:&str,id:usize)->String {
                     }
                     if nvidia_prime_is_managed(){clear_nvidia_prime_managed();}
                 }
+            }
+        }
+        if profile.category=="Network"&&action!="remove"{
+            let now_installed=installed_packages();
+            if now_installed.contains("networkmanager"){
+                if let Err(error)=privileged(&["/usr/bin/systemctl","enable","--now","NetworkManager.service"],None){
+                    return result(false,&format!("Network packages were installed, but NetworkManager could not be enabled: {error}"));
+                }
+            }
+            if now_installed.contains("iwd"){
+                if let Err(error)=privileged(&["/usr/bin/systemctl","enable","--now","iwd.service"],None){
+                    return result(false,&format!("Network packages were installed, but iwd could not be enabled: {error}"));
+                }
+            }
+        }
+        if profile.category=="Audio"&&profile.name=="PipeWire Audio"&&action!="remove"{
+            let output=host_command("systemctl",&["--user","enable","--now","pipewire.socket","pipewire-pulse.socket","wireplumber.service"]);
+            if !output.status.success(){
+                let message=String::from_utf8_lossy(&output.stderr).trim().to_string();
+                return result(false,&format!("PipeWire packages were installed, but the user audio services could not be enabled: {}",if message.is_empty(){"systemd user session is unavailable"}else{&message}));
             }
         }
         if profile.category=="Bluetooth"{
