@@ -659,9 +659,6 @@ bool device_has_category(JsonObject* device,const std::string& category) {
 void profile_page(const char* category,const char* title,const char* description,JsonObject* root) {
     GtkWidget* scroll=page_shell();
     GtkWidget* box=GTK_WIDGET(g_object_get_data(G_OBJECT(scroll),"page-box"));
-    auto has_installed_profile=[&](const char* wanted){return std::any_of(state.profiles.begin(),state.profiles.end(),[&](const Profile& p){return p.category==wanted&&p.installed;});};
-    const bool network_stack=has_installed_profile("Network");
-    const bool bluetooth_stack=has_installed_profile("Bluetooth");
     guint device_count=0;
     if(root){
         JsonArray* devices=json_object_get_array_member(root,"devices");
@@ -679,7 +676,7 @@ void profile_page(const char* category,const char* title,const char* description
                 if(member(d,"rfkill_status","")=="soft-blocked")subtitle+=std::string(" • ")+_("Bluetooth is soft-blocked");
                 if(member(d,"rfkill_status","")=="hard-blocked")subtitle+=std::string(" • ")+_("Bluetooth is hard-blocked");
             }
-            const bool active=driver!="None"||(category==std::string("Network")&&network_stack)||(category==std::string("Bluetooth")&&(bluetooth_stack||member(d,"service_active","")=="true"));
+            const bool active=driver!="None";
             add_status_row(hw,member(d,"name"),subtitle,active,member(d,"modalias",""));
         }
         if(device_count)gtk_box_append(GTK_BOX(box),hw);
