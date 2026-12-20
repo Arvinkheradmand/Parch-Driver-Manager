@@ -94,6 +94,14 @@ fn host_file_text(path:&str)->String {
         fs::read_to_string(path).unwrap_or_default()
     }
 }
+fn host_file_bytes(path: &str) -> Vec<u8> {
+    if std::env::var_os("FLATPAK_ID").is_some() {
+        let output = host_command("cat", &[path]);
+        if output.status.success() { output.stdout } else { Vec::new() }
+    } else {
+        fs::read(path).unwrap_or_default()
+    }
+}
 fn system_json_from(raw:&str)->String {
     let cpu=host_file_text("/proc/cpuinfo").lines().find_map(|line|line.strip_prefix("model name\t:").map(str::trim).map(str::to_owned)).unwrap_or_else(||"Unknown".into());
     let mem=host_file_text("/proc/meminfo").lines().find_map(|line|line.strip_prefix("MemTotal:").and_then(|v|v.split_whitespace().next()).and_then(|v|v.parse::<f64>().ok()).map(|v|format!("{:.1} GB",v/1024.0/1024.0))).unwrap_or_else(||"Unknown".into());
@@ -117,9 +125,8 @@ fn system_json_from(raw:&str)->String {
     let mut gpu_vendors=HashSet::new();
     for line in raw.lines(){let lower=line.to_ascii_lowercase();if lower.contains("vga compatible controller")||lower.contains("3d controller")||lower.contains("display controller"){if lower.contains("nvidia")||lower.contains("[10de:"){gpu_vendors.insert("nvidia");}else if lower.contains("intel")||lower.contains("[8086:"){gpu_vendors.insert("intel");}else if lower.contains("amd")||lower.contains("ati")||lower.contains("[1002:"){gpu_vendors.insert("amd");}}}
     let hybrid=gpu_vendors.len()>1;
-    let secure_path=Path::new("/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c");
-    let legacy_secure_path=Path::new("/sys/firmware/efi/vars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c/data");
-    let secure_data=fs::read(secure_path).or_else(|_|fs::read(legacy_secure_path)).unwrap_or_default();
+    let secure_data=host_file_bytes("/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c");
+    let secure_data=if secure_data.is_empty(){host_file_bytes("/sys/firmware/efi/vars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c/data")}else{secure_data};
     let secure=if secure_data.len()>=5{secure_data[4]==1}else{secure_data.first().copied().unwrap_or(0)==1};
     format!("{{\"cpu\":{},\"memory\":{},\"hostname\":{},\"os\":{},\"kernel\":{},\"kernel_flavor\":{},\"session\":{},\"vendor\":{},\"model\":{},\"chassis\":{},\"secure_boot\":{},\"hybrid_graphics\":{}}}",
         quote(&cpu),quote(&mem),quote(&host),quote(&os),quote(&kernel),quote(kernel_flavor),quote(&session),quote(&vendor),quote(&model),quote(&chassis),secure,hybrid)
