@@ -77,6 +77,42 @@ fn atomic_write(path: &Path, data: &[u8]) -> Result<(), String> {
     result
 }
 
+fn preserve_previous_database(name: &str, destination: &Path) -> Result<(), String> {
+    if !destination.exists() {
+        return Ok(());
+    }
+
+    let previous = fs::read(destination)
+        .map_err(|error| format!("Cannot read the existing {name} database before replacement: {error}"))?;
+    let previous_text = std::str::from_utf8(&previous)
+        .map_err(|_| format!("The existing {name} database is not valid UTF-8"))?;
+    if !valid_database(name, previous_text) {
+        // A corrupt cache is not a last-known-good copy. Keep it untouched until
+        // the newly downloaded and validated database is ready to replace it.
+        return Ok(());
+    }
+
+    let previous_path = PathBuf::from(format!("{}.previous", destination.display()));
+    atomic_write(&previous_path, &previous)
+        .map_err(|error| format!("Cannot preserve the last-known-good {name} database: {error}"))?;
+
+    let checksum = host_command("sha256sum", &[previous_path.to_str().unwrap_or("")]);
+    if !checksum.status.success() {
+        return Err(format!("Cannot verify the preserved {name} database"));
+    }
+    let digest = String::from_utf8_lossy(&checksum.stdout)
+        .split_whitespace()
+        .next()
+        .unwrap_or("")
+        .to_owned();
+    if digest.len() != 64 || !digest.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err(format!("Invalid checksum for the preserved {name} database"));
+    }
+    let checksum_path = PathBuf::from(format!("{}.sha256", previous_path.display()));
+    atomic_write(&checksum_path, format!("{digest}  {}\\n", previous_path.file_name().unwrap_or_default().to_string_lossy()).as_bytes())?;
+    Ok(())
+}
+
 fn download_database(name: &str, url: &str) -> Result<usize, String> {
     let dir = cache_dir();
     fs::create_dir_all(&dir).map_err(|error| format!("Cannot create database cache: {error}"))?;
@@ -141,6 +177,7 @@ fn download_database(name: &str, url: &str) -> Result<usize, String> {
         .map_err(|error| format!("Cannot verify downloaded {name}: {error}"))?;
     file.sync_all().map_err(|error| format!("Cannot sync downloaded {name}: {error}"))?;
     drop(file);
+    preserve_previous_database(name, &destination)?;
     fs::rename(&temporary, &destination)
         .map_err(|error| format!("Cannot atomically replace {name}: {error}"))?;
     let digest_path = dir.join(format!("{name}.sha256"));
