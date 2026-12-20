@@ -346,3 +346,6 @@ msgstr "دستگاه"
 msgid "drivers"
 msgstr "درایور"
 
+msgid "GPU kernel modules cannot be toggled from a running desktop session"
+msgstr "ماژول کرنل کارت گرافیک را نمی‌توان هنگام اجرای محیط دسکتاپ فعال یا غیرفعال کرد."
+
