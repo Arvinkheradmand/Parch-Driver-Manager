@@ -1004,3 +1004,15 @@ msgstr "بسته‌های شبکه نصب شدند، اما فعال‌سازی 
 
 msgid "Network packages were installed, but iwd could not be enabled"
 msgstr "بسته‌های شبکه نصب شدند، اما فعال‌سازی iwd ممکن نشد."
+
+msgid "Partially installed"
+msgstr "نصب ناقص"
+
+msgid "Install missing"
+msgstr "نصب موارد باقی‌مانده"
+
+msgid "Complete driver profile?"
+msgstr "تکمیل پروفایل درایور؟"
+
+msgid "Already installed packages will be kept; only missing packages will be installed."
+msgstr "بسته‌هایی که از قبل نصب شده‌اند حفظ می‌شوند و فقط بسته‌های باقی‌مانده نصب خواهند شد."
