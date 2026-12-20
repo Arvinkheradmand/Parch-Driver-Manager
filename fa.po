@@ -1022,3 +1022,6 @@ msgstr "جست‌وجوی پشتیبان بر اساس نام یا تاریخ"
 
 msgid "Search operation logs"
 msgstr "جست‌وجو در گزارش عملیات"
+
+msgid "Ctrl + R  Refresh hardware\nCtrl + Q  Quit application\nF1 / Ctrl + ?  Keyboard shortcuts"
+msgstr "Ctrl + R  تازه‌سازی سخت‌افزار\nCtrl + Q  خروج از برنامه\nF1 / Ctrl + ?  میانبرهای صفحه‌کلید"
