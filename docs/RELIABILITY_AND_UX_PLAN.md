@@ -7,7 +7,7 @@ This document records the source audit and the implementation contract for the c
 - UI: C++20, GTK4, Libadwaita, JSON-GLib.
 - Core: Rust static library with a C ABI.
 - Primary package target: Arch/Parch systems using pacman.
-- Current UI areas: GPU, Network, Audio, Bluetooth, System Info, Backup, Logs.
+- Current UI areas: GPU, Network, Audio, Bluetooth, All Devices, Kernel & DKMS, System Info, Backup, Logs.
 - Current driver catalog: a small hard-coded list in `backend/src/lib.rs`.
 - Current tests: three Rust unit tests; no meaningful C++ UI/integration test suite.
 
@@ -26,9 +26,9 @@ This document records the source audit and the implementation contract for the c
 11. Restore only asks pacman to install package names from the backup. It does not restore exact versions or configuration and does not verify the resulting system state.
 12. Backup manifests have no schema version or integrity hashes, and backup creation is not committed atomically.
 13. Hardware refresh performs external commands synchronously from the GTK UI path, which can freeze the interface.
-14. The global busy flag disables the entire split view, provides no operation queue/cancellation model, and does not expose meaningful per-step progress.
-15. Sidebar success icons are static for the first four categories and do not represent actual device/driver health.
-16. Some sidebar summaries are hard-coded (for example PipeWire/ALSA), rather than read from the host.
+14. The original global busy flag blocked unrelated UI actions. The current feature branch replaces that UI-wide guard with an active-operation counter and a package-transaction guard. This keeps navigation and read-only views usable during a package operation, while package-mutating transactions remain serialized. A full cancellable task queue and per-device conflict scheduler are still outstanding.
+15. The original Python UI uses static success emblems for its first four sidebar categories. The native port preserves that visual behavior for fidelity; those emblems must not be interpreted as a verified health indicator.
+16. The original Python UI uses the descriptive PipeWire / ALSA sidebar subtitle. The native port preserves this label for visual parity; actual audio-server state must be shown in the Audio page rather than inferred from this subtitle.
 17. Logs are held in memory and are not a durable, structured, exportable operation history.
 18. The current test suite does not cover parsing, package-plan safety, rollback, backup corruption, path validation, command failures, or UI state transitions.
 19. Packaging and release workflows need a single deliberate final verification path. Work on this branch must not trigger the main-branch CI workflows or publish releases.
@@ -157,3 +157,30 @@ Responsive verification matrix (to be exercised in the final, user-approved veri
 | RTL and LTR at every class | No clipped labels, reversed action semantics, or broken alignment |
 
 This matrix is a validation target, not a claim that every physical display has already been tested.
+
+
+## H. Python UI visual parity and adaptive native layout
+
+The C++ port should preserve the original Python application's visual language and composition rather than invent a new design. The responsive behavior may change the arrangement where the available width requires it.
+
+- Use the original Adw.OverlaySplitView with 240–300 px preferred sidebar width.
+- Use Adw.ToolbarView for both sidebar and content, with flat Adw.HeaderBar instances.
+- Collapse the split view at max-width: 720px using the Libadwaita 1.4 AdwBreakpoint API, matching the original Python implementation.
+- Preserve the original page shell: Adw.Clamp maximum width 840 px, 16 px vertical and 12 px horizontal margins, and 20 px section spacing.
+- Preserve the original Adwaita navigation-row appearance, page titles, subtitles, icon choices, status emblems, and pill-style action buttons.
+- Driver-row actions use a wrapping flow container: three items fit on wide layouts; on narrow layouts they wrap without forcing the row wider than the viewport.
+- Use the active GTK icon theme as the source of symbolic icons. Check icon availability through GtkIconTheme; if a requested name is unavailable, log the issue and use a known available fallback rather than silently showing a missing-image glyph.
+- RTL layout must use direction-aware margins and alignment. Avoid hard-coded right/left spacing.
+
+The native layout has been updated toward this contract. The exact visual result still requires the final, user-approved runtime verification at the viewport sizes listed above.
+
+## I. Background operation behavior
+
+The UI must not be globally disabled because one task is running.
+
+- The operation indicator counts active background operations rather than acting as a global interaction lock.
+- Background callbacks must check whether their target window/widgets still exist before touching them.
+- Closing the window must not be vetoed merely because a background operation is active; the application lifetime must remain valid until held operations finish.
+- Package-mutating operations (profile install/remove/module changes, package installation, DKMS rebuild, and backup restore) are serialized so the package manager is not invoked concurrently by the UI.
+- Read-only navigation, page selection, log viewing, and hardware detail inspection remain available while a package transaction is running.
+- The current implementation is a first concurrency correction, not the final scheduler. A proper operation registry, cancellable queue, per-device locks, task-specific progress and shutdown coordination still need implementation and review.
