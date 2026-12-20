@@ -846,6 +846,49 @@ fn backup_list()->String{
     }}
     rows.sort();format!("[{}]",rows.into_iter().rev().collect::<Vec<_>>().join(","))
 }
+fn restore_managed_configs(backup:&Path)->Result<(),String>{
+    let config_dir=backup.join("managed-config");
+    if !config_dir.is_dir(){return Ok(());}
+    let managed=[
+        ("parch-dm-nvidia.conf","/etc/modprobe.d/parch-dm-nvidia.conf"),
+        ("parch-dm-blacklist.conf","/etc/modprobe.d/parch-dm-blacklist.conf"),
+    ];
+    let mut previous:Vec<(String,Option<String>)>=Vec::new();
+    for (name,target) in managed{
+        let old=host_read_text_option(target);
+        let saved=config_dir.join(name);
+        let operation=if saved.is_file(){
+            match fs::read_to_string(&saved){
+                Ok(content)=>privileged(&["/usr/bin/tee",target],Some(&content)),
+                Err(error)=>Err(error.to_string()),
+            }
+        }else{
+            privileged(&["/usr/bin/rm","-f",target],None)
+        };
+        if let Err(error)=operation{
+            for (path,content) in previous.iter().rev(){
+                match content{
+                    Some(value)=>{let _=privileged(&["/usr/bin/tee",path],Some(value));}
+                    None=>{let _=privileged(&["/usr/bin/rm","-f",path],None);}
+                }
+            }
+            let _=rebuild_initramfs();
+            return Err(format!("Unable to restore managed configuration {target}: {error}"));
+        }
+        previous.push((target.to_string(),old));
+    }
+    if let Err(error)=rebuild_initramfs(){
+        for (path,content) in previous.iter().rev(){
+            match content{
+                Some(value)=>{let _=privileged(&["/usr/bin/tee",path],Some(value));}
+                None=>{let _=privileged(&["/usr/bin/rm","-f",path],None);}
+            }
+        }
+        let _=rebuild_initramfs();
+        return Err(format!("Managed configuration was rolled back because initramfs regeneration failed: {error}"));
+    }
+    Ok(())
+}
 fn backup_action(action:&str,path:&str)->String{
     let root=match fs::canonicalize(backup_dir()){Ok(v)=>v,Err(e)=>return result(false,&format!("Backup directory is unavailable: {e}"))};
     let candidate=match fs::canonicalize(Path::new(path)){Ok(v)=>v,Err(e)=>return result(false,&format!("Backup path cannot be resolved: {e}"))};
@@ -864,8 +907,15 @@ fn backup_action(action:&str,path:&str)->String{
             }
             if !packages.iter().any(|p|p==package){packages.push(package.to_string());}
         }
-        if packages.is_empty(){return result(true,"No packages to restore");}
-        return match install_packages(&packages){Ok(_)=>result(true,"Backup restored"),Err(e)=>result(false,&e)};
+        let installed=installed_packages();
+        let newly_installed:Vec<String>=packages.iter().filter(|package|!installed.contains(*package)).cloned().collect();
+        if let Err(error)=install_packages(&packages){return result(false,&error);}
+        if let Err(error)=restore_managed_configs(&candidate){
+            let rollback=rollback_new_packages(&newly_installed);
+            let suffix=if rollback.is_ok(){" Newly installed packages were rolled back."}else{" WARNING: package rollback failed."};
+            return result(false,&format!("Unable to restore managed driver configuration: {error}.{suffix}"));
+        }
+        return result(true,if packages.is_empty(){"Managed driver configuration restored; no packages needed installation."}else{"Backup packages and managed configuration restored."});
     }
     result(false,"Unsupported backup action")
 }
