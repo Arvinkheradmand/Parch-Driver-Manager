@@ -178,7 +178,6 @@ std::vector<Profile> parse_profiles(char* raw) {
     json_node_unref(root);
     return out;
 }
-std::vector<Profile> load_profiles(const char* category){return parse_profiles(pdm_profiles_json(category));}
 
 void profile_page(const char* category,const char* title,const char* description,JsonObject* root) {
     GtkWidget* scroll=page_shell();
