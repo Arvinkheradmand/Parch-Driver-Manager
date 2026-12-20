@@ -132,7 +132,11 @@ fn query_service_state(unit: &str, user: bool, verb: &str) -> Result<String, Str
         return Err(format!("Cannot inspect {} state for {}: {}", verb, unit, detail));
     }
     if state.is_empty() && !output.status.success() {
-        if detail.contains("could not be found") || detail.contains("not loaded") {
+        if detail.contains("could not be found")
+            || detail.contains("not loaded")
+            || detail.contains("No such file or directory")
+            || detail.contains("not found")
+        {
             return Ok("not-found".into());
         }
         return Err(if detail.is_empty() {
