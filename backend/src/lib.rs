@@ -190,13 +190,51 @@ fn hardware_json_from(raw:&str)->String {
     }
     format!("[{}]",devices.join(","))
 }
-fn gpu_json_from(raw:&str)->String { let mut vendors=Vec::new();let mut models=Vec::new();
-    for line in raw.lines(){let l=line.to_ascii_lowercase();if !(l.contains("vga compatible controller")||l.contains("3d controller")||l.contains("display controller")){continue;}
-        let v=if l.contains("nvidia")||l.contains("[10de:"){"NVIDIA"}else if l.contains("intel")||l.contains("[8086:"){"Intel"}else if l.contains("amd")||l.contains("ati")||l.contains("radeon")||l.contains("advanced micro devices")||l.contains("[1002:"){"AMD"}else{""};
-        if !v.is_empty()&&!vendors.contains(&v){vendors.push(v);} let name=line.split_once(": ").map(|x|x.1.split('[').next().unwrap_or("").trim()).unwrap_or("");if !name.is_empty()&&!models.iter().any(|model|model.as_str()==name){models.push(name.to_string());}
+fn gpu_json_from(raw:&str)->String {
+    let mut vendors=Vec::new();
+    let mut models=Vec::new();
+    let mut adapters=Vec::new();
+    let mut current:Option<(String,String,String,String,String,Vec<String>)>=None;
+    let mut push=|row:&mut Option<(String,String,String,String,String,Vec<String>)>|{
+        if let Some((pci,name,vendor,pci_id,driver,modules))=row.take(){
+            let module_json=modules.iter().map(|m|quote(m)).collect::<Vec<_>>().join(",");
+            adapters.push(format!("{{\"pci\":{},\"name\":{},\"vendor\":{},\"pci_id\":{},\"driver\":{},\"modules\":[{}]}}",
+                quote(&pci),quote(&name),quote(&vendor),quote(&pci_id),if driver.is_empty(){"null".into()}else{quote(&driver)},module_json));
+        }
+    };
+    for line in raw.lines(){
+        let lower=line.to_ascii_lowercase();
+        let is_gpu=lower.contains("vga compatible controller")||lower.contains("3d controller")||lower.contains("display controller");
+        if is_gpu{
+            push(&mut current);
+            let vendor=if lower.contains("nvidia")||lower.contains("[10de:"){"NVIDIA"}
+                else if lower.contains("intel")||lower.contains("[8086:"){"Intel"}
+                else if lower.contains("amd")||lower.contains("ati")||lower.contains("radeon")||lower.contains("advanced micro devices")||lower.contains("[1002:"){"AMD"}
+                else{"Unknown"};
+            let pci=line.split_whitespace().next().unwrap_or("").to_string();
+            let name=line.split_once(": ").map(|x|x.1.split(" [").next().unwrap_or("").trim()).unwrap_or("").to_string();
+            let pci_id=line.rfind('[').and_then(|i|line[i+1..].find(']').map(|e|line[i+1..i+1+e].to_string())).filter(|v|v.contains(':')).unwrap_or_default();
+            if vendor!="Unknown"&&!vendors.contains(&vendor){vendors.push(vendor);}
+            if !name.is_empty()&&!models.iter().any(|m|m==&name){models.push(name.clone());}
+            current=Some((pci,name,vendor.to_string(),pci_id,String::new(),Vec::new()));
+        }else if let Some((_,_,_,_,driver,modules))=current.as_mut(){
+            let value=line.trim();
+            if let Some(found)=value.strip_prefix("Kernel driver in use:"){*driver=found.trim().to_string();}
+            else if let Some(found)=value.strip_prefix("Kernel modules:"){
+                *modules=found.split(',').map(str::trim).filter(|m|!m.is_empty()).map(str::to_owned).collect();
+            }
+        }
     }
+    push(&mut current);
     vendors.sort_unstable();
-    format!("{{\"vendor\":{},\"model\":{},\"vendors\":[{}]}}",quote(&if vendors.is_empty(){"Unknown".into()}else{vendors.join(", ")}),quote(&models.join(", ")),vendors.iter().map(|v|quote(v)).collect::<Vec<_>>().join(","))
+    let kernel=kernel_release();
+    let headers=!kernel.is_empty()&&host_path_exists(&format!("/usr/lib/modules/{kernel}/build"));
+    let secure=secure_boot_state().map(|v|v.to_string()).unwrap_or_else(||"null".into());
+    let opengl=if executable_exists("glxinfo"){output_text(&host_command_timeout("glxinfo",&["-B"],8))}else{String::new()};
+    let vulkan=if executable_exists("vulkaninfo"){output_text(&host_command_timeout("vulkaninfo",&["--summary"],8))}else{String::new()};
+    format!("{{\"vendor\":{},\"model\":{},\"vendors\":[{}],\"adapters\":[{}],\"kernel_headers_available\":{},\"secure_boot\":{},\"opengl\":{},\"vulkan\":{}}}",
+        quote(&if vendors.is_empty(){"Unknown".into()}else{vendors.join(", ")}),quote(&models.join(", ")),
+        vendors.iter().map(|v|quote(v)).collect::<Vec<_>>().join(","),adapters.join(","),headers,secure,quote(&opengl),quote(&vulkan))
 }
 fn secure_boot_state()->Option<bool>{
     let secure_path=Path::new("/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c");
