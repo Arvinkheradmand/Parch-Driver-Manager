@@ -700,7 +700,7 @@ fn operate(action:&str,id:usize)->String {
     }
     result(false,"Unsupported operation")
 }
-fn nvidia_repair()->String{
+fn gpu_repair()->String{
     let raw=get_lspci();
     if !nvidia_detected(&raw){
         let gpu=gpu_json_from(&raw);
@@ -884,7 +884,7 @@ unsafe fn arg<'a>(p:*const c_char)->&'a str{if p.is_null(){""}else{unsafe{CStr::
 #[no_mangle] pub extern "C" fn pdm_backup_create_json()->*mut c_char{guarded(backup_create)}
 #[no_mangle] pub extern "C" fn pdm_backup_list_json()->*mut c_char{guarded(backup_list)}
 #[no_mangle] pub unsafe extern "C" fn pdm_backup_action_json(action:*const c_char,path:*const c_char)->*mut c_char{guarded(||backup_action(unsafe{arg(action)},unsafe{arg(path)}))}
-#[no_mangle] pub extern "C" fn pdm_nvidia_repair_json()->*mut c_char{guarded(nvidia_repair)}
+#[no_mangle] pub extern "C" fn pdm_gpu_repair_json()->*mut c_char{guarded(gpu_repair)}
 
 #[cfg(test)]
 mod tests {
