@@ -240,9 +240,29 @@ fn download_database(name: &str, url: &str) -> Result<usize, String> {
     if let Err(error) = atomic_write(&digest_path, format!("{digest}  {name}\n").as_bytes()) {
         let previous_path = PathBuf::from(format!("{}.previous", destination.display()));
         let rollback = if previous_path.is_file() {
-            match fs::read(&previous_path) {
-                Ok(previous) => atomic_write(&destination, &previous),
-                Err(read_error) => Err(format!("cannot read previous database: {read_error}")),
+            let previous_data = fs::read(&previous_path)
+                .map_err(|read_error| format!("cannot read previous database: {read_error}"))?;
+            let previous_text = std::str::from_utf8(&previous_data)
+                .map_err(|_| "previous database is not valid UTF-8".to_owned())?;
+            if !valid_database(name, previous_text) {
+                Err("previous database failed structural validation".into())
+            } else {
+                let previous_manifest = PathBuf::from(format!("{}.sha256", previous_path.display()));
+                let expected = fs::read_to_string(previous_manifest)
+                    .ok()
+                    .and_then(|value| value.split_whitespace().next().map(str::to_owned))
+                    .unwrap_or_default();
+                let actual = host_command("sha256sum", &[previous_path.to_str().unwrap_or("")]);
+                let actual_digest = if actual.status.success() {
+                    String::from_utf8_lossy(&actual.stdout).split_whitespace().next().unwrap_or("").to_owned()
+                } else {
+                    String::new()
+                };
+                if expected.len() == 64 && expected == actual_digest {
+                    atomic_write(&destination, &previous_data)
+                } else {
+                    Err("previous database checksum could not be verified".into())
+                }
             }
         } else {
             fs::remove_file(&destination).map_err(|remove_error| format!("cannot remove unverified new database: {remove_error}"))
