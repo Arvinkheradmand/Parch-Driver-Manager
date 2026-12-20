@@ -187,8 +187,9 @@ fn restore_profile_services(states: &[ServiceState]) -> Result<(), String> {
 
 fn activate_profile_services(profile: &Profile, package_scope: &[String]) -> Result<(), String> {
     for (unit, user) in profile_service_units(profile, package_scope) {
-        set_service_state(unit, user, "enable", true)
-            .map_err(|error| format!("Could not enable {}: {error}", unit))?;
+        let action = if unit == "wireplumber.service" { "start" } else { "enable" };
+        set_service_state(unit, user, action, action == "enable")
+            .map_err(|error| format!("Could not activate {}: {error}", unit))?;
     }
     Ok(())
 }
