@@ -2071,6 +2071,14 @@ unsafe fn arg<'a>(p:*const c_char)->&'a str{if p.is_null(){""}else{CStr::from_pt
 #[no_mangle] pub extern "C" fn pdm_snapshot_json()->*mut c_char{c_string(snapshot())}
 #[no_mangle] pub unsafe extern "C" fn pdm_device_details_json(modalias:*const c_char)->*mut c_char{c_string(device_details_json(arg(modalias)))}
 #[no_mangle] pub extern "C" fn pdm_database_update_json(force:u8)->*mut c_char{c_string(database::refresh_json(force!=0))}
+fn file_database_sync_json() -> String {
+    match privileged(&["/usr/bin/pacman", "-Fy", "--noconfirm"], None) {
+        Ok(_) => result(true, "Pacman file databases were synchronized. Firmware package lookups can now search repository file indexes."),
+        Err(error) => result(false, &format!("Pacman file database synchronization failed: {error}")),
+    }
+}
+
+#[no_mangle] pub extern "C" fn pdm_file_database_sync_json()->*mut c_char{c_string(file_database_sync_json())}
 #[no_mangle] pub extern "C" fn pdm_database_status_json()->*mut c_char{c_string(database::status_json())}
 #[no_mangle] pub unsafe extern "C" fn pdm_profiles_json(category:*const c_char)->*mut c_char{c_string(profiles_json(arg(category)))}
 #[no_mangle] pub unsafe extern "C" fn pdm_operation_plan_json(action:*const c_char,id:u32)->*mut c_char{c_string(operation_plan(arg(action),id as usize))}
