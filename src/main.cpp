@@ -540,6 +540,7 @@ void render_all(JsonNode* snapshot,const std::string& selected){
 }
 void refresh_all(bool notify){
     if(state.busy||state.shutting_down.load())return;
+    pdm_invalidate_hardware_cache();
     if(state.worker.joinable())state.worker.join();
     const char* visible=gtk_stack_get_visible_child_name(state.stack);
     const std::string selected=visible?visible:"GPU";
