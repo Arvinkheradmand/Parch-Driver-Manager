@@ -150,7 +150,7 @@ fn profiles_json(category:&str)->String {
             let all_packages_installed=p.packages.iter().all(|pkg|installed.contains(*pkg));
             let any_package_installed=p.packages.iter().any(|pkg|installed.contains(*pkg));
             let module_disabled=if p.module.is_empty(){false}else{
-                fs::read_to_string("/etc/modprobe.d/parch-dm-blacklist.conf").unwrap_or_default().lines().any(|line|line.trim()==format!("blacklist {}",p.module))
+                command_text("cat",&["/etc/modprobe.d/parch-dm-blacklist.conf"]).lines().any(|line|line.trim()==format!("blacklist {}",p.module))
             };
             let installable=p.packages.iter().all(|pkg|installed.contains(*pkg)||available.contains(*pkg));
             let service_active=if p.category=="Bluetooth"{bluetooth_service_active}else if p.packages.contains(&"networkmanager"){network_manager_active}else{true};
@@ -203,7 +203,7 @@ fn operate(action:&str,id:usize)->String {
         if p.module.is_empty(){return result(false,"This profile has no kernel module")};
         if !p.module.chars().all(|c|c.is_ascii_alphanumeric()||c=='_'||c=='-'){return result(false,"Invalid module name")};
         let path="/etc/modprobe.d/parch-dm-blacklist.conf";
-        let old=fs::read_to_string(path).unwrap_or_default();
+        let old=command_text("cat",&[path]);
         let line=format!("blacklist {}",p.module);
         let next=if action=="disable" {
             if old.lines().any(|x|x.trim()==line){old.clone()}
