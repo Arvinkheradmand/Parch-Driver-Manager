@@ -1,0 +1,204 @@
+use std::{
+    env,
+    fs::{self, File, OpenOptions},
+    io::Write,
+    path::{Path, PathBuf},
+    process::Command,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+
+use super::{host_command, quote};
+
+const PCI_URL: &str = "https://pci-ids.ucw.cz/v2.2/pci.ids";
+const USB_URL: &str = "https://www.linux-usb.org/usb.ids";
+const AUTO_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
+const RETRY_INTERVAL: Duration = Duration::from_secs(60 * 60);
+
+fn cache_dir() -> PathBuf {
+    let base = env::var_os("XDG_CACHE_HOME")
+        .map(PathBuf::from)
+        .or_else(|| env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache")))
+        .unwrap_or_else(|| PathBuf::from("/tmp"));
+    base.join("parch-driver-manager").join("databases")
+}
+
+pub fn cached_database(name: &str) -> Option<String> {
+    if name != "pci.ids" && name != "usb.ids" {
+        return None;
+    }
+    fs::read_to_string(cache_dir().join(name)).ok().filter(|data| valid_database(name, data))
+}
+
+fn timestamp(path: &Path) -> u64 {
+    fs::read_to_string(path).ok()
+        .and_then(|value| value.trim().parse::<u64>().ok())
+        .unwrap_or(0)
+}
+
+fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs()
+}
+
+fn valid_database(name: &str, data: &str) -> bool {
+    if data.len() < 1024 || !data.is_char_boundary(data.len()) {
+        return false;
+    }
+    let entries = data.lines().filter(|line| {
+        let line = line.trim_start_matches('\t');
+        let mut parts = line.split_whitespace();
+        let id = parts.next().unwrap_or("");
+        id.len() == 4 && id.bytes().all(|byte| byte.is_ascii_hexdigit()) && parts.next().is_some()
+    }).count();
+    match name {
+        "pci.ids" => entries >= 100,
+        "usb.ids" => entries >= 50,
+        _ => false,
+    }
+}
+
+fn atomic_write(path: &Path, data: &[u8]) -> Result<(), String> {
+    let parent = path.parent().ok_or_else(|| "Invalid database cache path".to_owned())?;
+    fs::create_dir_all(parent).map_err(|error| format!("Cannot create database cache: {error}"))?;
+    let temp = path.with_extension(format!("tmp-{}", std::process::id()));
+    let mut file = OpenOptions::new().write(true).create_new(true).open(&temp)
+        .or_else(|_| OpenOptions::new().write(true).truncate(true).create(true).open(&temp))
+        .map_err(|error| format!("Cannot create temporary database file: {error}"))?;
+    let result = (|| {
+        file.write_all(data).map_err(|error| format!("Cannot write database cache: {error}"))?;
+        file.sync_all().map_err(|error| format!("Cannot sync database cache: {error}"))?;
+        fs::rename(&temp, path).map_err(|error| format!("Cannot publish updated database: {error}"))?;
+        if let Ok(directory) = File::open(parent) {
+            let _ = directory.sync_all();
+        }
+        Ok(())
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&temp);
+    }
+    result
+}
+
+fn download_database(name: &str, url: &str) -> Result<usize, String> {
+    let dir = cache_dir();
+    fs::create_dir_all(&dir).map_err(|error| format!("Cannot create database cache: {error}"))?;
+    let destination = dir.join(name);
+    let temporary = dir.join(format!("{name}.download-{}", std::process::id()));
+    let _ = fs::remove_file(&temporary);
+
+    let output = host_command("curl", &[
+        "--fail", "--location", "--silent", "--show-error",
+        "--connect-timeout", "5", "--max-time", "25",
+        "--proto", "=https", "--tlsv1.2",
+        "--output", temporary.to_str().unwrap_or(""),
+        url,
+    ]);
+    if !output.status.success() {
+        let _ = fs::remove_file(&temporary);
+        let detail = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        return Err(if detail.is_empty() {
+            format!("Download failed for {name}; check the network and HTTPS access")
+        } else {
+            format!("Download failed for {name}: {detail}")
+        });
+    }
+
+    let data = fs::read(&temporary).map_err(|error| format!("Cannot read downloaded {name}: {error}"))?;
+    if !valid_database(name, std::str::from_utf8(&data).unwrap_or("")) {
+        let _ = fs::remove_file(&temporary);
+        return Err(format!("Downloaded {name} failed structural validation; the existing database was kept"));
+    }
+    let size = data.len();
+    let mut file = File::open(&temporary).map_err(|error| format!("Cannot verify downloaded {name}: {error}"))?;
+    file.sync_all().map_err(|error| format!("Cannot sync downloaded {name}: {error}"))?;
+    drop(file);
+    fs::rename(&temporary, &destination)
+        .map_err(|error| format!("Cannot atomically replace {name}: {error}"))?;
+    if let Ok(directory) = File::open(&dir) {
+        let _ = directory.sync_all();
+    }
+    Ok(size)
+}
+
+fn database_metadata(name: &str, source: &str) -> String {
+    let path = cache_dir().join(name);
+    let size = fs::metadata(&path).map(|metadata| metadata.len()).unwrap_or(0);
+    let modified = fs::metadata(&path).ok()
+        .and_then(|metadata| metadata.modified().ok())
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0);
+    format!(
+        "{{\"name\":{},\"source\":{},\"size_bytes\":{},\"updated_at\":{},\"available\":{}}}",
+        quote(name), quote(source), size, modified, size > 0
+    )
+}
+
+pub fn refresh_json(force: bool) -> String {
+    let dir = cache_dir();
+    let attempt_path = dir.join("last-attempt");
+    let result_path = dir.join("last-result");
+    let previous_attempt = timestamp(&attempt_path);
+    let previous_failed = fs::read_to_string(&result_path).map(|value| value.trim() == "error").unwrap_or(false);
+    let interval = if previous_failed { RETRY_INTERVAL } else { AUTO_INTERVAL };
+    let current = now();
+
+    if !force && previous_attempt > 0 && current.saturating_sub(previous_attempt) < interval.as_secs() {
+        return format!(
+            "{{\"ok\":true,\"updated\":false,\"message\":{},\"pci\":{},\"usb\":{}}}",
+            quote("Hardware ID databases are up to date; automatic refresh is not due yet."),
+            database_metadata("pci.ids", PCI_URL),
+            database_metadata("usb.ids", USB_URL)
+        );
+    }
+
+    let pci = download_database("pci.ids", PCI_URL);
+    let usb = download_database("usb.ids", USB_URL);
+    let updated = pci.is_ok() || usb.is_ok();
+    let ok = pci.is_ok() && usb.is_ok();
+    let message = match (&pci, &usb) {
+        (Ok(pci_size), Ok(usb_size)) => format!("Hardware ID databases updated (PCI: {pci_size} bytes, USB: {usb_size} bytes)."),
+        (Err(pci_error), Err(usb_error)) => format!("{pci_error}; {usb_error}"),
+        (Err(error), Ok(_)) => format!("USB database updated, but PCI update failed: {error}"),
+        (Ok(_), Err(error)) => format!("PCI database updated, but USB update failed: {error}"),
+    };
+
+    let _ = atomic_write(&attempt_path, current.to_string().as_bytes());
+    let _ = atomic_write(&result_path, if ok { b"ok" } else { b"error" });
+
+    format!(
+        "{{\"ok\":{},\"updated\":{},\"message\":{},\"pci\":{},\"usb\":{}}}",
+        ok, updated, quote(&message),
+        database_metadata("pci.ids", PCI_URL),
+        database_metadata("usb.ids", USB_URL)
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_html_and_truncated_downloads() {
+        assert!(!valid_database("pci.ids", "<html>error</html>"));
+        assert!(!valid_database("usb.ids", "not a database"));
+    }
+
+    #[test]
+    fn accepts_structurally_valid_database_samples() {
+        let mut pci = String::from("8086  Intel Corporation\n");
+        let mut usb = String::from("1234  Example USB Vendor\n");
+        for index in 0..150 {
+            pci.push_str(&format!("\t{:04x}  Example PCI Device {index}\n", index));
+        }
+        for index in 0..80 {
+            usb.push_str(&format!("\t{:04x}  Example USB Device {index}\n", index));
+        }
+        assert!(valid_database("pci.ids", &pci));
+        assert!(valid_database("usb.ids", &usb));
+    }
+
+    #[test]
+    fn only_known_database_names_are_exposed() {
+        assert!(cached_database("../settings.ini").is_none());
+    }
+}
