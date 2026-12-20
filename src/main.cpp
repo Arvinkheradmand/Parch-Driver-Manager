@@ -612,21 +612,22 @@ void refresh_all(){
     update_sidebar();
     if(gtk_stack_get_child_by_name(state.stack,selected.c_str()))gtk_stack_set_visible_child_name(state.stack,selected.c_str());
 }
-void select_page(GtkListBoxRow* row){if(!row)return;GtkWidget* child=gtk_list_box_row_get_child(row);const char* name=adw_preferences_row_get_title(ADW_PREFERENCES_ROW(child));gtk_stack_set_visible_child_name(state.stack,name);const char* subtitle=_("Parch Driver Manager");if(g_str_equal(name,_("GPU")))subtitle=_("Graphics Drivers");else if(g_str_equal(name,_("Network")))subtitle=_("Network Interfaces");else if(g_str_equal(name,_("Audio")))subtitle=_("Audio Stack");else if(g_str_equal(name,_("Bluetooth")))subtitle=_("Bluetooth Services");else if(g_str_equal(name,_("All Devices")))subtitle=_("Complete Hardware Inventory");else if(g_str_equal(name,_("Kernel & DKMS")))subtitle=_("Kernel packages, modules and firmware");else if(g_str_equal(name,_("System Info")))subtitle=_("Hardware and OS Details");else if(g_str_equal(name,_("Backup")))subtitle=_("Manage driver backups");else if(g_str_equal(name,_("Logs")))subtitle=_("Activity and Event Logs");adw_window_title_set_title(state.content_title,name);adw_window_title_set_subtitle(state.content_title,subtitle);if(adw_overlay_split_view_get_collapsed(state.split))adw_overlay_split_view_set_show_sidebar(state.split,FALSE);}
+void select_page(GtkListBoxRow* row){if(!row)return;GtkWidget* child=gtk_list_box_row_get_child(row);const char* name=adw_preferences_row_get_title(ADW_PREFERENCES_ROW(child));const char* key=static_cast<const char*>(g_object_get_data(G_OBJECT(row),"page-key"));if(!key)return;gtk_stack_set_visible_child_name(state.stack,key);const char* subtitle=_("Parch Driver Manager");if(g_str_equal(key,"GPU"))subtitle=_("Graphics Drivers");else if(g_str_equal(key,"Network"))subtitle=_("Network Interfaces");else if(g_str_equal(key,"Audio"))subtitle=_("Audio Stack");else if(g_str_equal(key,"Bluetooth"))subtitle=_("Bluetooth Services");else if(g_str_equal(key,"All Devices"))subtitle=_("Complete Hardware Inventory");else if(g_str_equal(key,"Kernel & DKMS"))subtitle=_("Kernel packages, modules and firmware");else if(g_str_equal(key,"System Info"))subtitle=_("Hardware and OS Details");else if(g_str_equal(key,"Backup"))subtitle=_("Manage driver backups");else if(g_str_equal(key,"Logs"))subtitle=_("Activity and Event Logs");adw_window_title_set_title(state.content_title,name);adw_window_title_set_subtitle(state.content_title,subtitle);if(adw_overlay_split_view_get_collapsed(state.split))adw_overlay_split_view_set_show_sidebar(state.split,FALSE);}
 void build_sidebar(){
     state.sidebar=GTK_LIST_BOX(gtk_list_box_new());
     gtk_list_box_set_selection_mode(state.sidebar,GTK_SELECTION_SINGLE);
     gtk_widget_add_css_class(GTK_WIDGET(state.sidebar),"navigation-sidebar");
     gtk_widget_add_css_class(GTK_WIDGET(state.sidebar),"boxed-list");
     gtk_widget_set_vexpand(GTK_WIDGET(state.sidebar),TRUE);
-    const std::array<std::array<const char*,3>,9> pages{{{{_("GPU"),"video-display-symbolic",_("Graphics Drivers")}},{{_("Network"),"network-wireless-symbolic",_("Network Interfaces")}},{{_("Audio"),"audio-card-symbolic",_("Audio Stack")}},{{_("Bluetooth"),"bluetooth-symbolic",_("Bluetooth Services")}},{{_("All Devices"),"computer-symbolic",_("Complete Hardware Inventory")}},{{_("Kernel & DKMS"),"application-x-firmware-symbolic",_("Kernel packages, modules and firmware")}},{{_("System Info"),"preferences-system-symbolic",_("Hardware and OS Details")}},{{_("Backup"),"drive-harddisk-symbolic",_("Manage driver backups")}},{{_("Logs"),"text-x-generic-symbolic",_("Activity and Event Logs")}}}};
+    const std::array<std::array<const char*,4>,9> pages{{{{"GPU",_("GPU"),"video-display-symbolic",_("Graphics Drivers")}},{{"Network",_("Network"),"network-wireless-symbolic",_("Network Interfaces")}},{{"Audio",_("Audio"),"audio-card-symbolic",_("Audio Stack")}},{{"Bluetooth",_("Bluetooth"),"bluetooth-symbolic",_("Bluetooth Services")}},{{"All Devices",_("All Devices"),"computer-symbolic",_("Complete Hardware Inventory")}},{{"Kernel & DKMS",_("Kernel & DKMS"),"applications-system-symbolic",_("Kernel packages, modules and firmware")}},{{"System Info",_("System Info"),"preferences-system-symbolic",_("Hardware and OS Details")}},{{"Backup",_("Backup"),"drive-harddisk-symbolic",_("Manage driver backups")}},{{"Logs",_("Logs"),"text-x-generic-symbolic",_("Activity and Event Logs")}}}};
     state.sidebar_rows.clear();
     for(guint i=0;i<pages.size();++i){
         const auto& item=pages[i];
         GtkWidget* row=adw_action_row_new();
-        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row),item[0]);
-        adw_action_row_set_subtitle(ADW_ACTION_ROW(row),item[2]);
-        GtkWidget* icon=gtk_image_new_from_icon_name(item[1]);
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row),item[1]);
+        adw_action_row_set_subtitle(ADW_ACTION_ROW(row),item[3]);
+        g_object_set_data_full(G_OBJECT(row),"page-key",g_strdup(item[0]),g_free);
+        GtkWidget* icon=gtk_image_new_from_icon_name(item[2]);
         gtk_widget_set_margin_end(icon,8);
         adw_action_row_add_prefix(ADW_ACTION_ROW(row),icon);
         state.sidebar_rows.push_back(ADW_ACTION_ROW(row));
