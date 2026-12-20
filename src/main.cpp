@@ -274,6 +274,7 @@ void show_device_details_async(std::string device_name,std::string modalias) {
             JsonObject* object=json_node_get_object(node);
             const bool ok=json_object_get_boolean_member(object,"ok");
             std::string details=std::string(_("Hardware alias: ")) + result->modalias;
+            std::vector<std::string> firmware_packages;
             details+="\n"+std::string(_("Running kernel: ")) + member(object,"kernel");
             details+="\n\n"+member(object,"message",_("No additional driver information is available."));
             JsonArray* candidates=json_object_get_array_member(object,"candidates");
@@ -299,7 +300,10 @@ void show_device_details_async(std::string device_name,std::string modalias) {
                             details+="\n"+std::string(_("Available firmware packages:"));
                             for(guint candidate=0;candidate<json_array_get_length(package_candidates);++candidate) {
                                 const char* package=json_array_get_string_element(package_candidates,candidate);
-                                if(package) details+="\n  • "+std::string(package);
+                                if(package) {
+                                    details+="\n  • "+std::string(package);
+                                    if(std::find(firmware_packages.begin(),firmware_packages.end(),package)==firmware_packages.end()) firmware_packages.emplace_back(package);
+                                }
                             }
                         }
                     }
@@ -330,7 +334,27 @@ void show_device_details_async(std::string device_name,std::string modalias) {
             gtk_text_view_set_right_margin(GTK_TEXT_VIEW(view),8);
             gtk_text_buffer_set_text(gtk_text_view_get_buffer(GTK_TEXT_VIEW(view)),details.c_str(),-1);
             gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll),view);
-            gtk_box_append(GTK_BOX(gtk_dialog_get_content_area(GTK_DIALOG(dialog))),scroll);
+            GtkWidget* content=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+            gtk_box_append(GTK_BOX(content),scroll);
+            if(!firmware_packages.empty()) {
+                GtkWidget* actions=gtk_flow_box_new();
+                gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(actions),GTK_SELECTION_NONE);
+                gtk_flow_box_set_min_children_per_line(GTK_FLOW_BOX(actions),1);
+                gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(actions),2);
+                gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(actions),8);
+                gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(actions),8);
+                gtk_widget_set_margin_start(actions,12);
+                gtk_widget_set_margin_end(actions,12);
+                gtk_widget_set_margin_bottom(actions,12);
+                for(const auto& package:firmware_packages) {
+                    GtkWidget* install=gtk_button_new_with_label((std::string(_("Install firmware package: "))+package).c_str());
+                    gtk_widget_add_css_class(install,"suggested-action");
+                    auto* package_data=new std::string(package);
+                    g_signal_connect_data(install,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){confirm_package_action(*static_cast<std::string*>(data));}),package_data,+[](gpointer data,GClosure*){delete static_cast<std::string*>(data);},G_CONNECT_DEFAULT);
+                    gtk_flow_box_append(GTK_FLOW_BOX(actions),install);
+                }
+                gtk_box_append(GTK_BOX(content),actions);
+            }
             gtk_dialog_add_button(GTK_DIALOG(dialog),_("Close"),GTK_RESPONSE_CLOSE);
             g_signal_connect(dialog,"response",G_CALLBACK(+[](GtkDialog* dialog,int,gpointer){gtk_window_destroy(GTK_WINDOW(dialog));}),nullptr);
             gtk_window_present(GTK_WINDOW(dialog));
