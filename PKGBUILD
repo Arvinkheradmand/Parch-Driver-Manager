@@ -9,7 +9,7 @@ license=('GPL-3.0-only')
 install=parch-driver-manager.install
 depends=('gtk4' 'libadwaita' 'json-glib' 'glib2' 'polkit' 'pciutils' 'usbutils' 'curl' 'coreutils')
 makedepends=('cmake' 'cargo' 'gcc' 'gettext' 'git')
-_commit=2cec29e54dba68e09000707397fa35f4a891b059
+_commit=9ab1e0ba5ffbd8e4e83b6f142472832dcd6676e3
 source=("${pkgname}::git+${url}.git#commit=${_commit}")
 sha256sums=('SKIP')
 
