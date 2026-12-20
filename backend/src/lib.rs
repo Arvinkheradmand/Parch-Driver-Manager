@@ -2144,12 +2144,14 @@ mod tests {
     fn profile_operation_rejects_unknown_profile_without_system_changes() {
         let response = operation_plan("install", usize::MAX);
         assert!(response.starts_with("{"));
+        assert!(response.find("Unknown driver profile").is_some());
     }
 
     #[test]
     fn profile_operation_rejects_unknown_action_without_system_changes() {
         let response = operation_plan("upgrade-everything", 0);
         assert!(response.starts_with("{"));
+        assert!(response.find("Unsupported operation").is_some());
     }
 
     #[test]
@@ -2157,6 +2159,7 @@ mod tests {
         let index = PROFILES.iter().position(|p| p.name == "NetworkManager").unwrap();
         let response = operation_plan("enable", index);
         assert!(response.starts_with("{"));
+        assert!(response.find("This profile has no kernel module").is_some());
     }
 
     #[test]
