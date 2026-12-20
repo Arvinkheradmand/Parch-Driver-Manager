@@ -314,7 +314,7 @@ void confirm_action(GtkWindow* parent,const char* title,const char* body,const c
                 delete payload;
                 gtk_window_destroy(GTK_WINDOW(dialog));
             }),payload);
-            gtk_window_present(GTK_WINDOW(dialog));
+            connect_cancel_on_close(dialog);gtk_window_present(GTK_WINDOW(dialog));
             json_node_unref(node);
             delete result;
             g_application_release(G_APPLICATION(state.app));
@@ -375,7 +375,7 @@ void confirm_package_action(const std::string& package) {
                 delete payload;
                 gtk_window_destroy(GTK_WINDOW(dialog));
             }),payload);
-            gtk_window_present(GTK_WINDOW(dialog));
+            connect_cancel_on_close(dialog);gtk_window_present(GTK_WINDOW(dialog));
             json_node_unref(node);
             delete result;
             g_application_release(G_APPLICATION(state.app));
@@ -495,7 +495,14 @@ void show_device_details_async(std::string device_name,std::string modalias) {
         },result);
     }).detach();
 }
-void confirm_backup(const char* action,const std::string& path){const bool restore=std::string(action)=="restore";GtkWidget* dialog=gtk_message_dialog_new(GTK_WINDOW(state.window),GTK_DIALOG_DESTROY_WITH_PARENT,GTK_MESSAGE_WARNING,GTK_BUTTONS_NONE,"%s",restore?_("Restore this backup?") :_("Delete this backup?"));gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),"%s",restore?_("Packages listed in this backup will be installed.") :_("This backup folder will be permanently deleted."));gtk_dialog_add_buttons(GTK_DIALOG(dialog),_("Cancel"),GTK_RESPONSE_CANCEL,restore?_("Restore"):_("Delete"),GTK_RESPONSE_ACCEPT,nullptr);struct Payload{std::string action,path;};auto* p=new Payload{action,path};g_signal_connect(dialog,"response",G_CALLBACK(+[](GtkDialog* d,int response,gpointer data){auto* p=static_cast<Payload*>(data);if(response==GTK_RESPONSE_ACCEPT){auto action=p->action;auto path=p->path;run_async([action,path](){return pdm_backup_action_json(action.c_str(),path.c_str());},action=="restore"?_("Restored: "):_("Deleted: "),action=="restore",action=="restore");}delete p;gtk_window_destroy(GTK_WINDOW(d));}),p);gtk_window_present(GTK_WINDOW(dialog));}
+void connect_cancel_on_close(GtkWidget* dialog) {
+    g_signal_connect(dialog,"close-request",G_CALLBACK(+[](GtkWindow* window,gpointer)->gboolean {
+        gtk_dialog_response(GTK_DIALOG(window),GTK_RESPONSE_CANCEL);
+        return TRUE;
+    }),nullptr);
+}
+
+void confirm_backup(const char* action,const std::string& path){const bool restore=std::string(action)=="restore";GtkWidget* dialog=gtk_message_dialog_new(GTK_WINDOW(state.window),GTK_DIALOG_DESTROY_WITH_PARENT,GTK_MESSAGE_WARNING,GTK_BUTTONS_NONE,"%s",restore?_("Restore this backup?") :_("Delete this backup?"));gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),"%s",restore?_("Packages listed in this backup will be installed.") :_("This backup folder will be permanently deleted."));gtk_dialog_add_buttons(GTK_DIALOG(dialog),_("Cancel"),GTK_RESPONSE_CANCEL,restore?_("Restore"):_("Delete"),GTK_RESPONSE_ACCEPT,nullptr);struct Payload{std::string action,path;};auto* p=new Payload{action,path};g_signal_connect(dialog,"response",G_CALLBACK(+[](GtkDialog* d,int response,gpointer data){auto* p=static_cast<Payload*>(data);if(response==GTK_RESPONSE_ACCEPT){auto action=p->action;auto path=p->path;run_async([action,path](){return pdm_backup_action_json(action.c_str(),path.c_str());},action=="restore"?_("Restored: "):_("Deleted: "),action=="restore",action=="restore");}delete p;gtk_window_destroy(GTK_WINDOW(d));}),p);connect_cancel_on_close(dialog);gtk_window_present(GTK_WINDOW(dialog));}
 GtkWidget* page_shell() {
     GtkWidget* scroll=gtk_scrolled_window_new();gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),GTK_POLICY_NEVER,GTK_POLICY_AUTOMATIC);
     GtkWidget* clamp=adw_clamp_new();adw_clamp_set_maximum_size(ADW_CLAMP(clamp),840);gtk_widget_set_margin_top(clamp,16);gtk_widget_set_margin_bottom(clamp,16);gtk_widget_set_margin_start(clamp,12);gtk_widget_set_margin_end(clamp,12);gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll),clamp);
