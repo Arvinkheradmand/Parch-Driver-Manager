@@ -1,7 +1,7 @@
 use std::{
     ffi::{CStr, CString},
     fs, io::Write,
-    os::{raw::c_char, unix::fs::PermissionsExt},
+    os::{raw::c_char, unix::{fs::PermissionsExt, process::ExitStatusExt}},
     path::{Path, PathBuf},
     collections::{HashMap, HashSet},
     process::{Command, Output, Stdio},
