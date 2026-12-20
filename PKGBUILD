@@ -6,6 +6,7 @@ pkgdesc="Native Parch hardware driver manager"
 arch=('x86_64' 'aarch64')
 url="https://github.com/Arvinkheradmand/Parch-Driver-Manager"
 license=('GPL-3.0-only')
+install=parch-driver-manager.install
 depends=('gtk4' 'libadwaita' 'json-glib' 'glib2' 'polkit' 'pciutils' 'usbutils' 'curl' 'coreutils')
 makedepends=('cmake' 'cargo' 'gcc' 'gettext')
 source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")
