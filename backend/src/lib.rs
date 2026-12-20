@@ -634,6 +634,7 @@ fn backup_create()->String{
 fn dir_size(path:&Path)->u64{let mut total=0u64;if let Ok(entries)=fs::read_dir(path){for entry in entries.flatten(){let p=entry.path();if let Ok(meta)=fs::symlink_metadata(&p){if meta.file_type().is_symlink(){continue;}if meta.is_file(){total=total.saturating_add(meta.len());}else if meta.is_dir(){total=total.saturating_add(dir_size(&p));}}}}total}
 fn backup_list()->String{
     let dir=backup_dir();let mut rows=Vec::new();
+    if fs::create_dir_all(&dir).is_err(){return "[]".into();}
     if let Ok(items)=fs::read_dir(&dir){for item in items.flatten(){
         let path=item.path();let name=item.file_name().to_string_lossy().to_string();
         if !name.starts_with(BACKUP_PREFIX)||!path.is_dir(){continue;}
