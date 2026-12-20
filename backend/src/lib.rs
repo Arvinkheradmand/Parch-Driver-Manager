@@ -485,7 +485,9 @@ fn operate(action:&str,id:usize)->String {
                 }
             }
         }else{
-            let packages:Vec<String>=profile.packages.iter().filter(|p|installed.contains(**p)).map(|p|(*p).to_string()).collect();
+            let mut packages:Vec<String>=profile.packages.iter().filter(|p|installed.contains(**p)).map(|p|(*p).to_string()).collect();
+            if profile.name.starts_with("NVIDIA")&&installed.contains("nvidia-prime"){packages.push("nvidia-prime".into());}
+            packages.sort_unstable();packages.dedup();
             if profile.name.starts_with("NVIDIA")&&!executable_exists("mkinitcpio")&&!executable_exists("dracut"){
                 return result(false,"Neither mkinitcpio nor dracut is available. NVIDIA packages were not removed because the initramfs cannot be updated safely.");
             }
