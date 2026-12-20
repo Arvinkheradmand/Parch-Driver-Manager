@@ -592,9 +592,7 @@ fn profiles_json_from(raw_text:&str,category:&str,devices_json:&str)->String {
                 modules.lines().any(|line|line.split_whitespace().next()==Some(p.module))
                 || raw.contains(format!("kernel driver in use: {}",p.module).as_str())
             );
-            let module_disabled=if p.module.is_empty(){false}else{
-                host_file_text("/etc/modprobe.d/parch-driver-manager.conf").lines().any(|line|line.trim()==format!("blacklist {}",p.module))
-            };
+            let module_disabled=if p.module.is_empty(){false}else{module_is_blacklisted(p.module)};
             let removable_count = p.packages.iter().filter(|package| {
                 installed.contains(**package)
                     && !PROFILES.iter().enumerate().any(|(other_index, other)| {
@@ -1392,55 +1390,35 @@ fn operate(action: &str, id: usize, token: &str) -> String {
     }
 
     if action == "enable" || action == "disable" {
-        let path = "/etc/modprobe.d/parch-driver-manager.conf";
-        if host_command("test", &["-L", path]).status.success() {
-            return result(false, "The module blacklist path is a symbolic link; it was left untouched.");
-        }
-        if host_command("test", &["-e", path]).status.success()
-            && !host_command("test", &["-f", path]).status.success()
-        {
-            return result(false, "The module blacklist path is not a regular file; it was left untouched.");
-        }
-        let old = host_file_text(path);
-        let line = format!("blacklist {}", profile.module);
-        let next = if action == "disable" {
-            if old.lines().any(|value| value.trim() == line) {
-                old.clone()
-            } else {
-                format!("{}{}{}\n", old, if old.is_empty() || old.ends_with('\n') { "" } else { "\n" }, line)
+        let loaded = command_text("lsmod", &[]).lines()
+            .any(|value| value.split_whitespace().next() == Some(profile.module));
+        if action == "disable" && loaded {
+            if let Err(error) = privileged(&["/usr/bin/modprobe", "-r", profile.module], None) {
+                return result(false, &format!("The module is in use and could not be unloaded; no blacklist was written: {error}"));
             }
-        } else {
-            old.lines().filter(|value| value.trim() != line).collect::<Vec<_>>().join("\n")
-        };
+        }
 
-        if action == "disable" {
-            let loaded = command_text("lsmod", &[]).lines()
-                .any(|value| value.split_whitespace().next() == Some(profile.module));
-            if loaded {
-                if let Err(error) = privileged(&["/usr/bin/modprobe", "-r", profile.module], None) {
-                    return result(false, &format!("The module is in use and could not be unloaded; no blacklist was written: {error}"));
-                }
-            }
-            if let Err(error) = privileged(&["/usr/bin/tee", path], Some(&next)) {
-                if loaded {
+        let changes = match set_module_blacklist(profile.module, action == "disable") {
+            Ok(changes) => changes,
+            Err(error) => {
+                if action == "disable" && loaded {
                     let _ = privileged(&["/usr/bin/modprobe", profile.module], None);
                 }
                 return result(false, &error);
             }
-            return result(true, "Kernel module is blacklisted; a reboot may be required for all devices to switch drivers");
-        }
+        };
 
-        if let Err(error) = privileged(&["/usr/bin/tee", path], Some(&next)) {
-            return result(false, &error);
+        if action == "enable" {
+            if let Err(error) = privileged(&["/usr/bin/modprobe", profile.module], None) {
+                let rollback = rollback_module_blacklist(&changes);
+                return result(false, &match rollback {
+                    Ok(()) => format!("Module load failed; previous blacklist files were restored: {error}"),
+                    Err(rollback_error) => format!("Module load failed: {error}. Restoring previous blacklist files also failed: {rollback_error}"),
+                });
+            }
+            return result(true, "Kernel module is enabled and loaded; verify device binding after a refresh");
         }
-        if let Err(error) = privileged(&["/usr/bin/modprobe", profile.module], None) {
-            let rollback = privileged(&["/usr/bin/tee", path], Some(&old));
-            return result(false, &match rollback {
-                Ok(_) => format!("Module load failed; the previous blacklist configuration was restored: {error}"),
-                Err(rollback_error) => format!("Module load failed: {error}. Restoring the previous blacklist also failed: {rollback_error}"),
-            });
-        }
-        return result(true, "Kernel module loaded and blacklist state updated");
+        return result(true, "Kernel module is blacklisted and unloaded; a reboot may be required for all devices to switch drivers");
     }
 
     result(false, "Unsupported operation")
