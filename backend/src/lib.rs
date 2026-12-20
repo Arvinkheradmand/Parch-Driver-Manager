@@ -1034,7 +1034,7 @@ fn gpu_repair()->String{
                 if let Some(candidate)=candidates.first(){*candidate}
                 else{return result(false,"The AMD adapter did not advertise a supported amdgpu or radeon kernel module. No module was loaded.");}
             };
-            if !modules.iter().any(|module|module==chosen){modules.push(chosen.to_string());}
+            if !modules.iter().any(|module|module.as_str()==chosen){modules.push(chosen.to_string());}
         }else if lower.contains("[8086:")||lower.contains("intel"){
             let active=block.lines().find_map(|entry|entry.trim().strip_prefix("Kernel driver in use:").map(str::trim)).unwrap_or("");
             let advertised=block.lines().find_map(|entry|entry.trim().strip_prefix("Kernel modules:").map(str::trim)).unwrap_or("");
