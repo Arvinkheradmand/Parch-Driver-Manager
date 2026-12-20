@@ -854,3 +854,15 @@ msgstr "آماده‌سازی طرح امن برای بازیابی پشتیبا
 
 msgid "Cannot restore backup: "
 msgstr "بازیابی پشتیبان ممکن نیست: "
+
+msgid "Service active"
+msgstr "سرویس فعال است"
+
+msgid "Service inactive"
+msgstr "سرویس غیرفعال است"
+
+msgid "Not detected"
+msgstr "شناسایی نشد"
+
+msgid "DKMS installed"
+msgstr "DKMS نصب شده است"
