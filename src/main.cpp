@@ -392,21 +392,21 @@ void info_page(JsonObject* root){
             add_info_row(diagnostics,_("PRIME helper"),member(nvidia,"prime_run_available"));
         }
         gtk_box_append(GTK_BOX(box),diagnostics);
-        std::string report="Parch Driver Manager diagnostic report\\n";
-        report+="OS: "+member(sys,"os")+"\\nKernel: "+member(sys,"kernel")+"\\nArchitecture: "+member(sys,"architecture")+"\\nSession: "+member(sys,"session")+"\\n";
-        report+="GPU: "+member(gpu,"vendor")+" / "+member(gpu,"model")+"\\n";
+        std::string report="Parch Driver Manager diagnostic report\n";
+        report+="OS: "+member(sys,"os")+"\nKernel: "+member(sys,"kernel")+"\nArchitecture: "+member(sys,"architecture")+"\nSession: "+member(sys,"session")+"\n";
+        report+="GPU: "+member(gpu,"vendor")+" / "+member(gpu,"model")+"\n";
         if(adapters)for(guint i=0;i<json_array_get_length(adapters);++i){
             JsonObject* adapter=json_array_get_object_element(adapters,i);
-            report+="Adapter: "+member(adapter,"name")+" | "+member(adapter,"pci_id","")+" | "+member(adapter,"driver",_("Unknown"))+"\\n";
+            report+="Adapter: "+member(adapter,"name")+" | "+member(adapter,"pci_id","")+" | "+member(adapter,"driver",_("Unknown"))+"\n";
         }
-        report+="Kernel headers: "+member(sys,"kernel_headers_available")+"\\nSecure Boot: "+member(sys,"secure_boot")+"\\n";
-        report+="USB devices: "+member(json_object_get_object_member(root,"usb"),"count","0")+"\\n";
+        report+="Kernel headers: "+member(sys,"kernel_headers_available")+"\nSecure Boot: "+member(sys,"secure_boot")+"\n";
+        report+="USB devices: "+member(json_object_get_object_member(root,"usb"),"count","0")+"\n";
         JsonArray* all_devices=json_object_get_array_member(root,"devices");
         if(all_devices)for(guint i=0;i<json_array_get_length(all_devices);++i){
             JsonObject* device=json_array_get_object_element(all_devices,i);
-            report+="Device: "+member(device,"category")+" | "+member(device,"name")+" | "+member(device,"driver",_("Unknown"))+"\\n";
+            report+="Device: "+member(device,"category")+" | "+member(device,"name")+" | "+member(device,"driver",_("Unknown"))+"\n";
         }
-        report+="OpenGL: "+member(gpu,"opengl",_("Not available"))+"\\nVulkan: "+member(gpu,"vulkan",_("Not available"))+"\\n";
+        report+="OpenGL: "+member(gpu,"opengl",_("Not available"))+"\nVulkan: "+member(gpu,"vulkan",_("Not available"))+"\n";
         GtkWidget* copy_report=gtk_button_new_with_label(_("Copy diagnostic report"));
         gtk_widget_add_css_class(copy_report,"pill");
         g_signal_connect_data(copy_report,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){
