@@ -215,6 +215,33 @@ fn privileged(args:&[&str],input:Option<&str>)->Result<String,String>{
     if let Some(data)=input{if let Some(mut stdin)=child.stdin.take(){stdin.write_all(data.as_bytes()).map_err(|e|e.to_string())?;}}
     let out=child.wait_with_output().map_err(|e|e.to_string())?;if out.status.success(){Ok(output_text(&out))}else{Err({let message=String::from_utf8_lossy(&out.stderr).trim().to_string();if message.is_empty(){"Authentication cancelled or command failed".into()}else{message}})}
 }
+
+fn install_packages(packages:&[String])->Result<(),String>{
+    if packages.is_empty(){return Ok(());}
+    let mut repository=Vec::new();
+    let mut aur=Vec::new();
+    for package in packages{
+        if !package.chars().all(|c|c.is_ascii_alphanumeric()||"@._+-".contains(c)){return Err(format!("Unsafe package name: {package}"));}
+        if host_command("pacman",&["-Si",package]).status.success(){repository.push(package.clone());}else{aur.push(package.clone());}
+    }
+    if !repository.is_empty(){
+        let mut args=vec!["/usr/bin/pacman","-S","--needed","--noconfirm"];
+        args.extend(repository.iter().map(|p|p.as_str()));
+        privileged(&args,None)?;
+    }
+    if !aur.is_empty(){
+        let helper=if executable_exists("paru"){"paru"}else if executable_exists("yay"){"yay"}else{return Err(format!("These packages are not available in configured pacman repositories: {}. Install paru or yay to use this profile.",aur.join(", ")));};
+        let mut args=vec!["-S","--needed","--noconfirm"];
+        args.extend(aur.iter().map(|p|p.as_str()));
+        let output=host_command(helper,&args);
+        if !output.status.success(){
+            let message=String::from_utf8_lossy(&output.stderr).trim().to_string();
+            return Err(if message.is_empty(){format!("{helper} could not install the AUR packages.")}else{message});
+        }
+    }
+    Ok(())
+}
+
 fn result(ok:bool,message:&str)->String{format!("{{\"ok\":{},\"message\":{}}}",ok,quote(message))}
 fn operate(action:&str,id:usize)->String {
     let Some(p)=PROFILES.get(id) else{return result(false,"Unknown driver profile")};
