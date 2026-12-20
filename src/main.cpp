@@ -18,7 +18,7 @@
 
 namespace {
 constexpr const char* APP_ID = "com.parchlinux.DriverManager";
-struct Profile { guint id{}; std::string category, name, description, module, packages, owned_packages, missing_packages, header_packages; bool installed{}, complete{}, managed{}, module_disabled{}, update_available{}, dkms_ready{true}, headers_identified{true}; };
+struct Profile { guint id{}; std::string category, name, description, module, packages, owned_packages, shared_packages, missing_packages, header_packages; bool installed{}, complete{}, managed{}, module_disabled{}, update_available{}, dkms_ready{true}, headers_identified{true}; };
 struct AppState {
     GtkApplication* app{};
     AdwApplicationWindow* window{};
@@ -197,6 +197,10 @@ std::vector<Profile> parse_profiles(char* raw) {
             JsonArray* packages=json_object_get_array_member(o,"owned_packages");
             for(guint j=0;j<json_array_get_length(packages);++j){if(j)p.owned_packages+=" ";p.owned_packages+=json_array_get_string_element(packages,j);}
         }
+        if(json_object_has_member(o,"shared_packages")){
+            JsonArray* packages=json_object_get_array_member(o,"shared_packages");
+            for(guint j=0;j<json_array_get_length(packages);++j){if(j)p.shared_packages+=" ";p.shared_packages+=json_array_get_string_element(packages,j);}
+        }
         if(json_object_has_member(o,"missing_packages")){
             JsonArray* packages=json_object_get_array_member(o,"missing_packages");
             for(guint j=0;j<json_array_get_length(packages);++j){if(j)p.missing_packages+=" ";p.missing_packages+=json_array_get_string_element(packages,j);}
@@ -213,22 +217,7 @@ std::vector<Profile> parse_profiles(char* raw) {
     return out;
 }
 
-std::string shared_packages_preview(const Profile& selected){
-    std::istringstream selected_stream(selected.owned_packages);
-    std::string package,shared;
-    while(selected_stream>>package){
-        bool used_elsewhere=false;
-        for(const auto& other:state.profiles){
-            if(other.id==selected.id)continue;
-            std::istringstream other_stream(other.packages);
-            std::string required;
-            while(other_stream>>required){if(required==package){used_elsewhere=true;break;}}
-            if(used_elsewhere)break;
-        }
-        if(used_elsewhere){if(!shared.empty())shared+=", ";shared+=package;}
-    }
-    return shared;
-}
+std::string shared_packages_preview(const Profile& selected){return selected.shared_packages;}
 void profile_page(const char* category,const char* title,const char* description,JsonObject* root) {
     GtkWidget* scroll=page_shell();
     GtkWidget* box=GTK_WIDGET(g_object_get_data(G_OBJECT(scroll),"page-box"));
