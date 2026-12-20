@@ -776,3 +776,39 @@ msgstr "یک دستگاه USB وصل کنید و شناسایی سخت‌افز�
 
 msgid "Packages: "
 msgstr "بسته‌ها: "
+
+msgid "Phone"
+msgstr "گوشی"
+
+msgid "Storage"
+msgstr "حافظهٔ ذخیره‌سازی"
+
+msgid "Input"
+msgstr "دستگاه ورودی"
+
+msgid "Camera"
+msgstr "دوربین"
+
+msgid "Printer"
+msgstr "چاپگر"
+
+msgid "Controller"
+msgstr "دستهٔ بازی"
+
+msgid "Hub"
+msgstr "هاب"
+
+msgid "USB Device"
+msgstr "دستگاه USB"
+
+msgid "Update available"
+msgstr "به‌روزرسانی موجود است"
+
+msgid "Update"
+msgstr "به‌روزرسانی"
+
+msgid "Update driver packages?"
+msgstr "بسته‌های درایور به‌روزرسانی شوند؟"
+
+msgid "Only installed packages belonging to this profile will be updated."
+msgstr "فقط بسته‌های نصب‌شدهٔ مربوط به این پروفایل به‌روزرسانی می‌شوند."
