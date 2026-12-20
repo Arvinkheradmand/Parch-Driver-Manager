@@ -24,7 +24,7 @@ fn read_first(paths: &[&str]) -> Option<String> {
     paths.iter().find_map(|path| fs::read_to_string(path).ok())
 }
 
-fn parse_ids(data: &str, usb: bool) -> IdDatabase {
+fn parse_ids(data: &str) -> IdDatabase {
     let mut db = IdDatabase::default();
     let mut current_vendor = String::new();
 
@@ -55,9 +55,9 @@ fn parse_ids(data: &str, usb: bool) -> IdDatabase {
         if id.len() == 4 && id.chars().all(|c| c.is_ascii_hexdigit()) && !name.is_empty() {
             current_vendor = id.to_ascii_lowercase();
             db.vendors.insert(current_vendor.clone(), name.to_owned());
-        } else if !usb {
-            // pci.ids contains class and subclass sections after the device table.
-            // They are intentionally ignored by this vendor/product lookup.
+        } else {
+            // Class sections are not vendors in either database. Clear the
+            // previous vendor so indented class entries cannot be misattributed.
             current_vendor.clear();
         }
     }
@@ -77,7 +77,7 @@ fn pci_database() -> IdDatabase {
             "/usr/share/pci.ids",
             "/var/lib/pciutils/pci.ids",
         ]))
-        .map(|data| parse_ids(&data, false))
+        .map(|data| parse_ids(&data))
         .unwrap_or_default()
 }
 
@@ -91,7 +91,7 @@ fn usb_database() -> IdDatabase {
             "/usr/share/misc/usb.ids",
             "/usr/share/usb.ids",
         ]))
-        .map(|data| parse_ids(&data, true))
+        .map(|data| parse_ids(&data))
         .unwrap_or_default()
 }
 
