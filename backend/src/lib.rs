@@ -15,6 +15,7 @@ const BACKUP_PREFIX: &str = "parch-driver-backup-";
 #[derive(Clone)]
 struct Profile { name: &'static str, description: &'static str, category: &'static str, packages: &'static [&'static str], module: &'static str }
 const PROFILES: &[Profile] = &[
+    Profile{name:"NVIDIA Proprietary (Prebuilt)",description:"Prebuilt NVIDIA kernel module for the standard linux kernel; choose a DKMS profile for other kernel variants",category:"GPU",packages:&["nvidia","nvidia-utils","nvidia-settings"],module:"nvidia"},
     Profile{name:"NVIDIA Open Kernel Modules",description:"Open NVIDIA kernel modules for supported Turing-generation and newer GPUs; requires matching kernel headers",category:"GPU",packages:&["nvidia-open-dkms","nvidia-utils","nvidia-settings"],module:"nvidia"},
     Profile{name:"NVIDIA Proprietary DKMS",description:"Proprietary NVIDIA kernel driver for supported GPUs; requires matching kernel headers",category:"GPU",packages:&["nvidia-dkms","nvidia-utils","nvidia-settings"],module:"nvidia"},
     Profile{name:"NVIDIA Legacy 390xx",description:"Legacy driver branch for older NVIDIA GPUs; compatibility depends on the kernel and repositories",category:"GPU",packages:&["nvidia-390xx-dkms","nvidia-390xx-utils"],module:"nvidia"},
@@ -182,6 +183,8 @@ fn profiles_json(category:&str)->String {
                 p.packages.iter().any(|x|installed.contains(*x))
             } else if p.category=="Network" {
                 p.packages.iter().any(|x|installed.contains(*x))
+            } else if p.name.starts_with("NVIDIA Proprietary (Prebuilt)") {
+                installed.contains("nvidia")
             } else if p.name.starts_with("NVIDIA Open") {
                 installed.contains("nvidia-open-dkms")
             } else if p.name.starts_with("NVIDIA Proprietary") {
