@@ -229,7 +229,10 @@ void profile_page(const char* category,const char* title,const char* description
         adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(hw),description);
         if(devices)for(guint i=0;i<json_array_get_length(devices);++i){
             JsonObject* d=json_array_get_object_element(devices,i);
-            if(member(d,"category","")!=category&&member(d,"function_category","")!=category)continue;
+            const bool matches_category=category==std::string("USB")
+                ? member(d,"category","")=="USB"
+                : member(d,"category","")==category||member(d,"function_category","")==category;
+            if(!matches_category)continue;
             ++device_count;
             const std::string driver=member(d,"driver",_("None"));
             std::string subtitle=std::string(_("Driver in use: "))+driver;
