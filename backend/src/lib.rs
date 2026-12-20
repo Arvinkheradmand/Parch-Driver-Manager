@@ -623,8 +623,15 @@ fn installed_package_conflicts(packages: &[String], installed: &HashSet<String>)
 
 fn resolve_package_plan(action: &str, profile: &Profile) -> Result<(Vec<String>, Vec<String>), String> {
     let installed = installed_packages();
-    if profile.name.starts_with("NVIDIA") && (action == "install" || action == "remove") {
+    if profile.name.starts_with("NVIDIA") && action == "install" {
         validate_nvidia_post_transaction(action)?;
+    }
+    if profile.name.starts_with("NVIDIA") && action == "remove" {
+        let another_driver_remains = ["nvidia-dkms", "nvidia-open-dkms", "nvidia"].iter()
+            .any(|package| installed.contains(*package) && !profile.packages.contains(package));
+        if !another_driver_remains {
+            validate_nvidia_post_transaction(action)?;
+        }
     }
     if action == "install" && profile.name.starts_with("NVIDIA") {
         let alternatives = ["nvidia-dkms", "nvidia-open-dkms", "nvidia"];
