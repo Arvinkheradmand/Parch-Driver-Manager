@@ -890,3 +890,12 @@ msgstr "این بسته از مخزن کاربران آرچ (AUR) است. پیش
 
 msgid "Open AUR page"
 msgstr "بازکردن صفحه AUR"
+
+msgid "Required packages will be installed and their network services enabled. Network connectivity may be affected."
+msgstr "بسته‌های موردنیاز نصب و سرویس‌های شبکه آن‌ها فعال می‌شوند. ممکن است اتصال شبکه تحت تأثیر قرار بگیرد."
+
+msgid "Required packages will be installed and PipeWire user services activated. Audio playback may restart."
+msgstr "بسته‌های موردنیاز نصب و سرویس‌های کاربری PipeWire فعال می‌شوند. ممکن است پخش صدا دوباره راه‌اندازی شود."
+
+msgid "Required packages will be installed and bluetooth.service enabled."
+msgstr "بسته‌های موردنیاز نصب و سرویس bluetooth.service فعال می‌شود."
