@@ -1040,3 +1040,15 @@ msgstr "هیچ نسخه پشتیبانی مطابق جست‌وجو پیدا ن�
 
 msgid "Hardware driver and firmware management for Parch GNU/Linux."
 msgstr "مدیریت درایورهای سخت‌افزار و میان‌افزار در پارچ گنو/لینوکس"
+
+msgid "Cancel queued"
+msgstr "لغو عملیات در صف"
+
+msgid "Cancel all queued package transactions"
+msgstr "لغو تمام تراکنش‌های بسته در صف"
+
+msgid "queued package operation cancelled"
+msgstr "عملیات بسته در صف لغو شد"
+
+msgid "queued package operations cancelled"
+msgstr "عملیات‌های بسته در صف لغو شدند"
