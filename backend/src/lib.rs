@@ -56,9 +56,16 @@ fn valid_package_name(name:&str)->bool {
         && name.chars().all(|c|c.is_ascii_alphanumeric()||"@._+-".contains(c))
 }
 fn package_shared_with_installed_profile(target_id:usize,pkg:&str,installed:&HashSet<String>)->bool {
+    let Some(target)=PROFILES.get(target_id) else{return false};
     PROFILES.iter().enumerate().any(|(other_id,other)| {
-        other_id!=target_id && other.packages.iter().any(|other_pkg|*other_pkg==pkg)
-            && other.packages.iter().any(|other_pkg|*other_pkg!=pkg&&installed.contains(*other_pkg))
+        other_id!=target_id
+            && other.packages.contains(&pkg)
+            // A profile is considered installed only when one of its packages
+            // unique to that profile is present. Shared dependencies alone do
+            // not prove that the other profile is installed.
+            && other.packages.iter().any(|other_pkg| {
+                !target.packages.contains(other_pkg) && installed.contains(*other_pkg)
+            })
     })
 }
 fn packages_json(pkgs:&[&str])->String { pkgs.iter().map(|p|quote(p)).collect::<Vec<_>>().join(",") }
@@ -395,11 +402,16 @@ mod tests {
 
     #[test]
     fn shared_profile_packages_are_protected() {
-        let installed=HashSet::from(["bluez".to_string(),"bluez-utils".to_string(),"blueman".to_string()]);
-        let bluez_profile=PROFILES.iter().position(|p|p.name=="BlueZ + KDE Bluedevil").unwrap();
-        assert!(package_shared_with_installed_profile(bluez_profile,"bluez",&installed));
-        assert!(package_shared_with_installed_profile(bluez_profile,"bluez-utils",&installed));
-        assert!(!package_shared_with_installed_profile(bluez_profile,"bluedevil",&installed));
+        let kde_profile=PROFILES.iter().position(|p|p.name=="BlueZ + KDE Bluedevil").unwrap();
+        let blueman_installed=HashSet::from(["bluez".to_string(),"bluez-utils".to_string(),"blueman".to_string()]);
+        assert!(package_shared_with_installed_profile(kde_profile,"bluez",&blueman_installed));
+        assert!(package_shared_with_installed_profile(kde_profile,"bluez-utils",&blueman_installed));
+        // bluedevil belongs to the Parch meta-profile too, but that profile
+        // is not installed merely because common BlueZ dependencies exist.
+        assert!(!package_shared_with_installed_profile(kde_profile,"bluedevil",&blueman_installed));
+
+        let parch_installed=HashSet::from(["bluez".to_string(),"bluez-utils".to_string(),"parch-bluetooth".to_string()]);
+        assert!(package_shared_with_installed_profile(kde_profile,"bluedevil",&parch_installed));
     }
 
     #[test]
