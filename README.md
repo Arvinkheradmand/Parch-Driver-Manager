@@ -75,6 +75,7 @@ The application deliberately keeps four different data sources separate:
 - **Firmware packages:** required firmware names come from module metadata. Existing files are checked on the host, and missing files are looked up in the pacman file database. A suggested package is not installed until the user reviews the resolved pacman transaction.
 - **Package availability:** package names are checked against the configured pacman repositories and dependency plans are resolved by pacman. Known AUR-only driver profiles are labeled separately and link to their PKGBUILD for manual review; the application does not build or install AUR packages.
 - **Package conflicts:** the planner checks resolved packages against installed-package conflict and replacement metadata. Transactions that could replace installed packages are blocked for manual resolution rather than silently accepting removals.
+- **Shared profile packages:** removing a driver profile preserves packages still used by another installed profile. Dependency removal is never cascaded.
 - **Partial-upgrade protection:** individual package installations are blocked when pacman reports pending system upgrades. Complete a full system upgrade before installing a driver profile.
 - **DKMS readiness:** driver profiles that require DKMS include the matching running-kernel headers package in the reviewed installation plan when it can be identified.
 
