@@ -32,6 +32,7 @@ struct AppState {
     std::vector<AdwActionRow*> sidebar_rows;
     std::array<std::string,7> sidebar_subtitles;
     bool busy{};
+    bool database_update_running{};
     guint pulse_id{};
     std::string logs;
 };
@@ -74,6 +75,35 @@ void show_result(char* raw,const std::string& success_prefix) {
 }
 void refresh_all();
 void refresh_backups();
+void update_databases_async(bool force) {
+    if (state.database_update_running) return;
+    state.database_update_running = true;
+    std::thread([force]() {
+        char* raw = pdm_database_update_json(force ? 1 : 0);
+        struct UpdateResult { char* raw; };
+        auto* result = new UpdateResult{raw};
+        g_main_context_invoke(nullptr, +[](gpointer data) -> gboolean {
+            auto* result = static_cast<UpdateResult*>(data);
+            state.database_update_running = false;
+            JsonNode* node = parse_json(result->raw);
+            if (node && JSON_NODE_HOLDS_OBJECT(node)) {
+                JsonObject* object = json_node_get_object(node);
+                const bool ok = json_object_get_boolean_member(object, "ok");
+                const bool updated = json_object_get_boolean_member(object, "updated");
+                const std::string message = member(object, "message", _("Database update returned no details"));
+                if (state.window && state.split) {
+                    toast((ok ? std::string(_("Database status: ")) : std::string(_("Database update warning: "))) + message);
+                    if (updated && state.stack) refresh_all();
+                }
+            } else if (state.window && state.split) {
+                toast(_("Unable to read the hardware database update result."));
+            }
+            if (node) json_node_unref(node);
+            delete result;
+            return G_SOURCE_REMOVE;
+        }, result);
+    }).detach();
+}
 void run_async(std::function<char*()> work,const std::string& prefix,bool refresh){
     if(state.busy)return;set_busy(true);g_application_hold(G_APPLICATION(state.app));
     std::thread([work=std::move(work),prefix,refresh](){char* raw=work();struct Result{char* raw;std::string prefix;bool refresh;};auto* data=new Result{raw,prefix,refresh};g_main_context_invoke(nullptr,+[](gpointer ptr)->gboolean{auto* r=static_cast<Result*>(ptr);show_result(r->raw,r->prefix);if(r->refresh)refresh_all();else if(state.backup_list)refresh_backups();delete r;g_application_release(G_APPLICATION(state.app));return G_SOURCE_REMOVE;},data);}).detach();
@@ -375,6 +405,10 @@ void update_sidebar(){
 }
 GtkWidget* settings_menu(){GtkWidget* pop=gtk_popover_new();GtkWidget* box=gtk_box_new(GTK_ORIENTATION_VERTICAL,6);gtk_widget_set_margin_top(box,10);gtk_widget_set_margin_bottom(box,10);gtk_widget_set_margin_start(box,10);gtk_widget_set_margin_end(box,10);
     GtkWidget* theme_label=gtk_label_new(_("Appearance"));align_label_to_start(theme_label);gtk_box_append(GTK_BOX(box),theme_label);
+    GtkWidget* update_database=gtk_button_new_with_label(_("Update hardware databases now"));
+    gtk_widget_add_css_class(update_database,"suggested-action");
+    g_signal_connect(update_database,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){update_databases_async(true);}),nullptr);
+    gtk_box_append(GTK_BOX(box),update_database);
     const std::array<std::pair<const char*,const char*>,3> themes{{{_("System"),"auto"},{_("Light"),"light"},{_("Dark"),"dark"}}};
     for(auto [label,value]:themes){GtkWidget* b=gtk_button_new_with_label(label);gtk_widget_add_css_class(b,"flat");g_signal_connect(b,"clicked",G_CALLBACK(+[](GtkButton* b,gpointer data){save_pref("theme",static_cast<const char*>(data));apply_theme();gtk_popover_popdown(GTK_POPOVER(gtk_widget_get_ancestor(GTK_WIDGET(b),GTK_TYPE_POPOVER)));}),const_cast<char*>(value));gtk_box_append(GTK_BOX(box),b);}
     GtkWidget* divider=gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);gtk_box_append(GTK_BOX(box),divider);GtkWidget* lang=gtk_label_new(_("Language (restart required)"));align_label_to_start(lang);gtk_box_append(GTK_BOX(box),lang);
@@ -388,6 +422,8 @@ void activate(GApplication* app,gpointer){if(state.window){gtk_window_present(GT
     AdwToastOverlay* overlay=ADW_TOAST_OVERLAY(adw_toast_overlay_new());adw_application_window_set_content(state.window,GTK_WIDGET(overlay));state.split=ADW_OVERLAY_SPLIT_VIEW(adw_overlay_split_view_new());adw_overlay_split_view_set_min_sidebar_width(state.split,220);adw_overlay_split_view_set_max_sidebar_width(state.split,280);adw_overlay_split_view_set_show_sidebar(state.split,TRUE);adw_toast_overlay_set_child(overlay,GTK_WIDGET(state.split));
     GtkWidget* sidebar=gtk_box_new(GTK_ORIENTATION_VERTICAL,8);gtk_widget_set_margin_top(sidebar,8);gtk_widget_set_margin_bottom(sidebar,8);gtk_widget_set_margin_start(sidebar,8);gtk_widget_set_margin_end(sidebar,8);GtkWidget* side_header=adw_header_bar_new();GtkWidget* side_title=adw_window_title_new(_("Parch Drivers"),_("Categories"));adw_header_bar_set_title_widget(ADW_HEADER_BAR(side_header),side_title);GtkWidget* side_refresh=gtk_button_new_from_icon_name("view-refresh-symbolic");gtk_widget_add_css_class(side_refresh,"flat");gtk_widget_set_tooltip_text(side_refresh,_("Refresh hardware detection"));g_signal_connect(side_refresh,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){refresh_all();toast(_("Hardware information refreshed"));}),nullptr);adw_header_bar_pack_start(ADW_HEADER_BAR(side_header),side_refresh);gtk_box_append(GTK_BOX(sidebar),side_header);GtkWidget* side_scroll=gtk_scrolled_window_new();gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(side_scroll),GTK_POLICY_NEVER,GTK_POLICY_AUTOMATIC);gtk_widget_set_vexpand(side_scroll,TRUE);build_sidebar();gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(side_scroll),GTK_WIDGET(state.sidebar));gtk_box_append(GTK_BOX(sidebar),side_scroll);adw_overlay_split_view_set_sidebar(state.split,sidebar);
     GtkWidget* content=gtk_box_new(GTK_ORIENTATION_VERTICAL,0);GtkWidget* header=adw_header_bar_new();GtkWidget* title=adw_window_title_new(_("Select a Category"),_("Parch Driver Manager"));state.content_title=ADW_WINDOW_TITLE(title);adw_header_bar_set_title_widget(ADW_HEADER_BAR(header),title);GtkWidget* toggle=gtk_button_new_from_icon_name("sidebar-show-symbolic");gtk_widget_add_css_class(toggle,"flat");g_signal_connect(toggle,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){adw_overlay_split_view_set_show_sidebar(state.split,!adw_overlay_split_view_get_show_sidebar(state.split));}),nullptr);adw_header_bar_pack_start(ADW_HEADER_BAR(header),toggle);GtkWidget* menu=gtk_menu_button_new();gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(menu),"open-menu-symbolic");gtk_menu_button_set_popover(GTK_MENU_BUTTON(menu),settings_menu());adw_header_bar_pack_end(ADW_HEADER_BAR(header),menu);gtk_box_append(GTK_BOX(content),header);state.progress=GTK_PROGRESS_BAR(gtk_progress_bar_new());gtk_widget_set_visible(GTK_WIDGET(state.progress),FALSE);gtk_box_append(GTK_BOX(content),GTK_WIDGET(state.progress));state.stack=GTK_STACK(gtk_stack_new());gtk_stack_set_transition_type(state.stack,GTK_STACK_TRANSITION_TYPE_CROSSFADE);gtk_stack_set_transition_duration(state.stack,200);gtk_widget_set_vexpand(GTK_WIDGET(state.stack),TRUE);gtk_box_append(GTK_BOX(content),GTK_WIDGET(state.stack));adw_overlay_split_view_set_content(state.split,content);refresh_all();gtk_list_box_select_row(state.sidebar,gtk_list_box_get_row_at_index(state.sidebar,0));gtk_window_present(GTK_WINDOW(state.window));
+    update_databases_async(false);
+    g_timeout_add_seconds(3600,+[](gpointer)->gboolean{update_databases_async(false);return G_SOURCE_CONTINUE;},nullptr);
 }
 void apply_css(){GtkCssProvider* css=gtk_css_provider_new();gtk_css_provider_load_from_data(css,".navigation-sidebar row { min-height:48px; padding:6px 12px; border-radius:8px; margin:2px 6px; } .navigation-sidebar row label.title { font-weight:600; font-size:0.95em; } .navigation-sidebar row label.subtitle { font-size:0.8em; opacity:0.7; } .navigation-sidebar row image { opacity:0.85; } .success-icon { color:@success_color; } .warning-icon { color:@warning_color; } .error-icon { color:@error_color; } .card { background:@card_bg_color; border-radius:12px; padding:4px; border:1px solid @card_shade_color; } .status-badge { padding:2px 8px; border-radius:12px; font-size:0.8em; font-weight:600; } .pill { border-radius:9999px; padding:4px 16px; font-weight:600; } .driver-actions { min-width:0; } .driver-actions > flowboxchild { padding:0; }",-1);gtk_style_context_add_provider_for_display(gdk_display_get_default(),GTK_STYLE_PROVIDER(css),GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);g_object_unref(css);}
 }
