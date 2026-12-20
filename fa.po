@@ -632,3 +632,84 @@ msgstr "اطلاعات بیشتری درباره درایور در دسترس ن
 
 msgid "The device alias could not be resolved by the running kernel."
 msgstr "برای شناسه این دستگاه، ماژولی در کرنل فعلی پیدا نشد."
+
+msgid "All Devices"
+msgstr "همه دستگاه‌ها"
+
+msgid "Kernel & DKMS"
+msgstr "کرنل و DKMS"
+
+msgid "Complete Hardware Inventory"
+msgstr "فهرست کامل سخت‌افزار"
+
+msgid "Kernel packages, modules and firmware"
+msgstr "بسته‌های کرنل، ماژول‌ها و میان‌افزار"
+
+msgid "PCI and USB devices discovered from the host system."
+msgstr "دستگاه‌های PCI و USB شناسایی‌شده در سیستم میزبان."
+
+msgid "No hardware devices detected"
+msgstr "هیچ سخت‌افزاری شناسایی نشد"
+
+msgid "The host hardware inventory could not be read."
+msgstr "خواندن فهرست سخت‌افزار سیستم میزبان ممکن نشد."
+
+msgid "Running Kernel"
+msgstr "کرنل در حال اجرا"
+
+msgid "Kernel Version"
+msgstr "نسخه کرنل"
+
+msgid "Kernel Modules Directory"
+msgstr "پوشه ماژول‌های کرنل"
+
+msgid "Kernel Headers"
+msgstr "هدرهای کرنل"
+
+msgid "Headers package detected"
+msgstr "بسته هدر شناسایی شد"
+
+msgid "No kernel headers package detected"
+msgstr "بسته هدر کرنل پیدا نشد"
+
+msgid "DKMS"
+msgstr "DKMS"
+
+msgid "DKMS is installed"
+msgstr "DKMS نصب شده است"
+
+msgid "DKMS is not installed"
+msgstr "DKMS نصب نشده است"
+
+msgid "DKMS Status"
+msgstr "وضعیت DKMS"
+
+msgid "Installed Kernel Packages"
+msgstr "بسته‌های کرنل نصب‌شده"
+
+msgid "Installed Firmware Packages"
+msgstr "بسته‌های Firmware نصب‌شده"
+
+msgid "No kernel packages were found through pacman."
+msgstr "هیچ بسته کرنلی در pacman پیدا نشد."
+
+msgid "No linux-firmware packages were detected."
+msgstr "هیچ بسته linux-firmware شناسایی نشد."
+
+msgid "Boot Images"
+msgstr "تصاویر راه‌اندازی"
+
+msgid "No matching kernel or initramfs image was found in /boot."
+msgstr "تصویر کرنل یا initramfs در مسیر /boot پیدا نشد."
+
+msgid "Revision"
+msgstr "بازبینی"
+
+msgid "Driver: "
+msgstr "درایور: "
+
+msgid "DKMS available"
+msgstr "DKMS در دسترس است"
+
+msgid "DKMS not installed"
+msgstr "DKMS نصب نشده است"
