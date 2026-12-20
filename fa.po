@@ -737,3 +737,6 @@ msgstr "بسته نصب شود؟"
 
 msgid "Install firmware package: "
 msgstr "نصب بسته Firmware: "
+
+msgid "Search devices, IDs or drivers"
+msgstr "جست‌وجوی دستگاه، شناسه یا درایور"
