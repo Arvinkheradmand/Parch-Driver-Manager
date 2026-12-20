@@ -116,7 +116,16 @@ jobs:
           status=$?
           set -e
           test "$status" -eq 0 -o "$status" -eq 124 -o "$status" -eq 137
+          runuser -u builder -- makepkg --noconfirm --nodeps --cleanbuild
+          test -f /workspace/parch-driver-manager-2.0.0-1-x86_64.pkg.tar.zst
           ARCH
+      - name: Upload Arch Linux package
+        uses: actions/upload-artifact@v4
+        with:
+          name: parch-driver-manager-archlinux-x86_64
+          path: parch-driver-manager-2.0.0-1-x86_64.pkg.tar.zst
+          if-no-files-found: error
+          retention-days: 14
 
   package-metadata:
     name: Arch package recipe validation
