@@ -251,6 +251,11 @@ fn usb_devices(db: &IdDatabase, bluetooth_active: bool, rfkill_status: &str) -> 
         } else {
             device_category
         };
+        let mut all_categories = categories.clone();
+        if category != "Other" && !all_categories.iter().any(|item| item == category) {
+            all_categories.insert(0, category.to_owned());
+        }
+        let categories_json = all_categories.iter().map(|item| quote(item)).collect::<Vec<_>>().join(",");
 
         let vendor_name = db.vendors.get(&vendor).cloned().unwrap_or_else(|| format!("Vendor {vendor}"));
         let product_name = if !product.is_empty() {
@@ -273,11 +278,11 @@ fn usb_devices(db: &IdDatabase, bluetooth_active: bool, rfkill_status: &str) -> 
             String::new()
         };
         devices.push(format!(
-            "{{\"bus\":\"USB\",\"pci\":\"\",\"address\":{},\"vendor_id\":{},\"device_id\":{},\"revision\":{},\"device_class\":{},\"modalias\":{},\"driver\":{},\"driver_bound\":{},\"category\":{},\"name\":{},\"interfaces\":[{}]{} }}",
+            "{{\"bus\":\"USB\",\"pci\":\"\",\"address\":{},\"vendor_id\":{},\"device_id\":{},\"revision\":{},\"device_class\":{},\"modalias\":{},\"driver\":{},\"driver_bound\":{},\"category\":{},\"categories\":[{}],\"name\":{},\"interfaces\":[{}]{} }}",
             quote(&address), quote(&vendor), quote(&device), quote(&revision),
             quote(&device_class), quote(&modalias),
             if driver.is_empty() { "null".to_owned() } else { quote(&driver) },
-            !driver.is_empty(), quote(category), quote(&name), interface_json.join(","), bluetooth_fields
+            !driver.is_empty(), quote(category), categories_json, quote(&name), interface_json.join(","), bluetooth_fields
         ));
     }
 
