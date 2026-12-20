@@ -694,7 +694,16 @@ fn operate(action:&str,id:usize)->String {
             if action=="update"{packages.retain(|package|installed.contains(package));}
             else{packages.retain(|package|!installed.contains(package));}
             let newly_installed=if action=="install"{packages.clone()}else{Vec::new()};
+            let newly_owned:Vec<String>=newly_installed.iter().filter(|package|profile.packages.contains(&package.as_str())).cloned().collect();
             if let Err(error)=install_packages(&packages){return result(false,&error);}
+            if action=="install"&&!newly_owned.is_empty(){
+                if let Err(error)=add_profile_owned_packages(id,&newly_owned){
+                    let rollback=rollback_new_packages(&newly_installed);
+                    if rollback.is_ok()&&!newly_owned.is_empty(){let _=remove_profile_owned_packages(id,&newly_owned);}
+                    let suffix=if rollback.is_ok(){" Newly installed packages were rolled back."}else{" WARNING: package rollback failed and ownership could not be recorded."};
+                    return result(false,&format!("Unable to save profile package ownership: {error}.{suffix}"));
+                }
+            }
             if install_prime{
                 if let Err(error)=mark_nvidia_prime_managed(){
                     let rollback=rollback_new_packages(&newly_installed);
@@ -707,18 +716,21 @@ fn operate(action:&str,id:usize)->String {
                 if profile.packages.iter().any(|p|p.contains("dkms")){
                     if !host_path_exists(&format!("/usr/lib/modules/{kernel}/build")){
                         let rollback=if action=="install"{rollback_new_packages(&newly_installed)}else{Ok(())};
+                        if action=="install"&&rollback.is_ok()&&!newly_owned.is_empty(){let _=remove_profile_owned_packages(id,&newly_owned);}
                         if install_prime{clear_nvidia_prime_managed();}
                         let suffix=if action=="install"&&rollback.is_ok(){" Newly installed packages were rolled back."}else if action=="install"{" WARNING: package rollback failed."}else{" Existing packages were retained."};
                         return result(false,&format!("The running kernel {kernel} has no build tree for DKMS.{suffix}"));
                     }
                     if !executable_exists("dkms"){
                         let rollback=if action=="install"{rollback_new_packages(&newly_installed)}else{Ok(())};
+                        if action=="install"&&rollback.is_ok()&&!newly_owned.is_empty(){let _=remove_profile_owned_packages(id,&newly_owned);}
                         if install_prime{clear_nvidia_prime_managed();}
                         let suffix=if action=="install"&&rollback.is_ok(){" Newly installed packages were rolled back."}else if action=="install"{" WARNING: package rollback failed."}else{" Existing packages were retained."};
                         return result(false,&format!("The DKMS command is unavailable.{suffix}"));
                     }
                     if let Err(error)=privileged(&["/usr/bin/dkms","autoinstall","-k",&kernel],None){
                         let rollback=if action=="install"{rollback_new_packages(&newly_installed)}else{Ok(())};
+                        if action=="install"&&rollback.is_ok()&&!newly_owned.is_empty(){let _=remove_profile_owned_packages(id,&newly_owned);}
                         if install_prime{clear_nvidia_prime_managed();}
                         let suffix=if action=="install"&&rollback.is_ok(){" Newly installed packages were rolled back."}else if action=="install"{" WARNING: automatic package rollback failed."}else{" Existing packages were retained."};
                         return result(false,&format!("DKMS build failed: {error}.{suffix}"));
@@ -726,6 +738,7 @@ fn operate(action:&str,id:usize)->String {
                 }
                 if let Err(error)=configure_nvidia(){
                     let rollback=if action=="install"{rollback_new_packages(&newly_installed)}else{Ok(())};
+                        if action=="install"&&rollback.is_ok()&&!newly_owned.is_empty(){let _=remove_profile_owned_packages(id,&newly_owned);}
                     if install_prime{clear_nvidia_prime_managed();}
                     let suffix=if action=="install"&&rollback.is_ok(){" Newly installed packages were rolled back."}else if action=="install"{" WARNING: automatic package rollback failed."}else{" Existing packages were retained."};
                     return result(false,&format!("Graphics boot configuration failed: {error}.{suffix}"));
