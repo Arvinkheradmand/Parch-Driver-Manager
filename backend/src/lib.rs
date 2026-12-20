@@ -117,11 +117,18 @@ fn profile_service_units(profile: &Profile, package_scope: &[String]) -> Vec<(&'
 }
 
 fn service_is_enabled(unit: &str, user: bool) -> bool {
-    if user {
-        host_command("systemctl", &["--user", "is-enabled", unit]).status.success()
+    let output = if user {
+        host_command("systemctl", &["--user", "is-enabled", unit])
     } else {
-        host_command("systemctl", &["is-enabled", unit]).status.success()
+        host_command("systemctl", &["is-enabled", unit])
+    };
+    if !output.status.success() {
+        return false;
     }
+    matches!(
+        output_text(&output).as_str(),
+        "enabled" | "enabled-runtime" | "linked" | "linked-runtime" | "alias"
+    )
 }
 
 fn service_is_active(unit: &str, user: bool) -> bool {
