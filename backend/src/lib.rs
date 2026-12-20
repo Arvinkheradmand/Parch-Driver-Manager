@@ -131,6 +131,86 @@ fn system_json_from(raw:&str)->String {
     format!("{{\"cpu\":{},\"memory\":{},\"hostname\":{},\"os\":{},\"kernel\":{},\"kernel_flavor\":{},\"session\":{},\"vendor\":{},\"model\":{},\"chassis\":{},\"secure_boot\":{},\"hybrid_graphics\":{}}}",
         quote(&cpu),quote(&mem),quote(&host),quote(&os),quote(&kernel),quote(kernel_flavor),quote(&session),quote(&vendor),quote(&model),quote(&chassis),secure,hybrid)
 }
+
+fn valid_modalias(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 512
+        && value.chars().all(|character| character.is_ascii_alphanumeric() || ":_.*-".contains(character))
+}
+
+fn firmware_exists(name: &str) -> bool {
+    if name.is_empty() || name.starts_with('/') || name.split('/').any(|part| part == ".." || part.is_empty()) {
+        return false;
+    }
+    let roots = if std::env::var_os("FLATPAK_ID").is_some() {
+        vec!["/run/host/usr/lib/firmware", "/run/host/lib/firmware"]
+    } else {
+        vec!["/usr/lib/firmware", "/lib/firmware"]
+    };
+    roots.iter().any(|root| Path::new(root).join(name).is_file())
+}
+
+fn package_owner(path: &str) -> String {
+    if path.is_empty() { return String::new(); }
+    let output = host_command("pacman", &["-Qo", "--quiet", path]);
+    if output.status.success() { output_text(&output) } else { String::new() }
+}
+
+fn device_details_json(modalias: &str) -> String {
+    if !valid_modalias(modalias) {
+        return format!("{{\"ok\":false,\"message\":{}}}", quote("Invalid hardware modalias"));
+    }
+    let output = host_command("modprobe", &["-R", modalias]);
+    if !output.status.success() {
+        let detail = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        return format!(
+            "{{\"ok\":true,\"modalias\":{},\"kernel\":{},\"candidates\":[],\"message\":{}}}",
+            quote(modalias), quote(&host_file_text("/proc/sys/kernel/osrelease")),
+            quote(if detail.is_empty() { "No installed kernel module alias matched this device" } else { &detail })
+        );
+    }
+
+    let loaded = command_text("lsmod", &[]);
+    let mut candidates = Vec::new();
+    for module in output_text(&output).lines().map(str::trim).filter(|name| {
+        !name.is_empty() && name.chars().all(|character| character.is_ascii_alphanumeric() || "_-".contains(character))
+    }).take(24) {
+        let is_loaded = loaded.lines().any(|line| line.split_whitespace().next() == Some(module));
+        let module_file = command_text("modinfo", &["-n", module]);
+        let owner = package_owner(&module_file);
+        let firmware_output = host_command("modinfo", &["-F", "firmware", module]);
+        let mut firmware = Vec::new();
+        if firmware_output.status.success() {
+            for item in String::from_utf8_lossy(&firmware_output.stdout).lines().map(str::trim).filter(|item| !item.is_empty()).take(32) {
+                let available = firmware_exists(item);
+                let file_path = if available {
+                    if std::env::var_os("FLATPAK_ID").is_some() {
+                        format!("/run/host/usr/lib/firmware/{item}")
+                    } else {
+                        format!("/usr/lib/firmware/{item}")
+                    }
+                } else {
+                    String::new()
+                };
+                let firmware_owner = if file_path.is_empty() { String::new() } else { package_owner(&file_path) };
+                firmware.push(format!(
+                    "{{\"file\":{},\"available\":{},\"package\":{}}}",
+                    quote(item), available, quote(&firmware_owner)
+                ));
+            }
+        }
+        candidates.push(format!(
+            "{{\"module\":{},\"loaded\":{},\"module_file\":{},\"package\":{},\"firmware\":[{}]}}",
+            quote(module), is_loaded, quote(&module_file), quote(&owner), firmware.join(",")
+        ));
+    }
+    format!(
+        "{{\"ok\":true,\"modalias\":{},\"kernel\":{},\"candidates\":[{}],\"message\":{}}}",
+        quote(modalias), quote(&host_file_text("/proc/sys/kernel/osrelease")),
+        candidates.join(","), quote(if candidates.is_empty() { "No installed kernel module alias matched this device" } else { "Candidates are derived from the running kernel's module alias database" })
+    )
+}
+
 fn hardware_json()->String{hardware_json_from(&get_lspci())}
 fn gpu_json()->String{gpu_json_from(&get_lspci())}
 fn system_json()->String{system_json_from(&get_lspci())}
@@ -627,6 +707,7 @@ fn c_string(s:String)->*mut c_char{CString::new(s.replace('\0',"")).map(CString:
 unsafe fn arg<'a>(p:*const c_char)->&'a str{if p.is_null(){""}else{CStr::from_ptr(p).to_str().unwrap_or("")}}
 #[no_mangle] pub extern "C" fn pdm_free_string(p:*mut c_char){if !p.is_null(){unsafe{drop(CString::from_raw(p));}}}
 #[no_mangle] pub extern "C" fn pdm_snapshot_json()->*mut c_char{c_string(snapshot())}
+#[no_mangle] pub unsafe extern "C" fn pdm_device_details_json(modalias:*const c_char)->*mut c_char{c_string(device_details_json(arg(modalias)))}
 #[no_mangle] pub extern "C" fn pdm_database_update_json(force:u8)->*mut c_char{c_string(database::refresh_json(force!=0))}
 #[no_mangle] pub unsafe extern "C" fn pdm_profiles_json(category:*const c_char)->*mut c_char{c_string(profiles_json(arg(category)))}
 #[no_mangle] pub unsafe extern "C" fn pdm_operation_plan_json(action:*const c_char,id:u32)->*mut c_char{c_string(operation_plan(arg(action),id as usize))}
