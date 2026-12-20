@@ -643,6 +643,42 @@ fn operate(action: &str, id: usize, token: &str) -> String {
     result(false, "Unsupported operation")
 }
 
+fn dkms_rebuild_json() -> String {
+    let installed = installed_packages();
+    if !installed.contains("dkms") {
+        return result(false, "DKMS is not installed. Install it from the official repositories first.");
+    }
+    let kernel = host_file_text("/proc/sys/kernel/osrelease").trim().to_owned();
+    let header_package = if kernel.contains("-rt-lts") {
+        "linux-rt-lts-headers"
+    } else if kernel.contains("-rt") {
+        "linux-rt-headers"
+    } else if kernel.contains("-lts") {
+        "linux-lts-headers"
+    } else if kernel.contains("-zen") {
+        "linux-zen-headers"
+    } else if kernel.contains("-hardened") {
+        "linux-hardened-headers"
+    } else {
+        "linux-headers"
+    };
+    if !installed.contains(header_package) {
+        return result(false, &format!("The matching kernel headers package ({header_package}) is not installed. Install it before rebuilding DKMS modules."));
+    }
+    let before = command_text("dkms", &["status"]);
+    if before.trim().is_empty() {
+        return result(true, "No DKMS modules are registered for rebuilding.");
+    }
+    if let Err(error) = privileged(&["/usr/bin/dkms", "autoinstall"], None) {
+        return result(false, &format!("DKMS rebuild failed: {error}"));
+    }
+    let after = command_text("dkms", &["status"]);
+    if after.trim().is_empty() {
+        return result(false, "DKMS returned success but no module status could be verified.");
+    }
+    result(true, &format!("DKMS autoinstall completed for kernel {kernel}.\n{after}"))
+}
+
 fn backup_dir()->PathBuf{std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(||PathBuf::from("/tmp")).join("ParchDriverBackups")}
 fn sync_file(path: &Path) -> Result<(), String> {
     let file = OpenOptions::new().write(true).open(path).map_err(|error| error.to_string())?;
@@ -891,6 +927,7 @@ unsafe fn arg<'a>(p:*const c_char)->&'a str{if p.is_null(){""}else{CStr::from_pt
 #[no_mangle] pub unsafe extern "C" fn pdm_operation_plan_json(action:*const c_char,id:u32)->*mut c_char{c_string(operation_plan(arg(action),id as usize))}
 #[no_mangle] pub unsafe extern "C" fn pdm_package_plan_json(package:*const c_char)->*mut c_char{c_string(package_plan(arg(package)))}
 #[no_mangle] pub unsafe extern "C" fn pdm_package_commit_json(package:*const c_char,token:*const c_char)->*mut c_char{c_string(package_commit(arg(package),arg(token)))}
+#[no_mangle] pub extern "C" fn pdm_dkms_rebuild_json()->*mut c_char{c_string(dkms_rebuild_json())}
 #[no_mangle] pub unsafe extern "C" fn pdm_operation_commit_json(action:*const c_char,id:u32,token:*const c_char)->*mut c_char{c_string(operate(arg(action),id as usize,arg(token)))}
 #[no_mangle] pub extern "C" fn pdm_backup_create_json()->*mut c_char{c_string(backup_create())}
 #[no_mangle] pub extern "C" fn pdm_backup_list_json()->*mut c_char{c_string(backup_list())}
