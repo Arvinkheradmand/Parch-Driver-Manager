@@ -318,8 +318,10 @@ void profile_page(const char* category,const char* title,const char* description
         for(const auto& profile:state.profiles){
             if(profile.category!=category)continue;
             GtkWidget* row=adw_action_row_new();
-            adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row),profile.name.c_str());
-            std::string subtitle=profile.description+" • "+_("Packages: ")+profile.packages+(profile.installed?std::string(" • ")+_("Installed"):"")+(profile.update_available?std::string(" • ")+_("Update available"):"");
+            const char* profile_title=gettext(profile.name.c_str());
+            const char* profile_description=gettext(profile.description.c_str());
+            adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row),profile_title);
+            std::string subtitle=std::string(profile_description)+" • "+_("Packages: ")+profile.packages+(profile.installed?std::string(" • ")+_("Installed"):"")+(profile.update_available?std::string(" • ")+_("Update available"):"");
             adw_action_row_set_subtitle(ADW_ACTION_ROW(row),subtitle.c_str());
             GtkWidget* actions=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
             gtk_widget_set_valign(actions,GTK_ALIGN_CENTER);
