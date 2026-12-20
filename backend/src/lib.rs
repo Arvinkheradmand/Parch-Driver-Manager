@@ -800,16 +800,20 @@ fn operate(action:&str,id:usize)->String {
                 return result(false,&format!("Packages were removed, but the profile ownership record could not be updated: {error}"));
             }
         }
-        if profile.category=="Network"&&action!="remove"{
+        if profile.category=="Network"{
             let now_installed=installed_packages();
-            if now_installed.contains("networkmanager"){
-                if let Err(error)=privileged(&["/usr/bin/systemctl","enable","--now","NetworkManager.service"],None){
-                    return result(false,&format!("Network packages were installed, but NetworkManager could not be enabled: {error}"));
-                }
-            }
-            if now_installed.contains("iwd"){
-                if let Err(error)=privileged(&["/usr/bin/systemctl","enable","--now","iwd.service"],None){
-                    return result(false,&format!("Network packages were installed, but iwd could not be enabled: {error}"));
+            for (package,unit) in [("networkmanager","NetworkManager.service"),("iwd","iwd.service")]{
+                if now_installed.contains(package){
+                    if let Err(error)=privileged(&["/usr/bin/systemctl","enable","--now",unit],None){
+                        return result(false,&format!("Network packages were updated, but {unit} could not be enabled: {error}"));
+                    }
+                }else if action=="remove"{
+                    if host_command("systemctl",&["is-active",unit]).status.success(){
+                        if let Err(error)=privileged(&["/usr/bin/systemctl","stop",unit],None){
+                            return result(false,&format!("Network packages were removed, but {unit} could not be stopped: {error}"));
+                        }
+                    }
+                    let _=privileged(&["/usr/bin/systemctl","disable",unit],None);
                 }
             }
         }
