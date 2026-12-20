@@ -50,6 +50,7 @@ jobs:
           test -f stage/usr/share/applications/com.parchlinux.DriverManager.desktop
           test -f stage/usr/share/metainfo/com.parchlinux.DriverManager.metainfo.xml
           test -f stage/usr/share/glib-2.0/schemas/com.parchlinux.driver-manager.gschema.xml
+          test -f stage/usr/share/licenses/ParchDriverManager/LICENSE
           ldd stage/usr/bin/parch-driver-manager | tee /tmp/pdm-ldd.txt
           if grep -q 'not found' /tmp/pdm-ldd.txt; then exit 1; fi
       - name: GTK desktop startup smoke test
@@ -103,6 +104,7 @@ jobs:
           cmake --build build-arch --parallel 2
           DESTDIR=/workspace/stage-arch cmake --install build-arch
           test -x /workspace/stage-arch/usr/bin/parch-driver-manager
+          test -f /workspace/stage-arch/usr/share/licenses/ParchDriverManager/LICENSE
           set +e
           timeout --signal=TERM --kill-after=5s 20s \
             xvfb-run -a dbus-run-session -- \
