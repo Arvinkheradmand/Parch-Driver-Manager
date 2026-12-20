@@ -266,12 +266,68 @@ fn hardware_json_from(raw:&str)->String {
     }
     legacy_hardware_json_from(raw)
 }
-fn gpu_json_from(raw:&str)->String { let mut vendors=Vec::new();let mut models=Vec::new();
-    for line in raw.lines(){let l=line.to_ascii_lowercase();if !(l.contains("vga compatible controller")||l.contains("3d controller")||l.contains("display controller")){continue;}
-        let v=if l.contains("nvidia")||l.contains("[10de:"){"NVIDIA"}else if l.contains("intel")||l.contains("[8086:"){"Intel"}else if l.contains("amd")||l.contains("ati")||l.contains("[1002:"){"AMD"}else{""};
-        if !v.is_empty()&&!vendors.contains(&v){vendors.push(v);} let name=line.split_once(": ").map(|x|x.1.split('[').next().unwrap_or("").trim()).unwrap_or("");if !name.is_empty(){models.push(name.to_string());}
+fn gpu_json_from(raw: &str, devices_json: &str) -> String {
+    let mut vendors = Vec::new();
+    let mut models = Vec::new();
+    for line in raw.lines() {
+        let lower = line.to_ascii_lowercase();
+        if !(lower.contains("vga compatible controller")
+            || lower.contains("3d controller")
+            || lower.contains("display controller"))
+        {
+            continue;
+        }
+        let vendor = if lower.contains("nvidia") || lower.contains("[10de:") {
+            "NVIDIA"
+        } else if lower.contains("intel") || lower.contains("[8086:") {
+            "Intel"
+        } else if lower.contains("amd") || lower.contains("ati") || lower.contains("[1002:") {
+            "AMD"
+        } else {
+            ""
+        };
+        if !vendor.is_empty() && !vendors.contains(&vendor) {
+            vendors.push(vendor);
+        }
+        let name = line.split_once(": ").map(|value| value.1.split('[').next().unwrap_or("").trim()).unwrap_or("");
+        if !name.is_empty() && !models.iter().any(|model| model == name) {
+            models.push(name.to_owned());
+        }
     }
-    format!("{{\"vendor\":{},\"model\":{},\"vendors\":[{}]}}",quote(&if vendors.is_empty(){"Unknown".into()}else{vendors.join(", ")}),quote(&models.join(", ")),vendors.iter().map(|v|quote(v)).collect::<Vec<_>>().join(","))
+
+    // Sysfs inventory remains available when pciutils is missing or incomplete.
+    for device in devices_json.split("},{") {
+        if !device.contains("\"category\":\"GPU\"") {
+            continue;
+        }
+        let field = |key: &str| {
+            let marker = format!("\"{key}\":\"");
+            device.split_once(&marker)
+                .and_then(|(_, rest)| rest.split('"').next())
+                .unwrap_or("")
+                .to_owned()
+        };
+        let vendor_id = field("vendor_id").to_ascii_lowercase();
+        let vendor = match vendor_id.as_str() {
+            "10de" => "NVIDIA",
+            "8086" => "Intel",
+            "1002" => "AMD",
+            _ => "",
+        };
+        if !vendor.is_empty() && !vendors.contains(&vendor) {
+            vendors.push(vendor);
+        }
+        let name = field("name");
+        if !name.is_empty() && !models.iter().any(|model| model == &name) {
+            models.push(name);
+        }
+    }
+    format!(
+        "{{\"vendor\":{},\"model\":{},\"vendors\":[{}]}}",
+        quote(&if vendors.is_empty() { "Unknown".into() } else { vendors.join(", ") }),
+        quote(&models.join(", ")),
+        vendors.iter().map(|vendor| quote(vendor)).collect::<Vec<_>>().join(",")
+    )
 }
 fn host_file_text(path:&str)->String {
     if std::env::var_os("FLATPAK_ID").is_some() {
@@ -438,7 +494,7 @@ fn device_details_json(modalias: &str) -> String {
 }
 
 fn hardware_json()->String{hardware_json_from(&get_lspci())}
-fn gpu_json()->String{gpu_json_from(&get_lspci())}
+fn gpu_json()->String{let raw=get_lspci();let devices=hardware_json_from(&raw);gpu_json_from(&raw,&devices)}
 fn system_json()->String{let raw=get_lspci();let devices=hardware_json_from(&raw);system_json_from(&raw,&devices)}
 fn running_kernel_header_package() -> String {
     let kernel = host_file_text("/proc/sys/kernel/osrelease").trim().to_owned();
@@ -513,7 +569,7 @@ fn kernel_json() -> String {
     )
 }
 
-fn snapshot()->String { let raw=get_lspci();let devices=hardware_json_from(&raw);let gpu=gpu_json_from(&raw);let sys=system_json_from(&raw,&devices);let kernel=kernel_json();let profiles=profiles_json_from(&raw,"ALL",&devices);format!("{{\"devices\":{},\"gpu\":{},\"system\":{},\"kernel\":{},\"profiles\":{}}}",devices,gpu,sys,kernel,profiles) }
+fn snapshot()->String { let raw=get_lspci();let devices=hardware_json_from(&raw);let gpu=gpu_json_from(&raw,&devices);let sys=system_json_from(&raw,&devices);let kernel=kernel_json();let profiles=profiles_json_from(&raw,"ALL",&devices);format!("{{\"devices\":{},\"gpu\":{},\"system\":{},\"kernel\":{},\"profiles\":{}}}",devices,gpu,sys,kernel,profiles) }
 fn profiles_json_from(raw_text:&str,category:&str,devices_json:&str)->String {
     let raw=raw_text.to_ascii_lowercase();
     let installed=installed_packages();
@@ -1326,7 +1382,7 @@ fn backup_create() -> String {
 
     let raw = get_lspci();
     let system = system_json_from(&raw, &hardware);
-    let gpu = gpu_json_from(&raw);
+    let gpu = gpu_json_from(&raw, &hardware);
     let hardware = hardware_json_from(&raw);
     let architecture = std::env::consts::ARCH;
     let kernel = host_file_text("/proc/sys/kernel/osrelease");
