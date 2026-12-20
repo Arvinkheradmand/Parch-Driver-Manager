@@ -380,7 +380,7 @@ fn operate(action: &str, id: usize, token: &str) -> String {
 
 fn backup_dir()->PathBuf{std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(||PathBuf::from("/tmp")).join("ParchDriverBackups")}
 fn sync_file(path: &Path) -> Result<(), String> {
-    let file = File::open(path).map_err(|error| error.to_string())?;
+    let file = OpenOptions::new().write(true).open(path).map_err(|error| error.to_string())?;
     file.sync_all().map_err(|error| error.to_string())
 }
 
