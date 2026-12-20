@@ -706,7 +706,12 @@ fn operate(action:&str,id:usize)->String {
             else{packages.retain(|package|!installed.contains(package));}
             let newly_installed=if action=="install"{packages.clone()}else{Vec::new()};
             let newly_owned:Vec<String>=newly_installed.iter().filter(|package|profile.packages.contains(&package.as_str())).cloned().collect();
-            if let Err(error)=install_packages(&packages){return result(false,&error);}
+            if let Err(error)=install_packages(&packages){
+                let after=installed_packages();
+                let residual:Vec<String>=packages.iter().filter(|package|!installed.contains(*package)&&after.contains(*package)&&profile.packages.contains(&package.as_str())).cloned().collect();
+                if !residual.is_empty(){let _=add_profile_owned_packages(id,&residual);}
+                return result(false,&error);
+            }
             if action=="install"&&!newly_owned.is_empty(){
                 if let Err(error)=add_profile_owned_packages(id,&newly_owned){
                     let rollback=rollback_new_packages(&newly_installed);
