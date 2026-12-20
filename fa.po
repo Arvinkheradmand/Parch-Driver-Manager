@@ -749,3 +749,66 @@ msgstr "عملیات در حال اجرا"
 
 msgid "Another package transaction is already running. Other parts of the application remain available."
 msgstr "یک تراکنش بسته در حال اجراست. سایر بخش‌های برنامه همچنان قابل استفاده هستند."
+
+msgid "Databases"
+msgstr "پایگاه‌های داده"
+
+msgid "Hardware ID databases"
+msgstr "پایگاه‌های شناسه سخت‌افزار"
+
+msgid "PCI ID database"
+msgstr "پایگاه شناسه PCI"
+
+msgid "USB ID database"
+msgstr "پایگاه شناسه USB"
+
+msgid "Database Updates"
+msgstr "به‌روزرسانی پایگاه‌های داده"
+
+msgid "Hardware ID databases are checked automatically and cached locally."
+msgstr "پایگاه‌های شناسه سخت‌افزار به‌صورت خودکار بررسی و در حافظه محلی ذخیره می‌شوند."
+
+msgid "Refresh hardware databases"
+msgstr "به‌روزرسانی پایگاه‌های داده سخت‌افزار"
+
+msgid "Check the trusted upstream PCI and USB ID sources."
+msgstr "منابع معتبر شناسه PCI و USB بررسی شوند."
+
+msgid "Update now"
+msgstr "اکنون به‌روزرسانی کن"
+
+msgid "Upstream source unavailable"
+msgstr "منبع اصلی در دسترس نیست"
+
+msgid "Cached and validated"
+msgstr "ذخیره‌شده و اعتبارسنجی‌شده"
+
+msgid "No valid local cache"
+msgstr "حافظه محلی معتبر موجود نیست"
+
+msgid "Local cache"
+msgstr "حافظه محلی"
+
+msgid "Last updated"
+msgstr "آخرین به‌روزرسانی"
+
+msgid "Cached size"
+msgstr "اندازه ذخیره‌شده"
+
+msgid "Local SHA-256 fingerprint"
+msgstr "اثر انگشت محلی SHA-256"
+
+msgid "Not updated yet"
+msgstr "هنوز به‌روزرسانی نشده"
+
+msgid "Database status unavailable"
+msgstr "وضعیت پایگاه داده در دسترس نیست"
+
+msgid "The local hardware database metadata could not be read."
+msgstr "خواندن اطلاعات پایگاه داده سخت‌افزار محلی ممکن نشد."
+
+msgid "The application will use system-provided hardware ID files when available."
+msgstr "در صورت وجود، برنامه از فایل‌های شناسه سخت‌افزار فراهم‌شده توسط سیستم استفاده می‌کند."
+
+msgid "PCI / USB ID databases"
+msgstr "پایگاه‌های شناسه PCI / USB"
