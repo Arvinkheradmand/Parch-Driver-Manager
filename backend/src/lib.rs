@@ -1082,6 +1082,14 @@ fn operate(action: &str, id: usize, token: &str) -> String {
 
     if action == "enable" || action == "disable" {
         let path = "/etc/modprobe.d/parch-driver-manager.conf";
+        if host_command("test", &["-L", path]).status.success() {
+            return result(false, "The module blacklist path is a symbolic link; it was left untouched.");
+        }
+        if host_command("test", &["-e", path]).status.success()
+            && !host_command("test", &["-f", path]).status.success()
+        {
+            return result(false, "The module blacklist path is not a regular file; it was left untouched.");
+        }
         let old = host_file_text(path);
         let line = format!("blacklist {}", profile.module);
         let next = if action == "disable" {
