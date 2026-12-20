@@ -501,8 +501,7 @@ fn operate(action:&str,id:usize)->String {
             }
             if profile.name.starts_with("NVIDIA"){
                 if let Err(error)=remove_nvidia_configuration(){
-                    let rollback=if packages.is_empty(){Ok(())}else{install_packages(&packages)};
-                    let suffix=if rollback.is_ok(){" Driver packages were restored."}else{" WARNING: package rollback also failed; do not reboot until the NVIDIA configuration is repaired."};
+                    let suffix=if packages.is_empty(){" No driver packages had to be restored."}else if install_packages(&packages).is_ok(){" Driver packages were restored."}else{" WARNING: package rollback also failed; do not reboot until the NVIDIA configuration is repaired."};
                     return result(false,&format!("NVIDIA boot configuration cleanup failed: {error}.{suffix}"));
                 }
                 if nvidia_prime_is_managed(){clear_nvidia_prime_managed();}
