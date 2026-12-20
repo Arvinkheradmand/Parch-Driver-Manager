@@ -9,7 +9,7 @@ Native driver-management application for Parch Linux and compatible Arch-based s
 - Per-device USB inventory with best-effort phone, storage, input, camera, audio, network and accessory classification, interface-driver reporting and device-specific icons
 - Install/remove driver profiles and enable/disable kernel modules
 - Hardware, operating-system, kernel, session, CPU, memory and architecture information
-- Driver package backups, restore and guarded deletion
+- Driver package backups with app-owned profile metadata, managed configuration snapshots, restore and guarded deletion
 - Persistent activity log with real-time filtering, clipboard/file export, bounded history, progress feedback and background execution
 - Driver package update detection and profile-scoped updates
 - English and Persian translations with persistent language preference
@@ -38,6 +38,7 @@ Network profiles include NetworkManager with WPA supplicant, an iwd option, and 
 ## Privilege and package handling
 
 - Privileged operations use fixed executable paths and argument arrays; no user-supplied shell command is evaluated.
+- Package removal is limited to primary/profile packages recorded as installed by this application. Packages already present before profile installation are not claimed as app-owned and are not offered for removal. Shared packages are retained while another installed profile needs them.
 - `PARCH_DM_BACKEND` accepts `pkexec` (default), `sudo`, `doas`, or `none`. The `none` mode is accepted only when the process is already root.
 - Packages in configured pacman repositories are installed through pacman. AUR-only packages require `paru` or `yay` on the host, with authentication configured to work from a graphical session. If a multi-source install fails after partially installing requested packages, the backend detects newly installed requested packages and attempts a non-recursive rollback.
 - Driver backups are canonicalized against the configured backup directory, package names are validated against known profiles, and symbolic links are not followed when calculating backup size.
