@@ -52,6 +52,7 @@ fn repository_packages()->HashSet<String> {
 fn installed_packages()->HashSet<String> { let out=host_command("pacman", &["-Qq"]); if out.status.success(){String::from_utf8_lossy(&out.stdout).lines().map(str::to_owned).collect()}else{HashSet::new()} }
 fn valid_package_name(name:&str)->bool {
     !name.is_empty() && name.len()<=256
+        && name.as_bytes()[0].is_ascii_alphanumeric()
         && name.chars().all(|c|c.is_ascii_alphanumeric()||"@._+-".contains(c))
 }
 fn package_shared_with_installed_profile(target_id:usize,pkg:&str,installed:&HashSet<String>)->bool {
@@ -205,7 +206,9 @@ fn operate(action:&str,id:usize)->String {
         if p.module.is_empty(){return result(false,"This profile has no kernel module")};
         if !p.module.chars().all(|c|c.is_ascii_alphanumeric()||c=='_'||c=='-'){return result(false,"Invalid module name")};
         let path="/etc/modprobe.d/parch-dm-blacklist.conf";
-        let old=command_text("cat",&[path]);
+        let old_output=host_command("cat",&[path]);
+        if !old_output.status.success() && host_command("test",&["-e",path]).status.success(){return result(false,"Unable to read existing module blacklist; refusing to overwrite it")}
+        let old=output_text(&old_output);
         let line=format!("blacklist {}",p.module);
         let next=if action=="disable" {
             if old.lines().any(|x|x.trim()==line){old.clone()}
@@ -385,6 +388,7 @@ mod tests {
         assert!(valid_package_name("mesa"));
         assert!(valid_package_name("rtl8821ce-dkms-git"));
         assert!(!valid_package_name("../pacman.conf"));
+        assert!(!valid_package_name("--help"));
         assert!(!valid_package_name(""));
         assert!(!valid_package_name(&"a".repeat(257)));
     }
