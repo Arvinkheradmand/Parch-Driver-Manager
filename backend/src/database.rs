@@ -3,7 +3,6 @@ use std::{
     fs::{self, File, OpenOptions},
     io::Write,
     path::{Path, PathBuf},
-    process::Command,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
@@ -164,8 +163,9 @@ pub fn refresh_json(force: bool) -> String {
     let previous_failed = fs::read_to_string(&result_path).map(|value| value.trim() == "error").unwrap_or(false);
     let interval = if previous_failed { RETRY_INTERVAL } else { AUTO_INTERVAL };
     let current = now();
+    let cache_missing = !dir.join("pci.ids").is_file() || !dir.join("usb.ids").is_file();
 
-    if !force && previous_attempt > 0 && current.saturating_sub(previous_attempt) < interval.as_secs() {
+    if !force && !cache_missing && previous_attempt > 0 && current.saturating_sub(previous_attempt) < interval.as_secs() {
         return format!(
             "{{\"ok\":true,\"updated\":false,\"message\":{},\"pci\":{},\"usb\":{}}}",
             quote("Hardware ID databases are up to date; automatic refresh is not due yet."),
