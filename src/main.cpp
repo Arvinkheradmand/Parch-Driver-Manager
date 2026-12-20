@@ -202,14 +202,14 @@ void run_async(std::function<char*()> work,const std::string& prefix,bool refres
     }).detach();
 }
 void run_profile(const char* action,guint id,const std::string& token) {
-    if(state.package_transaction_running)return;
     log_line(std::string(_("Running "))+action+"...");
     std::string op=action;
     run_async([op,id,token](){return pdm_operation_commit_json(op.c_str(),id,token.c_str());},op=="install"?_("Installed: "):_("Completed: "),true,true);
 }
 void confirm_action(GtkWindow* parent,const char* title,const char* body,const char* action,guint id) {
     (void)parent;
-    if(state.package_transaction_running || state.operation_planning) return;
+    if(state.package_transaction_running) { toast(_("Another package transaction is already running. Other parts of the application remain available.")); return; }
+    if(state.operation_planning) { toast(_("Another package plan is being prepared.")); return; }
     state.operation_planning=true;
     const std::string op=action;
     const std::string dialog_title=title;
@@ -271,11 +271,12 @@ void confirm_action(GtkWindow* parent,const char* title,const char* body,const c
     }).detach();
 }
 void run_package_install(const std::string& package,const std::string& token) {
-    if(state.package_transaction_running) return;
     run_async([package,token](){return pdm_package_commit_json(package.c_str(),token.c_str());},_("Installed: "),true,true);
 }
 void confirm_package_action(const std::string& package) {
-    if(state.package_transaction_running || state.operation_planning || !state.window) return;
+    if(!state.window) return;
+    if(state.package_transaction_running) { toast(_("Another package transaction is already running. Other parts of the application remain available.")); return; }
+    if(state.operation_planning) { toast(_("Another package plan is being prepared.")); return; }
     state.operation_planning=true;
     std::thread([package]() {
         char* raw=pdm_package_plan_json(package.c_str());
@@ -632,7 +633,8 @@ void all_devices_page(JsonObject* root) {
 }
 
 void confirm_dkms_rebuild() {
-    if(state.package_transaction_running || !state.window) return;
+    if(!state.window) return;
+    if(state.package_transaction_running) { toast(_("Another package transaction is already running. Other parts of the application remain available.")); return; }
     GtkWidget* dialog=gtk_message_dialog_new(GTK_WINDOW(state.window),GTK_DIALOG_MODAL,GTK_MESSAGE_WARNING,GTK_BUTTONS_NONE,"%s",_("Rebuild DKMS modules?"));
     gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),"%s",_("DKMS will rebuild registered third-party kernel modules for the currently running kernel. Matching kernel headers are required."));
     gtk_dialog_add_buttons(GTK_DIALOG(dialog),_("Cancel"),GTK_RESPONSE_CANCEL,_("Rebuild"),GTK_RESPONSE_ACCEPT,nullptr);
