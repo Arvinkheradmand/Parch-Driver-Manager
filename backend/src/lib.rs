@@ -623,6 +623,9 @@ fn installed_package_conflicts(packages: &[String], installed: &HashSet<String>)
 
 fn resolve_package_plan(action: &str, profile: &Profile) -> Result<(Vec<String>, Vec<String>), String> {
     let installed = installed_packages();
+    if profile.name.starts_with("NVIDIA") && (action == "install" || action == "remove") {
+        validate_nvidia_post_transaction(action)?;
+    }
     if action == "install" {
         ensure_no_pending_system_upgrade()?;
         let mut targets = profile.packages.iter().map(|package| (*package).to_owned()).collect::<Vec<_>>();
@@ -876,6 +879,21 @@ fn ensure_nvidia_dkms_ready() -> Result<(), String> {
     let after_text = output_text(&after);
     if !is_installed(&after_text) {
         return Err(format!("NVIDIA DKMS did not reach the installed state for running kernel {kernel}. Check DKMS logs and kernel headers."));
+    }
+    Ok(())
+}
+
+fn validate_nvidia_post_transaction(action: &str) -> Result<(), String> {
+    const CONFIG: &str = "/etc/modprobe.d/parch-driver-manager-nvidia.conf";
+    const MARKER: &str = "# Managed by Parch Driver Manager";
+    let exists = host_command("test", &["-e", CONFIG]).status.success();
+    let managed = host_file_text(CONFIG).lines().any(|line| line.trim() == MARKER);
+    if action == "install" && exists && !managed {
+        return Err("The NVIDIA configuration path already contains unmanaged content; it was left untouched. No packages were changed.".into());
+    }
+    let needs_initramfs = action == "install" || (action == "remove" && managed);
+    if needs_initramfs && !host_command("test", &["-x", "/usr/bin/mkinitcpio"]).status.success() {
+        return Err("The NVIDIA profile requires /usr/bin/mkinitcpio for safe initramfs regeneration, but it is unavailable. No packages were changed.".into());
     }
     Ok(())
 }
