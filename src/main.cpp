@@ -101,6 +101,7 @@ void run_async(std::function<char*()> work,const std::string& prefix,bool refres
     if(state.busy||state.shutting_down.load())return;
     if(state.worker.joinable())state.worker.join();
     set_busy(true);
+    log_line(prefix+_("Operation started."));
     try{
     state.worker=std::thread([work=std::move(work),prefix,refresh](){
         char* raw=nullptr;
