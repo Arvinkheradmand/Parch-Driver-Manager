@@ -138,6 +138,7 @@ fn operate(action:&str,id:usize)->String {
         return result(true,if action=="install"{"Driver profile installed"}else{"Driver profile removed"});
     }
     if action=="enable"||action=="disable"{
+        if p.category=="GPU"{return result(false,"GPU kernel modules cannot be toggled from a running desktop session")};
         if p.module.is_empty(){return result(false,"This profile has no kernel module")};
         if !p.module.chars().all(|c|c.is_ascii_alphanumeric()||c=='_'||c=='-'){return result(false,"Invalid module name")};
         let path="/etc/modprobe.d/parch-dm-blacklist.conf";let old=fs::read_to_string(path).unwrap_or_default();let line=format!("blacklist {}",p.module);
