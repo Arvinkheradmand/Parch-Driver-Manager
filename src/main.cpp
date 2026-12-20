@@ -224,7 +224,7 @@ void profile_page(const char* category,const char* title,const char* description
             add_status_row(status,_("NetworkManager"),member(services,"network_manager")=="true"?_("Active"):_("Inactive"),member(services,"network_manager")=="true");
             add_status_row(status,_("iwd"),member(services,"iwd")=="true"?_("Active"):_("Inactive"),member(services,"iwd")=="true");
             const std::string wifi=member(services,"wifi_rfkill",_("Not available"));
-            add_status_row(status,_("Wi-Fi radio"),wifi=="hard-blocked"?_("Hardware blocked"):wifi=="soft-blocked"?_("Software blocked"):wifi=="unblocked"?_("Unblocked"):wifi,true);
+            add_status_row(status,_("Wi-Fi radio"),wifi=="hard-blocked"?_("Hardware blocked"):wifi=="soft-blocked"?_("Software blocked"):wifi=="unblocked"?_("Unblocked"):wifi,wifi=="unblocked"||wifi==_("Not available"));
         }else if(std::string(category)=="Audio"){
             add_status_row(status,_("PipeWire"),member(services,"pipewire")=="true"?_("Active"):_("Inactive"),member(services,"pipewire")=="true");
             add_status_row(status,_("PipeWire PulseAudio compatibility"),member(services,"pipewire_pulse")=="true"?_("Active"):_("Inactive"),member(services,"pipewire_pulse")=="true");
