@@ -362,7 +362,6 @@ mod tests {
     fn pci_id_parser_ignores_comments_and_subsystem_lines() {
         let db = parse_ids(
             "# comment\n8086  Intel Corporation\n\t1234  Example Device\n\t\t1111 2222  Example Subsystem\n",
-            false,
         );
         assert_eq!(db.vendors.get("8086").map(String::as_str), Some("Intel Corporation"));
         assert_eq!(db.products.get(&("8086".to_owned(), "1234".to_owned())).map(String::as_str), Some("Example Device"));
@@ -372,7 +371,6 @@ mod tests {
     fn usb_id_parser_reads_vendor_and_product_names() {
         let db = parse_ids(
             "0bda  Realtek Semiconductor Corp.\n\t8153  RTL8153 Gigabit Ethernet Adapter\n",
-            true,
         );
         assert_eq!(db.products.get(&("0bda".to_owned(), "8153".to_owned())).map(String::as_str), Some("RTL8153 Gigabit Ethernet Adapter"));
     }
