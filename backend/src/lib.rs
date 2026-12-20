@@ -1609,9 +1609,17 @@ fn backup_create() -> String {
     let installed = installed_packages();
     let mut driver_packages = Vec::new();
     for profile in PROFILES {
-        for package in profile.packages {
-            if installed.contains(*package) && !driver_packages.contains(package) {
-                driver_packages.push(*package);
+        let complete = profile.packages.iter().all(|package| installed.contains(*package));
+        let requires_dkms = profile.packages.iter().any(|package| package.contains("dkms"));
+        let headers_ready = !requires_dkms || {
+            let headers = running_kernel_header_package();
+            !headers.is_empty() && installed.contains(&headers)
+        };
+        if complete && headers_ready {
+            for package in profile.packages {
+                if !driver_packages.contains(package) {
+                    driver_packages.push(*package);
+                }
             }
         }
     }
