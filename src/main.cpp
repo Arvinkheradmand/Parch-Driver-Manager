@@ -32,7 +32,8 @@ struct AppState {
     std::vector<Profile> profiles;
     std::vector<AdwActionRow*> sidebar_rows;
     std::array<std::string,9> sidebar_subtitles;
-    bool busy{};
+    guint active_operations{};
+    bool package_transaction_running{};
     bool database_update_running{};
     bool operation_planning{};
     bool refresh_running{};
@@ -91,7 +92,32 @@ void toast(const std::string& text) {
     AdwToastOverlay* overlay=ADW_TOAST_OVERLAY(gtk_widget_get_parent(GTK_WIDGET(state.split)));
     if(overlay)adw_toast_overlay_add_toast(overlay,adw_toast_new(text.c_str()));
 }
-void set_busy(bool busy) { state.busy=busy;gtk_widget_set_visible(GTK_WIDGET(state.progress),busy);if(busy){gtk_progress_bar_pulse(state.progress);if(!state.pulse_id)state.pulse_id=g_timeout_add(100,+[](gpointer)->gboolean{if(!state.busy){state.pulse_id=0;return G_SOURCE_REMOVE;}gtk_progress_bar_pulse(state.progress);return G_SOURCE_CONTINUE;},nullptr);}else if(state.pulse_id){g_source_remove(state.pulse_id);state.pulse_id=0;} }
+void set_busy(bool started) {
+    if(started) ++state.active_operations;
+    else if(state.active_operations>0) --state.active_operations;
+    const bool active=state.active_operations>0;
+    if(state.progress) {
+        gtk_widget_set_visible(GTK_WIDGET(state.progress),active);
+        if(active) {
+            const std::string label=std::to_string(state.active_operations)+" "+(state.active_operations==1?_("operation running"):_("operations running"));
+            gtk_progress_bar_set_show_text(state.progress,TRUE);
+            gtk_progress_bar_set_text(state.progress,label.c_str());
+            gtk_widget_set_tooltip_text(GTK_WIDGET(state.progress),label.c_str());
+        }
+    }
+    if(active) {
+        if(state.progress) gtk_progress_bar_pulse(state.progress);
+        if(!state.pulse_id) state.pulse_id=g_timeout_add(120,+[](gpointer)->gboolean {
+            if(state.active_operations==0 || !state.progress) { state.pulse_id=0; return G_SOURCE_REMOVE; }
+            gtk_progress_bar_pulse(state.progress);
+            return G_SOURCE_CONTINUE;
+        },nullptr);
+    } else if(state.pulse_id) {
+        g_source_remove(state.pulse_id);
+        state.pulse_id=0;
+        if(state.progress) gtk_progress_bar_set_text(state.progress,"");
+    }
+}
 void show_result(char* raw,const std::string& success_prefix) {
     JsonNode* node=parse_json(raw); if(!node||!JSON_NODE_HOLDS_OBJECT(node)){toast(_("Unable to read operation result"));if(node)json_node_unref(node);set_busy(false);return;}
     JsonObject* o=json_node_get_object(node);bool ok=json_object_get_boolean_member(o,"ok");std::string message=member(o,"message",_("Unknown result"));
@@ -130,19 +156,39 @@ void update_databases_async(bool force) {
         }, result);
     }).detach();
 }
-void run_async(std::function<char*()> work,const std::string& prefix,bool refresh){
-    if(state.busy)return;set_busy(true);g_application_hold(G_APPLICATION(state.app));
-    std::thread([work=std::move(work),prefix,refresh](){char* raw=work();struct Result{char* raw;std::string prefix;bool refresh;};auto* data=new Result{raw,prefix,refresh};g_main_context_invoke(nullptr,+[](gpointer ptr)->gboolean{auto* r=static_cast<Result*>(ptr);show_result(r->raw,r->prefix);if(r->refresh)refresh_all();else if(state.backup_list)refresh_backups();delete r;g_application_release(G_APPLICATION(state.app));return G_SOURCE_REMOVE;},data);}).detach();
+void run_async(std::function<char*()> work,const std::string& prefix,bool refresh,bool package_transaction=false){
+    if(package_transaction && state.package_transaction_running) {
+        toast(_("Another package transaction is already running. Other parts of the application remain available."));
+        return;
+    }
+    if(package_transaction) state.package_transaction_running=true;
+    set_busy(true);
+    g_application_hold(G_APPLICATION(state.app));
+    std::thread([work=std::move(work),prefix,refresh,package_transaction]() {
+        char* raw=work();
+        struct Result { char* raw; std::string prefix; bool refresh; bool package_transaction; };
+        auto* data=new Result{raw,prefix,refresh,package_transaction};
+        g_main_context_invoke(nullptr,+[](gpointer ptr)->gboolean {
+            auto* result=static_cast<Result*>(ptr);
+            if(result->package_transaction) state.package_transaction_running=false;
+            show_result(result->raw,result->prefix);
+            if(result->refresh) refresh_all();
+            else if(state.backup_list) refresh_backups();
+            delete result;
+            g_application_release(G_APPLICATION(state.app));
+            return G_SOURCE_REMOVE;
+        },data);
+    }).detach();
 }
 void run_profile(const char* action,guint id,const std::string& token) {
-    if(state.busy)return;
+    if(state.package_transaction_running)return;
     log_line(std::string(_("Running "))+action+"...");
     std::string op=action;
-    run_async([op,id,token](){return pdm_operation_commit_json(op.c_str(),id,token.c_str());},op=="install"?_("Installed: "):_("Completed: "),true);
+    run_async([op,id,token](){return pdm_operation_commit_json(op.c_str(),id,token.c_str());},op=="install"?_("Installed: "):_("Completed: "),true,true);
 }
 void confirm_action(GtkWindow* parent,const char* title,const char* body,const char* action,guint id) {
     (void)parent;
-    if(state.busy || state.operation_planning) return;
+    if(state.package_transaction_running || state.operation_planning) return;
     state.operation_planning=true;
     const std::string op=action;
     const std::string dialog_title=title;
@@ -204,11 +250,11 @@ void confirm_action(GtkWindow* parent,const char* title,const char* body,const c
     }).detach();
 }
 void run_package_install(const std::string& package,const std::string& token) {
-    if(state.busy) return;
-    run_async([package,token](){return pdm_package_commit_json(package.c_str(),token.c_str());},_("Installed: "),true);
+    if(state.package_transaction_running) return;
+    run_async([package,token](){return pdm_package_commit_json(package.c_str(),token.c_str());},_("Installed: "),true,true);
 }
 void confirm_package_action(const std::string& package) {
-    if(state.busy || state.operation_planning || !state.window) return;
+    if(state.package_transaction_running || state.operation_planning || !state.window) return;
     state.operation_planning=true;
     std::thread([package]() {
         char* raw=pdm_package_plan_json(package.c_str());
@@ -369,7 +415,7 @@ void show_device_details_async(std::string device_name,std::string modalias) {
         },result);
     }).detach();
 }
-void confirm_backup(const char* action,const std::string& path){const bool restore=std::string(action)=="restore";GtkWidget* dialog=gtk_message_dialog_new(GTK_WINDOW(state.window),GTK_DIALOG_MODAL,GTK_MESSAGE_WARNING,GTK_BUTTONS_NONE,"%s",restore?_("Restore this backup?") :_("Delete this backup?"));gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),"%s",restore?_("Packages listed in this backup will be installed.") :_("This backup folder will be permanently deleted."));gtk_dialog_add_buttons(GTK_DIALOG(dialog),_("Cancel"),GTK_RESPONSE_CANCEL,restore?_("Restore"):_("Delete"),GTK_RESPONSE_ACCEPT,nullptr);struct Payload{std::string action,path;};auto* p=new Payload{action,path};g_signal_connect(dialog,"response",G_CALLBACK(+[](GtkDialog* d,int response,gpointer data){auto* p=static_cast<Payload*>(data);if(response==GTK_RESPONSE_ACCEPT){auto action=p->action;auto path=p->path;run_async([action,path](){return pdm_backup_action_json(action.c_str(),path.c_str());},action=="restore"?_("Restored: "):_("Deleted: "),false);}delete p;gtk_window_destroy(GTK_WINDOW(d));}),p);gtk_window_present(GTK_WINDOW(dialog));}
+void confirm_backup(const char* action,const std::string& path){const bool restore=std::string(action)=="restore";GtkWidget* dialog=gtk_message_dialog_new(GTK_WINDOW(state.window),GTK_DIALOG_MODAL,GTK_MESSAGE_WARNING,GTK_BUTTONS_NONE,"%s",restore?_("Restore this backup?") :_("Delete this backup?"));gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),"%s",restore?_("Packages listed in this backup will be installed.") :_("This backup folder will be permanently deleted."));gtk_dialog_add_buttons(GTK_DIALOG(dialog),_("Cancel"),GTK_RESPONSE_CANCEL,restore?_("Restore"):_("Delete"),GTK_RESPONSE_ACCEPT,nullptr);struct Payload{std::string action,path;};auto* p=new Payload{action,path};g_signal_connect(dialog,"response",G_CALLBACK(+[](GtkDialog* d,int response,gpointer data){auto* p=static_cast<Payload*>(data);if(response==GTK_RESPONSE_ACCEPT){auto action=p->action;auto path=p->path;run_async([action,path](){return pdm_backup_action_json(action.c_str(),path.c_str());},action=="restore"?_("Restored: "):_("Deleted: "),false,action=="restore");}delete p;gtk_window_destroy(GTK_WINDOW(d));}),p);gtk_window_present(GTK_WINDOW(dialog));}
 GtkWidget* page_shell() {
     GtkWidget* scroll=gtk_scrolled_window_new();gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),GTK_POLICY_NEVER,GTK_POLICY_AUTOMATIC);
     GtkWidget* clamp=adw_clamp_new();adw_clamp_set_maximum_size(ADW_CLAMP(clamp),840);gtk_widget_set_margin_top(clamp,16);gtk_widget_set_margin_bottom(clamp,16);gtk_widget_set_margin_start(clamp,12);gtk_widget_set_margin_end(clamp,12);gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll),clamp);
@@ -554,12 +600,12 @@ void all_devices_page(JsonObject* root) {
 }
 
 void confirm_dkms_rebuild() {
-    if(state.busy || !state.window) return;
+    if(state.package_transaction_running || !state.window) return;
     GtkWidget* dialog=gtk_message_dialog_new(GTK_WINDOW(state.window),GTK_DIALOG_MODAL,GTK_MESSAGE_WARNING,GTK_BUTTONS_NONE,"%s",_("Rebuild DKMS modules?"));
     gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),"%s",_("DKMS will rebuild registered third-party kernel modules for the currently running kernel. Matching kernel headers are required."));
     gtk_dialog_add_buttons(GTK_DIALOG(dialog),_("Cancel"),GTK_RESPONSE_CANCEL,_("Rebuild"),GTK_RESPONSE_ACCEPT,nullptr);
     g_signal_connect(dialog,"response",G_CALLBACK(+[](GtkDialog* dialog,int response,gpointer){
-        if(response==GTK_RESPONSE_ACCEPT) run_async([](){return pdm_dkms_rebuild_json();},_("DKMS: "),true);
+        if(response==GTK_RESPONSE_ACCEPT) run_async([](){return pdm_dkms_rebuild_json();},_("DKMS: "),true,true);
         gtk_window_destroy(GTK_WINDOW(dialog));
     }),nullptr);
     gtk_window_present(GTK_WINDOW(dialog));
@@ -866,10 +912,10 @@ GtkWidget* settings_menu(){GtkWidget* pop=gtk_popover_new();GtkWidget* box=gtk_b
 }
 void apply_css();
 void activate(GApplication* app,gpointer){if(state.window){gtk_window_present(GTK_WINDOW(state.window));return;}state.window=ADW_APPLICATION_WINDOW(adw_application_window_new(GTK_APPLICATION(app)));apply_theme();apply_css();gtk_window_set_title(GTK_WINDOW(state.window),_("Parch Driver Manager"));const int saved_w=g_key_file_get_integer(preferences,"Window","width",nullptr);const int saved_h=g_key_file_get_integer(preferences,"Window","height",nullptr);gtk_window_set_default_size(GTK_WINDOW(state.window),saved_w>0?std::clamp(saved_w,320,4096):950,saved_h>0?std::clamp(saved_h,280,4096):680);if(g_key_file_get_boolean(preferences,"Window","maximized",nullptr))gtk_window_maximize(GTK_WINDOW(state.window));GSimpleAction* refresh_action=g_simple_action_new("refresh",nullptr);g_signal_connect(refresh_action,"activate",G_CALLBACK(+[](GSimpleAction*,GVariant*){refresh_all();toast(_("Hardware information refreshed"));}),nullptr);g_action_map_add_action(G_ACTION_MAP(state.window),G_ACTION(refresh_action));g_object_unref(refresh_action);static const char* refresh_accels[]={"<primary>r",nullptr};gtk_application_set_accels_for_action(GTK_APPLICATION(state.app),"win.refresh",refresh_accels);
-    g_signal_connect(state.window,"close-request",G_CALLBACK(+[](GtkWindow* w,gpointer){if(state.busy){toast(_("Please wait for the current operation to finish."));return TRUE;}g_key_file_set_boolean(preferences,"Window","maximized",gtk_window_is_maximized(w));if(!gtk_window_is_maximized(w)){g_key_file_set_integer(preferences,"Window","width",gtk_widget_get_width(GTK_WIDGET(w)));g_key_file_set_integer(preferences,"Window","height",gtk_widget_get_height(GTK_WIDGET(w)));}gsize n=0;gchar* data=g_key_file_to_data(preferences,&n,nullptr);gchar* dir=g_path_get_dirname(preference_path.c_str());g_mkdir_with_parents(dir,0700);g_file_set_contents(preference_path.c_str(),data,static_cast<gssize>(n),nullptr);g_free(dir);g_free(data);state.window=nullptr;state.split=nullptr;state.stack=nullptr;state.backup_list=nullptr;state.log_buffer=nullptr;state.progress=nullptr;state.sidebar=nullptr;state.content_title=nullptr;return FALSE;}),nullptr);
+    g_signal_connect(state.window,"close-request",G_CALLBACK(+[](GtkWindow* w,gpointer){g_key_file_set_boolean(preferences,"Window","maximized",gtk_window_is_maximized(w));if(!gtk_window_is_maximized(w)){g_key_file_set_integer(preferences,"Window","width",gtk_widget_get_width(GTK_WIDGET(w)));g_key_file_set_integer(preferences,"Window","height",gtk_widget_get_height(GTK_WIDGET(w)));}gsize n=0;gchar* data=g_key_file_to_data(preferences,&n,nullptr);gchar* dir=g_path_get_dirname(preference_path.c_str());g_mkdir_with_parents(dir,0700);g_file_set_contents(preference_path.c_str(),data,static_cast<gssize>(n),nullptr);g_free(dir);g_free(data);state.window=nullptr;state.split=nullptr;state.stack=nullptr;state.backup_list=nullptr;state.log_buffer=nullptr;state.progress=nullptr;state.sidebar=nullptr;state.content_title=nullptr;return FALSE;}),nullptr);
     AdwToastOverlay* overlay=ADW_TOAST_OVERLAY(adw_toast_overlay_new());adw_application_window_set_content(state.window,GTK_WIDGET(overlay));state.split=ADW_OVERLAY_SPLIT_VIEW(adw_overlay_split_view_new());adw_overlay_split_view_set_min_sidebar_width(state.split,220);adw_overlay_split_view_set_max_sidebar_width(state.split,280);adw_overlay_split_view_set_show_sidebar(state.split,TRUE);adw_toast_overlay_set_child(overlay,GTK_WIDGET(state.split));
     GtkWidget* sidebar=gtk_box_new(GTK_ORIENTATION_VERTICAL,8);gtk_widget_set_margin_top(sidebar,8);gtk_widget_set_margin_bottom(sidebar,8);gtk_widget_set_margin_start(sidebar,8);gtk_widget_set_margin_end(sidebar,8);GtkWidget* side_header=adw_header_bar_new();GtkWidget* side_title=adw_window_title_new(_("Parch Drivers"),_("Categories"));adw_header_bar_set_title_widget(ADW_HEADER_BAR(side_header),side_title);GtkWidget* side_refresh=gtk_button_new_from_icon_name("view-refresh-symbolic");gtk_widget_add_css_class(side_refresh,"flat");gtk_widget_set_tooltip_text(side_refresh,_("Refresh hardware detection"));g_signal_connect(side_refresh,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){refresh_all();toast(_("Hardware information refreshed"));}),nullptr);adw_header_bar_pack_start(ADW_HEADER_BAR(side_header),side_refresh);gtk_box_append(GTK_BOX(sidebar),side_header);GtkWidget* side_scroll=gtk_scrolled_window_new();gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(side_scroll),GTK_POLICY_NEVER,GTK_POLICY_AUTOMATIC);gtk_widget_set_vexpand(side_scroll,TRUE);build_sidebar();gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(side_scroll),GTK_WIDGET(state.sidebar));gtk_box_append(GTK_BOX(sidebar),side_scroll);adw_overlay_split_view_set_sidebar(state.split,sidebar);
-    GtkWidget* content=gtk_box_new(GTK_ORIENTATION_VERTICAL,0);GtkWidget* header=adw_header_bar_new();GtkWidget* title=adw_window_title_new(_("Select a Category"),_("Parch Driver Manager"));state.content_title=ADW_WINDOW_TITLE(title);adw_header_bar_set_title_widget(ADW_HEADER_BAR(header),title);GtkWidget* toggle=gtk_button_new_from_icon_name("sidebar-show-symbolic");gtk_widget_add_css_class(toggle,"flat");g_signal_connect(toggle,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){adw_overlay_split_view_set_show_sidebar(state.split,!adw_overlay_split_view_get_show_sidebar(state.split));}),nullptr);adw_header_bar_pack_start(ADW_HEADER_BAR(header),toggle);GtkWidget* menu=gtk_menu_button_new();gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(menu),"open-menu-symbolic");gtk_menu_button_set_popover(GTK_MENU_BUTTON(menu),settings_menu());adw_header_bar_pack_end(ADW_HEADER_BAR(header),menu);gtk_box_append(GTK_BOX(content),header);state.progress=GTK_PROGRESS_BAR(gtk_progress_bar_new());gtk_widget_set_visible(GTK_WIDGET(state.progress),FALSE);gtk_box_append(GTK_BOX(content),GTK_WIDGET(state.progress));state.stack=GTK_STACK(gtk_stack_new());gtk_stack_set_transition_type(state.stack,GTK_STACK_TRANSITION_TYPE_CROSSFADE);gtk_stack_set_transition_duration(state.stack,200);gtk_widget_set_vexpand(GTK_WIDGET(state.stack),TRUE);gtk_box_append(GTK_BOX(content),GTK_WIDGET(state.stack));adw_overlay_split_view_set_content(state.split,content);refresh_all();gtk_list_box_select_row(state.sidebar,gtk_list_box_get_row_at_index(state.sidebar,0));gtk_window_present(GTK_WINDOW(state.window));
+    GtkWidget* content=gtk_box_new(GTK_ORIENTATION_VERTICAL,0);GtkWidget* header=adw_header_bar_new();GtkWidget* title=adw_window_title_new(_("Select a Category"),_("Parch Driver Manager"));state.content_title=ADW_WINDOW_TITLE(title);adw_header_bar_set_title_widget(ADW_HEADER_BAR(header),title);GtkWidget* toggle=gtk_button_new_from_icon_name("sidebar-show-symbolic");gtk_widget_add_css_class(toggle,"flat");g_signal_connect(toggle,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){adw_overlay_split_view_set_show_sidebar(state.split,!adw_overlay_split_view_get_show_sidebar(state.split));}),nullptr);adw_header_bar_pack_start(ADW_HEADER_BAR(header),toggle);GtkWidget* menu=gtk_menu_button_new();gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(menu),"open-menu-symbolic");gtk_menu_button_set_popover(GTK_MENU_BUTTON(menu),settings_menu());adw_header_bar_pack_end(ADW_HEADER_BAR(header),menu);gtk_box_append(GTK_BOX(content),header);state.progress=GTK_PROGRESS_BAR(gtk_progress_bar_new());gtk_progress_bar_set_show_text(state.progress,TRUE);gtk_widget_set_visible(GTK_WIDGET(state.progress),FALSE);gtk_box_append(GTK_BOX(content),GTK_WIDGET(state.progress));state.stack=GTK_STACK(gtk_stack_new());gtk_stack_set_transition_type(state.stack,GTK_STACK_TRANSITION_TYPE_CROSSFADE);gtk_stack_set_transition_duration(state.stack,200);gtk_widget_set_vexpand(GTK_WIDGET(state.stack),TRUE);gtk_box_append(GTK_BOX(content),GTK_WIDGET(state.stack));adw_overlay_split_view_set_content(state.split,content);refresh_all();gtk_list_box_select_row(state.sidebar,gtk_list_box_get_row_at_index(state.sidebar,0));gtk_window_present(GTK_WINDOW(state.window));
     update_databases_async(false);
     g_timeout_add_seconds(3600,+[](gpointer)->gboolean{update_databases_async(false);return G_SOURCE_CONTINUE;},nullptr);
 }
