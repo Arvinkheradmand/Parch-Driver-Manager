@@ -1248,7 +1248,8 @@ fn backup_list()->String{
     let dir=backup_dir();let mut rows=Vec::new();
     if let Ok(items)=fs::read_dir(&dir){for item in items.flatten(){
         let path=item.path();let name=item.file_name().to_string_lossy().to_string();
-        if !name.starts_with(BACKUP_PREFIX)||!path.is_dir(){continue;}
+        let metadata=match fs::symlink_metadata(&path){Ok(value)=>value,Err(_)=>continue};
+        if !name.starts_with(BACKUP_PREFIX)||!metadata.is_dir()||metadata.file_type().is_symlink(){continue;}
         let pkgs=fs::read_to_string(path.join("pkglist.txt")).unwrap_or_default();
         let count=pkgs.lines().filter(|x|!x.trim().is_empty()).count();
         let metadata=fs::read_to_string(path.join("metadata.json")).unwrap_or_default();
