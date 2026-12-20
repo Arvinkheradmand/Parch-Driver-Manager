@@ -844,7 +844,21 @@ fn dkms_rebuild_json() -> String {
     if !after.status.success() || output_text(&after).trim().is_empty() {
         return result(false, "DKMS returned success but its post-rebuild status could not be verified.");
     }
-    result(true, &format!("DKMS autoinstall completed for kernel {kernel}.\n{}", output_text(&after)))
+    let status_text = output_text(&after);
+    let current_kernel_entries = status_text.lines()
+        .filter(|line| line.contains(&kernel))
+        .collect::<Vec<_>>();
+    if current_kernel_entries.is_empty() {
+        return result(false, &format!("DKMS completed, but no module status for the running kernel {kernel} was found. Verify the module and kernel headers manually."));
+    }
+    let incomplete = current_kernel_entries.iter()
+        .filter(|line| !line.to_ascii_lowercase().contains(": installed"))
+        .copied()
+        .collect::<Vec<_>>();
+    if !incomplete.is_empty() {
+        return result(false, &format!("DKMS rebuild did not produce an installed state for every module on kernel {kernel}:\n{}", incomplete.join("\n")));
+    }
+    result(true, &format!("DKMS modules rebuilt and verified for kernel {kernel}.\n{}", status_text))
 }
 
 fn backup_dir()->PathBuf{std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(||PathBuf::from("/tmp")).join("ParchDriverBackups")}
