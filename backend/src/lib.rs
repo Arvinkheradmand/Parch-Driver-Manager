@@ -313,7 +313,7 @@ fn profiles_json(category:&str)->String {
     let bluetooth_active=host_command("systemctl",&["is-active","bluetooth"]).status.success();
     let bluetooth_adapter=fs::read_dir("/sys/class/bluetooth").map(|mut x|x.next().is_some()).unwrap_or(false);
     let rows:Vec<String>=PROFILES.iter().enumerate()
-        .filter(|(_,p)|(category=="ALL" || p.category==category) && (p.category!="GPU" || (p.name.starts_with("NVIDIA")&&(raw.contains("nvidia")||raw.contains("[10de:")) || (p.name.starts_with("AMD")&&(raw.contains("amd")||raw.contains("ati")||raw.contains("radeon")||raw.contains("advanced micro devices")||raw.contains("[1002:"))) || (p.name.starts_with("Intel")&&(raw.contains("intel")||raw.contains("[8086:")))))
+        .filter(|(_,p)|(category=="ALL" || p.category==category) && (p.category!="GPU" || (p.name.starts_with("NVIDIA")&&(raw.contains("nvidia")||raw.contains("[10de:"))) || (p.name.starts_with("AMD")&&(raw.contains("amd")||raw.contains("ati")||raw.contains("radeon")||raw.contains("advanced micro devices")||raw.contains("[1002:"))) || (p.name.starts_with("Intel")&&(raw.contains("intel")||raw.contains("[8086:")))))
         .map(|(i,p)|{
             let all_packages_installed=p.packages.iter().all(|pkg|installed.contains(*pkg));
             let key_installed=if p.category=="Bluetooth" {
