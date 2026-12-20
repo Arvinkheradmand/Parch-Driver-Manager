@@ -73,7 +73,8 @@ fn hardware_json_from(raw:&str)->String { let mut devices=Vec::new();let bt_serv
     }
     if let Some((pci,name,cat,driver))=current{devices.push(format!("{{\"pci\":{},\"name\":{},\"category\":{},\"driver\":{}{} }}",quote(&pci),quote(&name),quote(&cat),if driver.is_empty(){"null".into()}else{quote(&driver)},if cat=="Bluetooth"{format!(",\"service_active\":{},\"rfkill_status\":{}",bt_service,quote(bt_rfkill))}else{String::new()}));}
     let usb=command_text("lsusb", &[]); for line in usb.lines(){let l=line.to_ascii_lowercase();let cat=if l.contains("bluetooth"){"Bluetooth"}else if l.contains("wireless")||l.contains("wifi")||l.contains("wlan")||l.contains("ethernet"){"Network"}else if l.contains("audio")||l.contains("sound"){"Audio"}else{continue};devices.push(format!("{{\"pci\":\"\",\"name\":{},\"category\":{},\"driver\":null{}}}",quote(line),quote(cat),if cat=="Bluetooth"{format!(",\"service_active\":{},\"rfkill_status\":{}",bt_service,quote(bt_rfkill))}else{String::new()}));}
-    if !devices.iter().any(|d|d.contains("Bluetooth")) && fs::read_dir("/sys/class/bluetooth").map(|mut x|x.next().is_some()).unwrap_or(false){devices.push(format!("{{\"pci\":\"\",\"name\":{},\"category\":\"Bluetooth\",\"driver\":null,\"service_active\":{},\"rfkill_status\":{}}}",quote("Bluetooth Adapter"),bt_service,quote(bt_rfkill)));}
+    let bt_sysfs=host_command("ls",&["-A","/sys/class/bluetooth"]);let bt_sysfs_present=bt_sysfs.status.success()&&!output_text(&bt_sysfs).is_empty();
+    if !devices.iter().any(|d|d.contains("Bluetooth")) && bt_sysfs_present{devices.push(format!("{{\"pci\":\"\",\"name\":{},\"category\":\"Bluetooth\",\"driver\":null,\"service_active\":{},\"rfkill_status\":{}}}",quote("Bluetooth Adapter"),bt_service,quote(bt_rfkill)));}
     format!("[{}]",devices.join(","))
 }
 fn gpu_json_from(raw:&str)->String { let mut vendors=Vec::new();let mut models=Vec::new();
@@ -103,7 +104,8 @@ fn system_json_from(raw:&str)->String {
     let hybrid=gpu_vendors.len()>1;
     let secure_path=Path::new("/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c");
     let legacy_secure_path=Path::new("/sys/firmware/efi/vars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c/data");
-    let secure_data=fs::read(secure_path).or_else(|_|fs::read(legacy_secure_path)).unwrap_or_default();
+    let secure_primary=host_command("cat",&[secure_path.to_str().unwrap_or("")]);
+    let secure_data=if secure_primary.status.success(){secure_primary.stdout}else{host_command("cat",&[legacy_secure_path.to_str().unwrap_or("")]).stdout};
     let secure=if secure_data.len()>=5{secure_data[4]==1}else{secure_data.first().copied().unwrap_or(0)==1};
     format!("{{\"cpu\":{},\"memory\":{},\"hostname\":{},\"os\":{},\"kernel\":{},\"kernel_flavor\":{},\"session\":{},\"vendor\":{},\"model\":{},\"chassis\":{},\"secure_boot\":{},\"hybrid_graphics\":{}}}",
         quote(&cpu),quote(&mem),quote(&host),quote(&os),quote(&kernel),quote(kernel_flavor),quote(&session),quote(&vendor),quote(&model),quote(&chassis),secure,hybrid)
