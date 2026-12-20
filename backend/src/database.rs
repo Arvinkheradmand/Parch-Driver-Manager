@@ -25,7 +25,42 @@ pub fn cached_database(name: &str) -> Option<String> {
     if name != "pci.ids" && name != "usb.ids" {
         return None;
     }
-    fs::read_to_string(cache_dir().join(name)).ok().filter(|data| valid_database(name, data))
+    if let Some(current) = fs::read_to_string(cache_dir().join(name))
+        .ok()
+        .filter(|data| valid_database(name, data))
+    {
+        return Some(current);
+    }
+
+    // Fall back only to a structurally valid previous generation whose
+    // checksum matches the manifest written before the last replacement.
+    let previous_path = cache_dir().join(format!("{name}.previous"));
+    let previous = fs::read_to_string(&previous_path).ok()?;
+    if !valid_database(name, &previous) {
+        return None;
+    }
+    let checksum_path = PathBuf::from(format!("{}.sha256", previous_path.display()));
+    let expected = fs::read_to_string(checksum_path)
+        .ok()?
+        .split_whitespace()
+        .next()?
+        .to_owned();
+    if expected.len() != 64 || !expected.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    let actual = host_command("sha256sum", &[previous_path.to_str()?]);
+    if !actual.status.success() {
+        return None;
+    }
+    let actual_digest = String::from_utf8_lossy(&actual.stdout)
+        .split_whitespace()
+        .next()
+        .unwrap_or("")
+        .to_owned();
+    if actual_digest != expected {
+        return None;
+    }
+    Some(previous)
 }
 
 fn timestamp(path: &Path) -> u64 {
