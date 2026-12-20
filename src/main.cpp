@@ -752,15 +752,28 @@ void profile_page(const char* category,const char* title,const char* description
                 gtk_widget_add_css_class(review,"pill");
                 g_signal_connect_data(review,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){
                     auto* selected=static_cast<Profile*>(data);
-                    if(selected->aur_package.empty()) return;
-                    gchar* escaped=g_uri_escape_string(selected->aur_package.c_str(),nullptr,TRUE);
-                    const std::string url=std::string("https://aur.archlinux.org/packages/")+(escaped?escaped:"");
-                    GError* error=nullptr;
-                    if(!g_app_info_launch_default_for_uri(url.c_str(),nullptr,&error)){
-                        toast(error?error->message:_("Unable to open the AUR package page."));
-                        if(error) g_error_free(error);
-                    }
-                    g_free(escaped);
+                    if(selected->aur_package.empty() || !state.window) return;
+                    GtkWidget* dialog=gtk_message_dialog_new(GTK_WINDOW(state.window),GTK_DIALOG_DESTROY_WITH_PARENT,GTK_MESSAGE_WARNING,GTK_BUTTONS_NONE,"%s",_("Review community package source"));
+                    gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),"%s",_("This package is from the Arch User Repository. Inspect its PKGBUILD and source files before using it. Parch Driver Manager will not build or install AUR packages."));
+                    gtk_dialog_add_buttons(GTK_DIALOG(dialog),_("Cancel"),GTK_RESPONSE_CANCEL,_("Open AUR page"),GTK_RESPONSE_ACCEPT,nullptr);
+                    auto* package=new std::string(selected->aur_package);
+                    g_signal_connect(dialog,"response",G_CALLBACK(+[](GtkDialog* dialog,int response,gpointer data){
+                        auto* package=static_cast<std::string*>(data);
+                        if(response==GTK_RESPONSE_ACCEPT){
+                            gchar* escaped=g_uri_escape_string(package->c_str(),nullptr,TRUE);
+                            const std::string url=std::string("https://aur.archlinux.org/packages/")+(escaped?escaped:"");
+                            GError* error=nullptr;
+                            if(!g_app_info_launch_default_for_uri(url.c_str(),nullptr,&error)){
+                                toast(error?error->message:_("Unable to open the AUR package page."));
+                                if(error) g_error_free(error);
+                            }
+                            g_free(escaped);
+                        }
+                        delete package;
+                        gtk_window_destroy(GTK_WINDOW(dialog));
+                    }),package);
+                    connect_cancel_on_close(dialog);
+                    gtk_window_present(GTK_WINDOW(dialog));
                 }),new Profile(profile),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);
                 gtk_flow_box_append(GTK_FLOW_BOX(actions),review);
             }else{
