@@ -438,14 +438,14 @@ fn guarded<F:FnOnce()->String>(operation:F)->*mut c_char{
         Err(_)=>c_string(result(false,"The native backend caught an unexpected internal panic.")),
     }
 }
-unsafe fn arg<'a>(p:*const c_char)->&'a str{if p.is_null(){""}else{CStr::from_ptr(p).to_str().unwrap_or("")}}
+unsafe fn arg<'a>(p:*const c_char)->&'a str{if p.is_null(){""}else{unsafe{CStr::from_ptr(p)}.to_str().unwrap_or("")}}
 #[no_mangle] pub extern "C" fn pdm_free_string(p:*mut c_char){if !p.is_null(){unsafe{drop(CString::from_raw(p));}}}
 #[no_mangle] pub extern "C" fn pdm_snapshot_json()->*mut c_char{guarded(snapshot)}
-#[no_mangle] pub unsafe extern "C" fn pdm_profiles_json(category:*const c_char)->*mut c_char{guarded(||profiles_json(arg(category)))}
-#[no_mangle] pub unsafe extern "C" fn pdm_operation_json(action:*const c_char,id:u32)->*mut c_char{guarded(||operate(arg(action),id as usize))}
+#[no_mangle] pub unsafe extern "C" fn pdm_profiles_json(category:*const c_char)->*mut c_char{guarded(||profiles_json(unsafe{arg(category)}))}
+#[no_mangle] pub unsafe extern "C" fn pdm_operation_json(action:*const c_char,id:u32)->*mut c_char{guarded(||operate(unsafe{arg(action)},id as usize))}
 #[no_mangle] pub extern "C" fn pdm_backup_create_json()->*mut c_char{guarded(backup_create)}
 #[no_mangle] pub extern "C" fn pdm_backup_list_json()->*mut c_char{guarded(backup_list)}
-#[no_mangle] pub unsafe extern "C" fn pdm_backup_action_json(action:*const c_char,path:*const c_char)->*mut c_char{guarded(||backup_action(arg(action),arg(path)))}
+#[no_mangle] pub unsafe extern "C" fn pdm_backup_action_json(action:*const c_char,path:*const c_char)->*mut c_char{guarded(||backup_action(unsafe{arg(action)},unsafe{arg(path)}))}
 #[no_mangle] pub extern "C" fn pdm_nvidia_repair_json()->*mut c_char{guarded(nvidia_repair)}
 
 #[cfg(test)]
