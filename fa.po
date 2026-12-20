@@ -1076,3 +1076,6 @@ msgstr "همگام‌سازی فهرست فایل‌ها"
 
 msgid "Synchronized: "
 msgstr "همگام‌سازی شد: "
+ 
+msgid "No package suggestion was found. Sync pacman file lists on the Databases page, then refresh device details."
+msgstr "بسته‌ای برای این میان‌افزار پیدا نشد. فهرست فایل‌های پکمن را از صفحه پایگاه داده‌ها همگام‌سازی کنید و سپس جزئیات دستگاه را تازه‌سازی کنید."
