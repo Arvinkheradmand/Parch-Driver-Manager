@@ -370,11 +370,14 @@ GtkWidget* page_shell() {
     GtkWidget* clamp=adw_clamp_new();adw_clamp_set_maximum_size(ADW_CLAMP(clamp),840);gtk_widget_set_margin_top(clamp,16);gtk_widget_set_margin_bottom(clamp,16);gtk_widget_set_margin_start(clamp,12);gtk_widget_set_margin_end(clamp,12);gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll),clamp);
     GtkWidget* box=gtk_box_new(GTK_ORIENTATION_VERTICAL,18);gtk_widget_set_vexpand(box,FALSE);adw_clamp_set_child(ADW_CLAMP(clamp),box);g_object_set_data(G_OBJECT(scroll),"page-box",box);return scroll;
 }
-void add_status_row(GtkWidget* group,const std::string& title,const std::string& subtitle,bool ok=true,const std::string& modalias={}) {
+GtkWidget* device_status_row(const std::string& title,const std::string& subtitle,bool ok=true,const std::string& modalias={}) {
     GtkWidget* row=adw_action_row_new();adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row),title.c_str());adw_action_row_set_subtitle(ADW_ACTION_ROW(row),subtitle.c_str());
     GtkWidget* icon=gtk_image_new_from_icon_name(ok?"emblem-ok-symbolic":"dialog-warning-symbolic");gtk_widget_add_css_class(icon,ok?"success-icon":"warning-icon");adw_action_row_add_prefix(ADW_ACTION_ROW(row),icon);
     if(!modalias.empty()){GtkWidget* details=gtk_button_new_with_label(_("Details"));gtk_widget_add_css_class(details,"flat");struct DetailsPayload{std::string name,modalias;};auto* payload=new DetailsPayload{title,modalias};g_signal_connect_data(details,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){auto* payload=static_cast<DetailsPayload*>(data);show_device_details_async(payload->name,payload->modalias);}),payload,+[](gpointer data,GClosure*){delete static_cast<DetailsPayload*>(data);},G_CONNECT_DEFAULT);adw_action_row_add_suffix(ADW_ACTION_ROW(row),details);}
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(group),row);
+    return row;
+}
+void add_status_row(GtkWidget* group,const std::string& title,const std::string& subtitle,bool ok=true,const std::string& modalias={}) {
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(group),device_status_row(title,subtitle,ok,modalias));
 }
 std::vector<Profile> load_profiles_from(JsonArray* arr) {
     std::vector<Profile> out;if(!arr)return out;
@@ -487,9 +490,16 @@ void profile_page(const char* category,const char* title,const char* description
 void all_devices_page(JsonObject* root) {
     GtkWidget* scroll=page_shell();
     GtkWidget* box=GTK_WIDGET(g_object_get_data(G_OBJECT(scroll),"page-box"));
+    GtkWidget* search=gtk_search_entry_new();
+    gtk_search_entry_set_placeholder_text(GTK_SEARCH_ENTRY(search),_("Search devices, IDs or drivers"));
+    gtk_widget_set_hexpand(search,TRUE);
+    gtk_box_append(GTK_BOX(box),search);
     GtkWidget* group=adw_preferences_group_new();
     adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(group),_("Complete Hardware Inventory"));
     adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(group),_("PCI and USB devices discovered from the host system."));
+    GtkWidget* list=gtk_list_box_new();
+    gtk_list_box_set_selection_mode(GTK_LIST_BOX(list),GTK_SELECTION_NONE);
+    gtk_widget_add_css_class(list,"boxed-list");
     JsonArray* devices=root?json_object_get_array_member(root,"devices"):nullptr;
     guint count=0;
     if(devices) for(guint index=0;index<json_array_get_length(devices);++index) {
@@ -505,10 +515,30 @@ void all_devices_page(JsonObject* root) {
         if(!vendor.empty()&&!id.empty()) subtitle+=" • "+vendor+":"+id;
         if(!revision.empty()) subtitle+=" • "+_("Revision")+" "+revision;
         subtitle+=" • "+std::string(_("Driver: "))+driver;
-        add_status_row(group,member(device,"name"),subtitle,member(device,"driver_bound","false")=="true",member(device,"modalias",""));
+        GtkWidget* row=device_status_row(member(device,"name"),subtitle,member(device,"driver_bound","false")=="true",member(device,"modalias",""));
+        const std::string search_text=member(device,"name")+" "+subtitle+" "+member(device,"modalias","");
+        g_object_set_data_full(G_OBJECT(row),"search-text",g_strdup(search_text.c_str()),g_free);
+        gtk_list_box_append(GTK_LIST_BOX(list),row);
     }
-    if(count) gtk_box_append(GTK_BOX(box),group);
-    else {
+    if(count) {
+        g_signal_connect(search,"search-changed",G_CALLBACK(+[](GtkSearchEntry* entry,gpointer data){
+            gtk_list_box_invalidate_filter(GTK_LIST_BOX(data));
+        }),list);
+        gtk_list_box_set_filter_func(GTK_LIST_BOX(list),+[](GtkListBoxRow* row,gpointer data)->gboolean {
+            const char* query=gtk_editable_get_text(GTK_EDITABLE(data));
+            if(!query || !*query) return TRUE;
+            GtkWidget* child=gtk_list_box_row_get_child(row);
+            const char* source=static_cast<const char*>(g_object_get_data(G_OBJECT(child),"search-text"));
+            gchar* folded_query=g_utf8_casefold(query,-1);
+            gchar* folded_source=g_utf8_casefold(source?source:"",-1);
+            const gboolean match=folded_query && folded_source && g_strstr_len(folded_source,-1,folded_query)!=nullptr;
+            g_free(folded_query);
+            g_free(folded_source);
+            return match;
+        },search,nullptr);
+        adw_preferences_group_add(ADW_PREFERENCES_GROUP(group),list);
+        gtk_box_append(GTK_BOX(box),group);
+    } else {
         GtkWidget* empty=adw_status_page_new();
         adw_status_page_set_title(ADW_STATUS_PAGE(empty),_("No hardware devices detected"));
         adw_status_page_set_description(ADW_STATUS_PAGE(empty),_("The host hardware inventory could not be read."));
