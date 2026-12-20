@@ -825,7 +825,6 @@ void refresh_all_with(char* snapshot_raw) {
         if(!model.empty())state.sidebar_subtitles[0]+=" ("+model+")";
         JsonArray* devices=json_object_get_array_member(root,"devices");
         guint networks=0;
-        guint audio_devices=0;
         bool bluetooth_active=false;
         if(devices)for(guint i=0;i<json_array_get_length(devices);++i){
             JsonObject* d=json_array_get_object_element(devices,i);
