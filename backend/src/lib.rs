@@ -118,36 +118,22 @@ fn profiles_json(category:&str)->String {
     let raw=get_lspci().to_ascii_lowercase();
     let installed=installed_packages();
     let modules=command_text("lsmod",&[]);
-    let network_active=host_command("systemctl",&["is-active","NetworkManager"]).status.success();
-    let bluetooth_active=host_command("systemctl",&["is-active","bluetooth"]).status.success();
-    let bluetooth_adapter=fs::read_dir("/sys/class/bluetooth").map(|mut x|x.next().is_some()).unwrap_or(false);
     let rows:Vec<String>=PROFILES.iter().enumerate()
-        .filter(|(_,p)|(category=="ALL" || p.category==category) && (p.category!="GPU" || (p.name.starts_with("NVIDIA")&&raw.contains("nvidia")) || (p.name.starts_with("AMD")&&(raw.contains("amd")||raw.contains("ati")||raw.contains("[1002:"))) || (p.name.starts_with("Intel")&&(raw.contains("intel")||raw.contains("[8086:")))))
+        .filter(|(_,p)|(category=="ALL" || p.category==category) && (p.category!="GPU" || (p.name.starts_with("NVIDIA")&&(raw.contains("nvidia")||raw.contains("[10de:"))) || (p.name.starts_with("AMD")&&(raw.contains("amd")||raw.contains("ati")||raw.contains("[1002:"))) || (p.name.starts_with("Intel")&&(raw.contains("intel")||raw.contains("[8086:")))))
         .map(|(i,p)|{
+            // A profile is removable only when its complete declared package set
+            // is installed. Runtime services and loaded modules are not proof
+            // that this particular package profile is installed.
             let all_packages_installed=p.packages.iter().all(|pkg|installed.contains(*pkg));
-            let key_installed=if p.category=="Bluetooth" {
-                ["parch-bluetooth","bluez","bluez-utils","bluedevil","blueman"].iter().any(|x|installed.contains(*x))
-            } else if p.category=="Network" {
-                ["networkmanager","network-manager","nm-connection-editor","iwd","broadcom-wl-dkms"].iter().any(|x|installed.contains(*x))
-            } else if p.name.starts_with("NVIDIA") {
-                ["nvidia-utils","nvidia","nvidia-open","nvidia-open-dkms","nvidia-prime"].iter().any(|x|installed.contains(*x))
-            } else if p.name.starts_with("AMD") {
-                ["xf86-video-amdgpu","vulkan-radeon","mesa"].iter().any(|x|installed.contains(*x))
-            } else if p.name.starts_with("Intel") {
-                ["xf86-video-intel","vulkan-intel","mesa"].iter().any(|x|installed.contains(*x))
-            } else { false };
             let module_active=!p.module.is_empty() && (
                 modules.lines().any(|line|line.split_whitespace().next()==Some(p.module))
                 || raw.contains(format!("kernel driver in use: {}",p.module).as_str())
             );
-            let service_active=(p.category=="Network"&&network_active)||(p.category=="Bluetooth"&&bluetooth_active);
-            let adapter_active=p.category=="Bluetooth"&&bluetooth_adapter;
-            let is_installed=all_packages_installed||key_installed||module_active||service_active||adapter_active;
             let module_disabled=if p.module.is_empty(){false}else{
                 fs::read_to_string("/etc/modprobe.d/parch-dm-blacklist.conf").unwrap_or_default().lines().any(|line|line.trim()==format!("blacklist {}",p.module))
             };
-            format!("{{\"id\":{},\"category\":{},\"name\":{},\"description\":{},\"module\":{},\"packages\":[{}],\"installed\":{},\"module_disabled\":{}}}",
-                i,quote(p.category),quote(p.name),quote(p.description),quote(p.module),packages_json(p.packages),is_installed,module_disabled)
+            format!("{{\"id\":{},\"category\":{},\"name\":{},\"description\":{},\"module\":{},\"packages\":[{}],\"installed\":{},\"module_active\":{},\"module_disabled\":{}}}",
+                i,quote(p.category),quote(p.name),quote(p.description),quote(p.module),packages_json(p.packages),all_packages_installed,module_active,module_disabled)
         }).collect();
     format!("[{}]",rows.join(","))
 }
