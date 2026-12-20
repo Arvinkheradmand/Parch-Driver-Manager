@@ -122,7 +122,7 @@ fn profiles_json(category:&str)->String {
             );
             let service_active=(p.category=="Network"&&network_active)||(p.category=="Bluetooth"&&bluetooth_active);
             let adapter_active=p.category=="Bluetooth"&&bluetooth_adapter;
-            let is_installed=all_packages_installed||key_installed||module_active||service_active||adapter_active;
+            let is_installed=all_packages_installed;
             let module_disabled=if p.module.is_empty(){false}else{
                 fs::read_to_string("/etc/modprobe.d/parch-dm-blacklist.conf").unwrap_or_default().lines().any(|line|line.trim()==format!("blacklist {}",p.module))
             };
@@ -203,9 +203,27 @@ fn backup_list()->String{
     rows.sort();format!("[{}]",rows.into_iter().rev().collect::<Vec<_>>().join(","))
 }
 fn backup_action(action:&str,path:&str)->String{
-    let root=backup_dir();let candidate=Path::new(path);if !candidate.starts_with(&root)||!candidate.file_name().map(|x|x.to_string_lossy().starts_with(BACKUP_PREFIX)).unwrap_or(false){return result(false,"Invalid backup path")};
-    if action=="delete"{return match fs::remove_dir_all(candidate){Ok(_)=>result(true,"Backup deleted"),Err(e)=>result(false,&e.to_string())};}
-    if action=="restore"{let data=match fs::read_to_string(candidate.join("pkglist.txt")){Ok(v)=>v,Err(e)=>return result(false,&e.to_string())};let mut args=vec!["/usr/bin/pacman","-S","--needed","--noconfirm"];let pkgs:Vec<&str>=data.lines().filter(|p|!p.is_empty()&&p.chars().all(|c|c.is_ascii_alphanumeric()||"@._+-".contains(c))).collect();if pkgs.is_empty(){return result(true,"No packages to restore")};args.extend(pkgs);return match privileged(&args,None){Ok(_)=>result(true,"Backup restored"),Err(e)=>result(false,&e)}}
+    let root=backup_dir();
+    let canonical_root=match root.canonicalize(){Ok(p)=>p,Err(e)=>return result(false,&format!("Backup directory unavailable: {e}"))};
+    let candidate=Path::new(path);
+    let metadata=match fs::symlink_metadata(candidate){Ok(m)=>m,Err(e)=>return result(false,&e.to_string())};
+    if metadata.file_type().is_symlink()||!metadata.is_dir()
+        || !candidate.file_name().map(|x|x.to_string_lossy().starts_with(BACKUP_PREFIX)).unwrap_or(false) {
+        return result(false,"Invalid backup path");
+    }
+    let canonical=match candidate.canonicalize(){Ok(p)=>p,Err(e)=>return result(false,&e.to_string())};
+    if canonical.parent()!=Some(canonical_root.as_path()) {
+        return result(false,"Invalid backup path");
+    }
+    if action=="delete"{return match fs::remove_dir_all(&canonical){Ok(_)=>result(true,"Backup deleted"),Err(e)=>result(false,&e.to_string())};}
+    if action=="restore"{
+        let data=match fs::read_to_string(canonical.join("pkglist.txt")){Ok(v)=>v,Err(e)=>return result(false,&e.to_string())};
+        let mut args=vec!["/usr/bin/pacman","-S","--needed","--noconfirm"];
+        let pkgs:Vec<&str>=data.lines().filter(|p|!p.is_empty()&&p.chars().all(|c|c.is_ascii_alphanumeric()||"@._+-".contains(c))).collect();
+        if pkgs.is_empty(){return result(true,"No packages to restore")};
+        args.extend(pkgs);
+        return match privileged(&args,None){Ok(_)=>result(true,"Backup restored"),Err(e)=>result(false,&e)}
+    }
     result(false,"Unsupported backup action")
 }
 
