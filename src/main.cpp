@@ -447,6 +447,13 @@ GtkWidget* device_status_row(const std::string& title,const std::string& subtitl
 void add_status_row(GtkWidget* group,const std::string& title,const std::string& subtitle,bool ok=true,const std::string& modalias={}) {
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(group),device_status_row(title,subtitle,ok,modalias));
 }
+
+void add_info_row(GtkWidget* group,const char* title,const std::string& value) {
+    GtkWidget* row=adw_action_row_new();
+    if(title && *title) adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row),title);
+    adw_action_row_set_subtitle(ADW_ACTION_ROW(row),value.c_str());
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(group),row);
+}
 std::vector<Profile> load_profiles_from(JsonArray* arr) {
     std::vector<Profile> out;if(!arr)return out;
     for(guint i=0;i<json_array_get_length(arr);++i){JsonObject* o=json_array_get_object_element(arr,i);Profile p;p.id=static_cast<guint>(json_object_get_int_member(o,"id"));p.category=member(o,"category");p.name=member(o,"name");p.description=member(o,"description");p.module=member(o,"module","");p.installed=json_object_get_boolean_member(o,"installed");p.module_disabled=json_object_get_boolean_member(o,"module_disabled");if(json_object_has_member(o,"packages")){JsonArray* a=json_object_get_array_member(o,"packages");for(guint j=0;j<json_array_get_length(a);++j){if(j)p.packages+=" ";p.packages+=json_array_get_string_element(a,j);}}out.push_back(std::move(p));}return out;
