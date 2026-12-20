@@ -9,4 +9,5 @@ char* pdm_backup_list_json();
 char* pdm_backup_action_json(const char* action, const char* path);
 char* pdm_nvidia_repair_json();
 void pdm_free_string(char* value);
+void pdm_invalidate_hardware_cache(void);
 }
