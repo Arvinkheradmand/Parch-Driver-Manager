@@ -1229,7 +1229,7 @@ void build_sidebar(){
         GtkWidget* icon=themed_icon(item[2]);
         gtk_widget_set_margin_end(icon,8);
         adw_action_row_add_prefix(ADW_ACTION_ROW(row),icon);
-        if(i<4){GtkWidget* active_icon=themed_icon("emblem-ok-symbolic");gtk_widget_add_css_class(active_icon,"success-icon");adw_action_row_add_suffix(ADW_ACTION_ROW(row),active_icon);}
+
         state.sidebar_rows.push_back(ADW_ACTION_ROW(row));
         gtk_list_box_append(state.sidebar,row);
         GtkListBoxRow* list_row=gtk_list_box_get_row_at_index(state.sidebar,static_cast<int>(i));
