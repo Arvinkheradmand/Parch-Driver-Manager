@@ -1139,22 +1139,27 @@ void refresh_all_with(char* snapshot_raw) {
         if(!model.empty())state.sidebar_subtitles[0]+=" ("+model+")";
         JsonArray* devices=json_object_get_array_member(root,"devices");
         guint networks=0;
-        bool bluetooth_active=false;
+        guint audio_devices=0;
+        bool bluetooth_detected=false;
+        bool bluetooth_service_active=false;
         if(devices)for(guint i=0;i<json_array_get_length(devices);++i){
             JsonObject* d=json_array_get_object_element(devices,i);
             if(device_has_category(d,"Network"))++networks;
-            if(device_has_category(d,"Bluetooth")&&(member(d,"service_active","")=="true"||member(d,"driver","")!=""))bluetooth_active=true;
+            if(device_has_category(d,"Audio"))++audio_devices;
+            if(device_has_category(d,"Bluetooth")){
+                bluetooth_detected=true;
+                if(member(d,"service_active","")=="true") bluetooth_service_active=true;
+            }
         }
         state.sidebar_subtitles[1]=std::to_string(networks)+" "+_("device(s)");
-        state.sidebar_subtitles[2]=_("PipeWire / ALSA");
-        if(!bluetooth_active)bluetooth_active=std::any_of(state.profiles.begin(),state.profiles.end(),[](const Profile& p){return p.category=="Bluetooth"&&p.installed;});
-        state.sidebar_subtitles[3]=bluetooth_active?_("Active"):_("Disabled");
+        state.sidebar_subtitles[2]=std::to_string(audio_devices)+" "+_("device(s)");
+        state.sidebar_subtitles[3]=!bluetooth_detected?_("Not detected"):(bluetooth_service_active?_("Service active"):_("Service inactive"));
         state.sidebar_subtitles[4]=member(sys,"os","Parch GNU/Linux");
         JsonObject* kernel=json_object_get_object_member(root,"kernel");
         state.sidebar_subtitles[5]=_("Driver backups");
         state.sidebar_subtitles[6]=_("Operation logs");
         state.sidebar_subtitles[7]=std::to_string(devices?json_array_get_length(devices):0)+" "+_("device(s)");
-        state.sidebar_subtitles[8]=member(kernel,"dkms_installed","false")=="true"?_("DKMS available"):_("DKMS not installed");
+        state.sidebar_subtitles[8]=member(kernel,"dkms_installed","false")=="true"?_("DKMS installed"):_("DKMS not installed");
         state.sidebar_subtitles[9]=_("PCI / USB ID databases");
     }
     profile_page("GPU",_("GPU"),_("Graphics adapters detected by system prober"),root);
