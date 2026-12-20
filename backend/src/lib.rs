@@ -1067,6 +1067,58 @@ fn operate(action: &str, id: usize, token: &str) -> String {
     result(false, "Unsupported operation")
 }
 
+fn profile_service_action(id: usize, action: &str) -> String {
+    if action != "enable" && action != "disable" {
+        return result(false, "Unsupported service action");
+    }
+    let Some(profile) = PROFILES.get(id) else {
+        return result(false, "Unknown driver profile");
+    };
+    let installed = installed_packages();
+    let package_scope = profile.packages.iter()
+        .filter(|package| installed.contains(**package))
+        .map(|package| (*package).to_owned())
+        .collect::<Vec<_>>();
+    let units = profile_service_units(profile, &package_scope);
+    if units.is_empty() {
+        return result(false, "This driver profile does not manage systemd services");
+    }
+    let states = match snapshot_profile_services(profile, &package_scope) {
+        Ok(states) => states,
+        Err(error) => return result(false, &format!("Could not inspect service state: {error}")),
+    };
+    let operation = if action == "enable" {
+        activate_profile_services(profile, &package_scope)
+    } else {
+        stop_profile_services(&states)
+    };
+    if let Err(error) = operation {
+        let rollback = restore_profile_services(&states);
+        return result(false, &match rollback {
+            Ok(()) => format!("Service operation failed: {error}. Previous service states were restored."),
+            Err(rollback_error) => format!("Service operation failed: {error}. Restoring previous service states also failed: {rollback_error}"),
+        });
+    }
+    let verification = snapshot_profile_services(profile, &package_scope);
+    let verified = match verification {
+        Ok(current) if action == "enable" => current.iter().all(|state| state.active),
+        Ok(current) => current.iter().all(|state| !state.active && !state.enabled),
+        Err(_) => false,
+    };
+    if !verified {
+        let rollback = restore_profile_services(&states);
+        return result(false, &match rollback {
+            Ok(()) => "The service manager did not confirm the requested state. Previous service states were restored.".to_owned(),
+            Err(error) => format!("The service manager did not confirm the requested state, and rollback failed: {error}"),
+        });
+    }
+    result(true, if action == "enable" {
+        "Profile services are active and verified"
+    } else {
+        "Profile services are stopped and disabled"
+    })
+}
+
 fn dkms_rebuild_json() -> String {
     let installed = installed_packages();
     if !installed.contains("dkms") {
@@ -1522,6 +1574,7 @@ unsafe fn arg<'a>(p:*const c_char)->&'a str{if p.is_null(){""}else{CStr::from_pt
 #[no_mangle] pub unsafe extern "C" fn pdm_operation_plan_json(action:*const c_char,id:u32)->*mut c_char{c_string(operation_plan(arg(action),id as usize))}
 #[no_mangle] pub unsafe extern "C" fn pdm_package_plan_json(package:*const c_char)->*mut c_char{c_string(package_plan(arg(package)))}
 #[no_mangle] pub unsafe extern "C" fn pdm_package_commit_json(package:*const c_char,token:*const c_char)->*mut c_char{c_string(package_commit(arg(package),arg(token)))}
+#[no_mangle] pub extern "C" fn pdm_profile_service_action_json(id:usize,action:*const c_char)->*mut c_char{c_string(profile_service_action(id,arg(action)))}
 #[no_mangle] pub extern "C" fn pdm_dkms_rebuild_json()->*mut c_char{c_string(dkms_rebuild_json())}
 #[no_mangle] pub unsafe extern "C" fn pdm_operation_commit_json(action:*const c_char,id:u32,token:*const c_char)->*mut c_char{c_string(operate(arg(action),id as usize,arg(token)))}
 #[no_mangle] pub extern "C" fn pdm_backup_create_json()->*mut c_char{c_string(backup_create())}
