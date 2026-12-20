@@ -138,16 +138,28 @@ fn valid_modalias(value: &str) -> bool {
         && value.chars().all(|character| character.is_ascii_alphanumeric() || ":_.*-".contains(character))
 }
 
-fn firmware_exists(name: &str) -> bool {
+fn firmware_file_path(name: &str) -> String {
     if name.is_empty() || name.starts_with('/') || name.split('/').any(|part| part == ".." || part.is_empty()) {
-        return false;
+        return String::new();
     }
     let roots = if std::env::var_os("FLATPAK_ID").is_some() {
         vec!["/run/host/usr/lib/firmware", "/run/host/lib/firmware"]
     } else {
         vec!["/usr/lib/firmware", "/lib/firmware"]
     };
-    roots.iter().any(|root| Path::new(root).join(name).is_file())
+    for root in roots {
+        let path = Path::new(root).join(name);
+        if path.is_file() { return path.to_string_lossy().into_owned(); }
+        for suffix in [".xz", ".zst", ".gz"] {
+            let compressed = Path::new(root).join(format!("{name}{suffix}"));
+            if compressed.is_file() { return compressed.to_string_lossy().into_owned(); }
+        }
+    }
+    String::new()
+}
+
+fn firmware_exists(name: &str) -> bool {
+    !firmware_file_path(name).is_empty()
 }
 
 fn package_owner(path: &str) -> String {
@@ -159,15 +171,18 @@ fn firmware_package_candidates(name: &str) -> Vec<String> {
     if name.is_empty() || name.starts_with('/') || name.split('/').any(|part| part == ".." || part.is_empty()) {
         return Vec::new();
     }
-    let path = format!("usr/lib/firmware/{name}");
-    let output = host_command("pacman", &["-F", "--quiet", &path]);
-    if !output.status.success() { return Vec::new(); }
-    let mut packages = output_text(&output).lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .map(|line| line.split_whitespace().next().unwrap_or("").to_owned())
-        .filter(|package| valid_package_name(package.split('/').last().unwrap_or(package)))
-        .collect::<Vec<_>>();
+    let mut packages = Vec::new();
+    for suffix in ["", ".xz", ".zst", ".gz"] {
+        let path = format!("usr/lib/firmware/{name}{suffix}");
+        let output = host_command("pacman", &["-F", "--quiet", &path]);
+        if output.status.success() {
+            packages.extend(output_text(&output).lines()
+                .map(str::trim)
+                .filter(|line| !line.is_empty())
+                .map(|line| line.split_whitespace().next().unwrap_or("").to_owned())
+                .filter(|package| valid_package_name(package.split('/').last().unwrap_or(package))));
+        }
+    }
     packages.sort();
     packages.dedup();
     packages
@@ -200,15 +215,7 @@ fn device_details_json(modalias: &str) -> String {
         if firmware_output.status.success() {
             for item in String::from_utf8_lossy(&firmware_output.stdout).lines().map(str::trim).filter(|item| !item.is_empty()).take(32) {
                 let available = firmware_exists(item);
-                let file_path = if available {
-                    if std::env::var_os("FLATPAK_ID").is_some() {
-                        format!("/run/host/usr/lib/firmware/{item}")
-                    } else {
-                        format!("/usr/lib/firmware/{item}")
-                    }
-                } else {
-                    String::new()
-                };
+                let file_path = if available { firmware_file_path(item) } else { String::new() };
                 let firmware_owner = if file_path.is_empty() { String::new() } else { package_owner(&file_path) };
                 let package_candidates = if available { Vec::new() } else { firmware_package_candidates(item) };
                 firmware.push(format!(
