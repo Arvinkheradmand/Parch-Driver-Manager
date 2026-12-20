@@ -1049,8 +1049,12 @@ fn operate(action: &str, id: usize, token: &str) -> String {
             }
         }
         if profile.name.starts_with("NVIDIA") {
-            if let Err(error) = nvidia_post_transaction(action) {
-                return result(false, &format!("NVIDIA package transaction completed, but its kernel configuration hook failed: {error}"));
+            let another_nvidia_driver_remains = action == "remove"
+                && ["nvidia-dkms", "nvidia-open-dkms", "nvidia"].iter().any(|package| after.contains(*package));
+            if !another_nvidia_driver_remains {
+                if let Err(error) = nvidia_post_transaction(action) {
+                    return result(false, &format!("NVIDIA package transaction completed, but its kernel configuration hook failed: {error}"));
+                }
             }
         }
         return result(true, if action == "install" {
