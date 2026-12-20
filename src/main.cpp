@@ -95,7 +95,7 @@ void show_result(char* raw,const std::string& success_prefix) {
     JsonObject* o=json_node_get_object(node);bool ok=json_object_get_boolean_member(o,"ok");std::string message=member(o,"message",_("Unknown result"));message=gettext(message.c_str());
     log_line((ok?"✓ ":"✗ ")+message);toast((ok?success_prefix:std::string(_("Operation failed: ")))+message);json_node_unref(node);set_busy(false);
 }
-void refresh_all();
+void refresh_all(bool notify=false);
 void refresh_backups();
 void run_async(std::function<char*()> work,const std::string& prefix,bool refresh){
     if(state.busy||state.shutting_down.load())return;
@@ -444,18 +444,18 @@ void render_all(JsonNode* snapshot,const std::string& selected){
     update_sidebar();
     if(gtk_stack_get_child_by_name(state.stack,selected.c_str()))gtk_stack_set_visible_child_name(state.stack,selected.c_str());
 }
-void refresh_all(){
+void refresh_all(bool notify){
     if(state.busy||state.shutting_down.load())return;
     if(state.worker.joinable())state.worker.join();
     const char* visible=gtk_stack_get_visible_child_name(state.stack);
     const std::string selected=visible?visible:"GPU";
     set_busy(true);
     try{
-        state.worker=std::thread([selected](){
+        state.worker=std::thread([selected,notify](){
             char* profiles=nullptr;char* snapshot=nullptr;
             try{profiles=pdm_profiles_json("ALL");snapshot=pdm_snapshot_json();}catch(...){}
-            struct RefreshResult{char* profiles;char* snapshot;std::string selected;};
-            auto* data=new RefreshResult{profiles,snapshot,selected};
+            struct RefreshResult{char* profiles;char* snapshot;std::string selected;bool notify;};
+            auto* data=new RefreshResult{profiles,snapshot,selected,notify};
             if(state.shutting_down.load()){
                 if(profiles)pdm_free_string(profiles);if(snapshot)pdm_free_string(snapshot);delete data;return;
             }
@@ -471,6 +471,7 @@ void refresh_all(){
                 render_all(root,result->selected);
                 if(root)json_node_unref(root);
                 set_busy(false);
+                if(result->notify)toast(_("Hardware information refreshed"));
                 delete result;
                 return G_SOURCE_REMOVE;
             },data,nullptr);
@@ -521,7 +522,7 @@ GtkWidget* settings_menu(){GtkWidget* pop=gtk_popover_new();GtkWidget* box=gtk_b
     gtk_popover_set_child(GTK_POPOVER(pop),box);return pop;
 }
 void apply_css();
-void activate(GApplication* app,gpointer){if(state.window){gtk_window_present(GTK_WINDOW(state.window));return;}state.window=ADW_APPLICATION_WINDOW(adw_application_window_new(GTK_APPLICATION(app)));apply_theme();apply_css();gtk_window_set_title(GTK_WINDOW(state.window),_("Parch Driver Manager"));const int saved_w=std::max(360,g_key_file_get_integer(preferences,"Window","width",nullptr));const int saved_h=std::max(500,g_key_file_get_integer(preferences,"Window","height",nullptr));gtk_window_set_default_size(GTK_WINDOW(state.window),saved_w>360?saved_w:950,saved_h>500?saved_h:680);if(g_key_file_get_boolean(preferences,"Window","maximized",nullptr))gtk_window_maximize(GTK_WINDOW(state.window));GSimpleAction* refresh_action=g_simple_action_new("refresh",nullptr);g_signal_connect(refresh_action,"activate",G_CALLBACK(+[](GSimpleAction*,GVariant*){refresh_all();toast(_("Hardware information refreshed"));}),nullptr);g_action_map_add_action(G_ACTION_MAP(state.window),G_ACTION(refresh_action));g_object_unref(refresh_action);static const char* refresh_accels[]={"<primary>r",nullptr};gtk_application_set_accels_for_action(GTK_APPLICATION(state.app),"win.refresh",refresh_accels);
+void activate(GApplication* app,gpointer){if(state.window){gtk_window_present(GTK_WINDOW(state.window));return;}state.window=ADW_APPLICATION_WINDOW(adw_application_window_new(GTK_APPLICATION(app)));apply_theme();apply_css();gtk_window_set_title(GTK_WINDOW(state.window),_("Parch Driver Manager"));const int saved_w=std::max(360,g_key_file_get_integer(preferences,"Window","width",nullptr));const int saved_h=std::max(500,g_key_file_get_integer(preferences,"Window","height",nullptr));gtk_window_set_default_size(GTK_WINDOW(state.window),saved_w>360?saved_w:950,saved_h>500?saved_h:680);if(g_key_file_get_boolean(preferences,"Window","maximized",nullptr))gtk_window_maximize(GTK_WINDOW(state.window));GSimpleAction* refresh_action=g_simple_action_new("refresh",nullptr);g_signal_connect(refresh_action,"activate",G_CALLBACK(+[](GSimpleAction*,GVariant*){refresh_all(true);}),nullptr);g_action_map_add_action(G_ACTION_MAP(state.window),G_ACTION(refresh_action));g_object_unref(refresh_action);static const char* refresh_accels[]={"<primary>r",nullptr};gtk_application_set_accels_for_action(GTK_APPLICATION(state.app),"win.refresh",refresh_accels);
     g_signal_connect(state.window,"close-request",G_CALLBACK(+[](GtkWindow* w,gpointer){g_key_file_set_boolean(preferences,"Window","maximized",gtk_window_is_maximized(w));if(!gtk_window_is_maximized(w)){g_key_file_set_integer(preferences,"Window","width",gtk_widget_get_width(GTK_WIDGET(w)));g_key_file_set_integer(preferences,"Window","height",gtk_widget_get_height(GTK_WIDGET(w)));}gsize n=0;gchar* data=g_key_file_to_data(preferences,&n,nullptr);gchar* dir=g_path_get_dirname(preference_path.c_str());g_mkdir_with_parents(dir,0700);g_file_set_contents(preference_path.c_str(),data,static_cast<gssize>(n),nullptr);g_free(dir);g_free(data);return FALSE;}),nullptr);
     AdwToastOverlay* overlay=ADW_TOAST_OVERLAY(adw_toast_overlay_new());adw_application_window_set_content(state.window,GTK_WIDGET(overlay));state.split=ADW_OVERLAY_SPLIT_VIEW(adw_overlay_split_view_new());adw_overlay_split_view_set_min_sidebar_width(state.split,240);adw_overlay_split_view_set_max_sidebar_width(state.split,300);adw_overlay_split_view_set_show_sidebar(state.split,TRUE);adw_toast_overlay_set_child(overlay,GTK_WIDGET(state.split));
     GtkWidget* sidebar=gtk_box_new(GTK_ORIENTATION_VERTICAL,8);gtk_widget_set_margin_top(sidebar,8);gtk_widget_set_margin_bottom(sidebar,8);gtk_widget_set_margin_start(sidebar,8);gtk_widget_set_margin_end(sidebar,8);GtkWidget* side_header=adw_header_bar_new();GtkWidget* side_title=adw_window_title_new(_("Parch Drivers"),_("Categories"));adw_header_bar_set_title_widget(ADW_HEADER_BAR(side_header),side_title);GtkWidget* side_refresh=gtk_button_new_from_icon_name("view-refresh-symbolic");gtk_widget_add_css_class(side_refresh,"flat");gtk_widget_set_tooltip_text(side_refresh,_("Refresh hardware detection"));g_signal_connect(side_refresh,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){refresh_all();toast(_("Hardware information refreshed"));}),nullptr);adw_header_bar_pack_start(ADW_HEADER_BAR(side_header),side_refresh);gtk_box_append(GTK_BOX(sidebar),side_header);GtkWidget* side_scroll=gtk_scrolled_window_new();gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(side_scroll),GTK_POLICY_NEVER,GTK_POLICY_AUTOMATIC);gtk_widget_set_vexpand(side_scroll,TRUE);build_sidebar();gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(side_scroll),GTK_WIDGET(state.sidebar));gtk_box_append(GTK_BOX(sidebar),side_scroll);adw_overlay_split_view_set_sidebar(state.split,sidebar);
