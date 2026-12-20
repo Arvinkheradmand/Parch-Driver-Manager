@@ -111,7 +111,11 @@ fn profile_service_units(profile: &Profile, package_scope: &[String]) -> Vec<(&'
     }
     if has_package("pipewire") {
         units.push(("pipewire.socket", true));
+    }
+    if has_package("pipewire-pulse") {
         units.push(("pipewire-pulse.socket", true));
+    }
+    if has_package("wireplumber") {
         units.push(("wireplumber.service", true));
     }
     units
