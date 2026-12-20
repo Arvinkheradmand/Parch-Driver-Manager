@@ -213,13 +213,40 @@ fn profiles_json(category:&str)->String {
     format!("[{}]",rows.join(","))
 }
 fn privileged(args:&[&str],input:Option<&str>)->Result<String,String>{
-    let mut cmd=if std::env::var_os("FLATPAK_ID").is_some(){let mut c=Command::new("flatpak-spawn");c.args(["--host","pkexec"]);c.args(args);c}else{let mut c=Command::new("pkexec");c.args(args);c};
-    if input.is_some(){cmd.stdin(Stdio::piped());}cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
-    let mut child=cmd.spawn().map_err(|e|format!("Unable to start pkexec: {e}"))?;
+    if args.is_empty(){return Err("No privileged command was supplied.".into());}
+    let backend=std::env::var("PARCH_DM_BACKEND").unwrap_or_else(|_|"pkexec".into());
+    let flatpak=std::env::var_os("FLATPAK_ID").is_some();
+    let mut command=match backend.as_str(){
+        "pkexec"=>{
+            let mut cmd=if flatpak{let mut c=Command::new("flatpak-spawn");c.args(["--host","pkexec"]);c}else{Command::new("pkexec")};
+            cmd.args(args);cmd
+        }
+        "sudo"=>{
+            let mut cmd=if flatpak{let mut c=Command::new("flatpak-spawn");c.args(["--host","sudo","-A"]);c}else{let mut c=Command::new("sudo");c.arg("-A");c};
+            cmd.arg("--").args(args);cmd
+        }
+        "doas"=>{
+            let mut cmd=if flatpak{let mut c=Command::new("flatpak-spawn");c.args(["--host","doas"]);c}else{Command::new("doas")};
+            cmd.args(args);cmd
+        }
+        "none"=>{
+            let uid=host_command("id",&["-u"]);
+            if !uid.status.success()||output_text(&uid).trim()!="0"{return Err("PARCH_DM_BACKEND=none is allowed only when the application already runs as root.".into());}
+            let mut cmd=Command::new(args[0]);cmd.args(&args[1..]);cmd
+        }
+        _=>return Err("PARCH_DM_BACKEND must be pkexec, sudo, doas or none.".into()),
+    };
+    if input.is_some(){command.stdin(Stdio::piped());}
+    command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut child=command.spawn().map_err(|e|format!("Unable to start privileged command: {e}"))?;
     if let Some(data)=input{if let Some(mut stdin)=child.stdin.take(){stdin.write_all(data.as_bytes()).map_err(|e|e.to_string())?;}}
-    let out=child.wait_with_output().map_err(|e|e.to_string())?;if out.status.success(){Ok(output_text(&out))}else{Err({let message=String::from_utf8_lossy(&out.stderr).trim().to_string();if message.is_empty(){"Authentication cancelled or command failed".into()}else{message}})}
+    let output=child.wait_with_output().map_err(|e|e.to_string())?;
+    if output.status.success(){Ok(output_text(&output))}
+    else{
+        let message=String::from_utf8_lossy(&output.stderr).trim().to_string();
+        Err(if message.is_empty(){"Authentication cancelled or command failed".into()}else{message})
+    }
 }
-
 fn install_packages(packages:&[String])->Result<(),String>{
     if packages.is_empty(){return Ok(());}
     let mut repository=Vec::new();
