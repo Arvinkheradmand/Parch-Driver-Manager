@@ -2194,11 +2194,11 @@ mod tests {
     fn gpu_detection_handles_multiple_vendors_and_models() {
         let raw = "00:02.0 VGA compatible controller: Intel Corporation UHD Graphics [8086:9a49]\n01:00.0 3D controller: NVIDIA Corporation RTX [10de:28a0]\n";
         let gpu = gpu_json_from(raw, "[]");
-        assert!(gpu.contains("\\"Intel\\""));
-        assert!(gpu.contains("\\"NVIDIA\\""));
+        assert!(gpu.contains("\"Intel\""));
+        assert!(gpu.contains("\"NVIDIA\""));
         assert!(gpu.contains("UHD Graphics"));
         assert!(gpu.contains("RTX"));
-        assert!(gpu.contains("\\"vendors\\":["));
+        assert!(gpu.contains("\"vendors\":["));
     }
 
     #[test]
