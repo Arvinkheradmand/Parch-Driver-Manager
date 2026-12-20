@@ -987,9 +987,13 @@ fn gpu_repair()->String{
     result(true,"NVIDIA modules were rebuilt, the initramfs was updated, and nvidia-smi responded. Reboot if the desktop still uses the previous graphics stack.")
 }
 fn managed_nvidia_prime_path()->PathBuf{
-    let base=std::env::var_os("XDG_DATA_HOME").filter(|value|!value.is_empty()).map(PathBuf::from)
-        .or_else(||std::env::var_os("HOME").map(|home|PathBuf::from(home).join(".local/share")))
-        .unwrap_or_else(||PathBuf::from("/tmp"));
+    // Keep ownership metadata shared between the native and Flatpak builds.
+    let base=if std::env::var_os("FLATPAK_ID").is_some(){
+        std::env::var_os("HOME").map(|home|PathBuf::from(home).join(".local/share"))
+    }else{
+        std::env::var_os("XDG_DATA_HOME").filter(|value|!value.is_empty()).map(PathBuf::from)
+            .or_else(||std::env::var_os("HOME").map(|home|PathBuf::from(home).join(".local/share")))
+    }.unwrap_or_else(||PathBuf::from("/tmp"));
     base.join("parch-driver-manager").join("nvidia-prime-managed")
 }
 fn nvidia_prime_is_managed()->bool{managed_nvidia_prime_path().is_file()}
