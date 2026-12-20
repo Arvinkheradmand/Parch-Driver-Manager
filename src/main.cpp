@@ -557,8 +557,8 @@ void kernel_page(JsonObject* root) {
     if(member(kernel,"headers_available","false")!="true") {
         const std::string headers=member(kernel,"headers_package","linux-headers");
         GtkWidget* install_headers=gtk_button_new_with_label(_("Install matching kernel headers"));
-        g_signal_connect(install_headers,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){confirm_package_action(static_cast<const char*>(data));}),g_strdup(headers.c_str()));
-        g_object_set_data_full(G_OBJECT(install_headers),"package-name",g_strdup(headers.c_str()),g_free);
+        auto* header_package_data=new std::string(headers);
+        g_signal_connect_data(install_headers,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){confirm_package_action(*static_cast<std::string*>(data));}),header_package_data,+[](gpointer data,GClosure*){delete static_cast<std::string*>(data);},G_CONNECT_DEFAULT);
         gtk_flow_box_append(GTK_FLOW_BOX(actions),install_headers);
     }
     if(member(kernel,"dkms_installed","false")!="true") {
