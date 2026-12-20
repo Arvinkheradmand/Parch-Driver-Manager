@@ -1022,3 +1022,24 @@ msgstr "نصب‌شده خارج از این برنامه"
 
 msgid "Partially installed outside this app"
 msgstr "نصب ناقص خارج از این برنامه"
+
+msgid "Backup contains an invalid profile ownership record."
+msgstr "نسخهٔ پشتیبان شامل رکورد مالکیت نامعتبر برای یک پروفایل است."
+
+msgid "Backup references an unknown driver profile."
+msgstr "نسخهٔ پشتیبان به پروفایل درایوری اشاره می‌کند که شناخته‌شده نیست."
+
+msgid "Backup contains an invalid owned package name."
+msgstr "نسخهٔ پشتیبان نام بستهٔ نامعتبری را به‌عنوان بستهٔ تحت مالکیت برنامه ثبت کرده است."
+
+msgid "Package operation completed, but Bluetooth service state could not be enabled: "
+msgstr "عملیات بسته‌ها انجام شد، اما فعال‌سازی سرویس بلوتوث ممکن نشد: "
+
+msgid "Bluetooth packages were removed, but the service could not be stopped: "
+msgstr "بسته‌های بلوتوث حذف شدند، اما متوقف‌کردن سرویس ممکن نشد: "
+
+msgid "Network packages were updated, but "
+msgstr "بسته‌های شبکه به‌روزرسانی شدند، اما "
+
+msgid "PipeWire packages were installed, but the user audio services could not be enabled: "
+msgstr "بسته‌های PipeWire نصب شدند، اما فعال‌سازی سرویس‌های صوتی نشست کاربر ممکن نشد: "
