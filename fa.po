@@ -1010,3 +1010,6 @@ msgstr "سرویس‌ها فعال شدند: "
 
 msgid "Services disabled: "
 msgstr "سرویس‌ها غیرفعال شدند: "
+ 
+msgid "packages"
+msgstr "بسته‌ها"
