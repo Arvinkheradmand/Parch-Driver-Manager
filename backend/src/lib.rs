@@ -952,23 +952,146 @@ fn verify_backup(candidate: &Path) -> Result<Vec<String>, String> {
     Ok(packages.into_iter().map(str::to_owned).collect())
 }
 
-fn backup_action(action: &str, path: &str) -> String {
-    let root = match backup_dir().canonicalize() {
-        Ok(value) => value,
-        Err(error) => return result(false, &format!("Backup directory is unavailable: {error}")),
-    };
-    let requested = Path::new(path);
-    let candidate = match requested.canonicalize() {
-        Ok(value) => value,
-        Err(error) => return result(false, &format!("Backup path is unavailable: {error}")),
-    };
+fn backup_candidate_path(path: &str) -> Result<PathBuf, String> {
+    let root = backup_dir().canonicalize()
+        .map_err(|error| format!("Backup directory is unavailable: {error}"))?;
+    let candidate = Path::new(path).canonicalize()
+        .map_err(|error| format!("Backup path is unavailable: {error}"))?;
     if !candidate.starts_with(&root)
         || candidate.parent() != Some(root.as_path())
         || !candidate.file_name().map(|name| name.to_string_lossy().starts_with(BACKUP_PREFIX)).unwrap_or(false)
         || !candidate.is_dir()
     {
-        return result(false, "Invalid backup path");
+        return Err("Invalid backup path".into());
     }
+    Ok(candidate)
+}
+
+fn resolve_backup_packages(packages: &[String]) -> Result<Vec<String>, String> {
+    if packages.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut args = vec!["-Sp", "--needed", "--print-format", "%n"];
+    args.extend(packages.iter().map(String::as_str));
+    let output = host_command("pacman", &args);
+    if !output.status.success() {
+        let detail = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        return Err(if detail.is_empty() {
+            "pacman could not resolve the backup restore transaction".into()
+        } else {
+            detail
+        });
+    }
+    let mut resolved = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(str::trim)
+        .filter(|name| valid_package_name(name))
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    resolved.sort();
+    resolved.dedup();
+    if resolved.is_empty() {
+        return Err("The package manager returned an empty backup restore plan".into());
+    }
+    Ok(resolved)
+}
+
+fn backup_restore_plan(path: &str) -> String {
+    let candidate = match backup_candidate_path(path) {
+        Ok(value) => value,
+        Err(error) => return result(false, &error),
+    };
+    let packages = match verify_backup(&candidate) {
+        Ok(value) => value,
+        Err(error) => return result(false, &error),
+    };
+    if packages.is_empty() {
+        return result(false, "This backup contains no recognized driver packages to restore");
+    }
+    let resolved = match resolve_backup_packages(&packages) {
+        Ok(value) => value,
+        Err(error) => return result(false, &error),
+    };
+    let current = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+    let mut hasher = DefaultHasher::new();
+    "backup-restore".hash(&mut hasher);
+    candidate.hash(&mut hasher);
+    packages.hash(&mut hasher);
+    resolved.hash(&mut hasher);
+    current.hash(&mut hasher);
+    std::process::id().hash(&mut hasher);
+    next_plan_nonce().hash(&mut hasher);
+    let token = format!("{:016x}", hasher.finish());
+    let plan = PendingPlan {
+        action: "backup-restore".into(),
+        id: 0,
+        targets: packages,
+        resolved: resolved.clone(),
+        context: candidate.to_string_lossy().into_owned(),
+        token: token.clone(),
+        created_at: current,
+    };
+    if let Err(error) = store_pending_plan(plan) {
+        return result(false, &error);
+    }
+    format!(
+        "{{\\"ok\\":true,\\"token\\":{},\\"message\\":{},\\"packages\\":[{}]}}",
+        quote(&token),
+        quote("The following packages and dependencies will be installed after review"),
+        resolved.iter().map(|name| quote(name)).collect::<Vec<_>>().join(",")
+    )
+}
+
+fn backup_restore_commit(path: &str, token: &str) -> String {
+    let plan = match take_pending_plan(token) {
+        Ok(plan) if plan.action == "backup-restore" && plan.id == 0 => plan,
+        Ok(_) => return result(false, "The backup restore token does not match this transaction"),
+        Err(error) => return result(false, &error),
+    };
+    let current = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+    if current.saturating_sub(plan.created_at) > 300 {
+        return result(false, "The backup restore plan expired. Review it again before continuing");
+    }
+    let candidate = match backup_candidate_path(path) {
+        Ok(value) => value,
+        Err(error) => return result(false, &error),
+    };
+    if candidate.to_string_lossy() != plan.context {
+        return result(false, "The selected backup changed after review. Nothing was changed");
+    }
+    let packages = match verify_backup(&candidate) {
+        Ok(value) => value,
+        Err(error) => return result(false, &error),
+    };
+    let resolved = match resolve_backup_packages(&packages) {
+        Ok(value) => value,
+        Err(error) => return result(false, &error),
+    };
+    if packages != plan.targets || resolved != plan.resolved {
+        return result(false, "The backup restore transaction changed after review. Nothing was changed; review the new plan");
+    }
+    let mut args = vec!["/usr/bin/pacman", "-S", "--needed", "--noconfirm"];
+    args.extend(packages.iter().map(String::as_str));
+    if let Err(error) = privileged(&args, None) {
+        return result(false, &error);
+    }
+    let installed = installed_packages();
+    if !packages.iter().all(|package| installed.contains(package)) {
+        return result(false, "Package manager returned success, but restored packages could not all be verified");
+    }
+    let metadata = fs::read_to_string(candidate.join("metadata.json")).unwrap_or_default();
+    let kernel = host_file_text("/proc/sys/kernel/osrelease");
+    if !metadata.contains(&format!("\\"kernel\\":{}", quote(kernel.trim()))) {
+        return result(true, "Driver packages restored and verified. The kernel differs from the backup; rebuild DKMS modules and verify the initramfs before rebooting");
+    }
+    result(true, "Driver packages restored and verified")
+}
+
+fn backup_action(action: &str, path: &str) -> String {
+    let candidate = match backup_candidate_path(path) {
+        Ok(value) => value,
+        Err(error) => return result(false, &error),
+    };
 
     if action == "delete" {
         return match fs::remove_dir_all(&candidate) {
@@ -978,28 +1101,7 @@ fn backup_action(action: &str, path: &str) -> String {
     }
 
     if action == "restore" {
-        let packages = match verify_backup(&candidate) {
-            Ok(value) => value,
-            Err(error) => return result(false, &error),
-        };
-        if packages.is_empty() {
-            return result(true, "This backup contains no recognized driver packages");
-        }
-        let mut args = vec!["/usr/bin/pacman", "-S", "--needed", "--noconfirm"];
-        args.extend(packages.iter().map(String::as_str));
-        if let Err(error) = privileged(&args, None) {
-            return result(false, &error);
-        }
-        let installed = installed_packages();
-        if !packages.iter().all(|package| installed.contains(package)) {
-            return result(false, "Package manager returned success, but restored packages could not all be verified");
-        }
-        let previous_kernel = fs::read_to_string(candidate.join("metadata.json")).unwrap_or_default();
-        let current_kernel = host_file_text("/proc/sys/kernel/osrelease");
-        if !previous_kernel.contains(&format!("\"kernel\":{}", quote(current_kernel.trim()))) {
-            return result(true, "Driver packages restored and verified. The kernel differs from the backup; rebuild DKMS modules and verify the initramfs before rebooting.");
-        }
-        return result(true, "Driver packages restored and verified");
+        return result(false, "Restore requires a reviewed transaction plan; use the backup restore preview");
     }
 
     result(false, "Unsupported backup action")
