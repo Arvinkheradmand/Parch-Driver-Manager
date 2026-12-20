@@ -382,14 +382,8 @@ msgstr "درایور متن‌باز کارت گرافیک NVIDIA بر پایه�
 msgid "Open-source AMDGPU stack (Mesa, Xorg and Vulkan)"
 msgstr "مجموعهٔ درایور متن‌باز AMD شامل Mesa، Xorg و Vulkan"
 
-msgid "Open-source Intel graphics stack (Mesa, Xorg and Vulkan)"
-msgstr "مجموعهٔ گرافیکی متن‌باز Intel شامل Mesa، Xorg و Vulkan"
-
 msgid "NetworkManager, connection editor and basic networking tools"
 msgstr "NetworkManager، ویرایشگر اتصال و ابزارهای پایهٔ شبکه"
-
-msgid "NetworkManager and iwd packages; existing Wi-Fi backend configuration is not changed"
-msgstr "بسته‌های NetworkManager و iwd؛ تنظیمات فعلی Backend وای‌فای تغییر نمی‌کند"
 
 msgid "Broadcom proprietary Wi-Fi driver via DKMS"
 msgstr "درایور اختصاصی وای‌فای Broadcom با استفاده از DKMS"
@@ -423,4 +417,3 @@ msgstr "مجموعهٔ گرافیکی متن‌باز Intel شامل Mesa و Vul
 
 msgid "NetworkManager and iwd packages; existing Wi-Fi backend configuration is not changed"
 msgstr "بسته‌های NetworkManager و iwd؛ تنظیمات فعلی Backend وای‌فای تغییر نمی‌کند"
-
