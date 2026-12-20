@@ -4,7 +4,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use super::quote;
+use super::{database, quote};
 
 #[derive(Default)]
 struct IdDatabase {
@@ -58,24 +58,26 @@ fn parse_ids(data: &str, usb: bool) -> IdDatabase {
 }
 
 fn pci_database() -> IdDatabase {
-    read_first(&[
-        "/usr/share/hwdata/pci.ids",
-        "/usr/share/misc/pci.ids",
-        "/usr/share/pci.ids",
-        "/var/lib/pciutils/pci.ids",
-    ])
-    .map(|data| parse_ids(&data, false))
-    .unwrap_or_default()
+    database::cached_database("pci.ids")
+        .or_else(|| read_first(&[
+            "/usr/share/hwdata/pci.ids",
+            "/usr/share/misc/pci.ids",
+            "/usr/share/pci.ids",
+            "/var/lib/pciutils/pci.ids",
+        ]))
+        .map(|data| parse_ids(&data, false))
+        .unwrap_or_default()
 }
 
 fn usb_database() -> IdDatabase {
-    read_first(&[
-        "/usr/share/hwdata/usb.ids",
-        "/usr/share/misc/usb.ids",
-        "/usr/share/usb.ids",
-    ])
-    .map(|data| parse_ids(&data, true))
-    .unwrap_or_default()
+    database::cached_database("usb.ids")
+        .or_else(|| read_first(&[
+            "/usr/share/hwdata/usb.ids",
+            "/usr/share/misc/usb.ids",
+            "/usr/share/usb.ids",
+        ]))
+        .map(|data| parse_ids(&data, true))
+        .unwrap_or_default()
 }
 
 fn read_value(path: &Path) -> String {
