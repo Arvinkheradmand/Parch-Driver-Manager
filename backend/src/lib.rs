@@ -79,7 +79,41 @@ fn gpu_json()->String{gpu_json_from(&get_lspci())}
 fn system_json()->String{system_json_from(&get_lspci())}
 fn snapshot()->String { let raw=get_lspci();let devices=hardware_json_from(&raw);let gpu=gpu_json_from(&raw);let sys=system_json_from(&raw);format!("{{\"devices\":{},\"gpu\":{},\"system\":{}}}",devices,gpu,sys) }
 fn profiles_json(category:&str)->String {
-    let raw=get_lspci().to_ascii_lowercase();let installed=installed_packages();let rows:Vec<String>=PROFILES.iter().enumerate().filter(|(_,p)|(category=="ALL" || p.category==category) && (p.category!="GPU" || (p.name.starts_with("NVIDIA")&&raw.contains("nvidia")) || (p.name.starts_with("AMD")&&(raw.contains("amd")||raw.contains("ati")||raw.contains("[1002:"))) || (p.name.starts_with("Intel")&&(raw.contains("intel")||raw.contains("[8086:"))))).map(|(i,p)|format!("{{\"id\":{},\"category\":{},\"name\":{},\"description\":{},\"module\":{},\"packages\":[{}],\"installed\":{},\"module_disabled\":{}}}",i,quote(p.category),quote(p.name),quote(p.description),quote(p.module),packages_json(p.packages),p.packages.iter().any(|pkg|installed.contains(*pkg)),if p.module.is_empty(){false}else{fs::read_to_string("/etc/modprobe.d/parch-dm-blacklist.conf").unwrap_or_default().lines().any(|l|l.trim()==format!("blacklist {}",p.module))})).collect();format!("[{}]",rows.join(","))
+    let raw=get_lspci().to_ascii_lowercase();
+    let installed=installed_packages();
+    let modules=command_text("lsmod",&[]);
+    let network_active=host_command("systemctl",&["is-active","NetworkManager"]).status.success();
+    let bluetooth_active=host_command("systemctl",&["is-active","bluetooth"]).status.success();
+    let bluetooth_adapter=fs::read_dir("/sys/class/bluetooth").map(|mut x|x.next().is_some()).unwrap_or(false);
+    let rows:Vec<String>=PROFILES.iter().enumerate()
+        .filter(|(_,p)|(category=="ALL" || p.category==category) && (p.category!="GPU" || (p.name.starts_with("NVIDIA")&&raw.contains("nvidia")) || (p.name.starts_with("AMD")&&(raw.contains("amd")||raw.contains("ati")||raw.contains("[1002:"))) || (p.name.starts_with("Intel")&&(raw.contains("intel")||raw.contains("[8086:")))))
+        .map(|(i,p)|{
+            let package_installed=p.packages.iter().any(|pkg|installed.contains(*pkg));
+            let key_installed=if p.category=="Bluetooth" {
+                ["parch-bluetooth","bluez","bluez-utils","bluedevil","blueman"].iter().any(|x|installed.contains(*x))
+            } else if p.category=="Network" {
+                ["networkmanager","network-manager","nm-connection-editor","iwd","broadcom-wl-dkms"].iter().any(|x|installed.contains(*x))
+            } else if p.name.starts_with("NVIDIA") {
+                ["nvidia-utils","nvidia","nvidia-open","nvidia-open-dkms","nvidia-prime"].iter().any(|x|installed.contains(*x))
+            } else if p.name.starts_with("AMD") {
+                ["xf86-video-amdgpu","vulkan-radeon","mesa"].iter().any(|x|installed.contains(*x))
+            } else if p.name.starts_with("Intel") {
+                ["xf86-video-intel","vulkan-intel","mesa"].iter().any(|x|installed.contains(*x))
+            } else { package_installed };
+            let module_active=!p.module.is_empty() && (
+                modules.lines().any(|line|line.split_whitespace().next()==Some(p.module))
+                || raw.contains(&format!("kernel driver in use: {}",p.module))
+            );
+            let service_active=(p.category=="Network"&&network_active)||(p.category=="Bluetooth"&&bluetooth_active);
+            let adapter_active=p.category=="Bluetooth"&&bluetooth_adapter;
+            let is_installed=package_installed||key_installed||module_active||service_active||adapter_active;
+            let module_disabled=if p.module.is_empty(){false}else{
+                fs::read_to_string("/etc/modprobe.d/parch-dm-blacklist.conf").unwrap_or_default().lines().any(|line|line.trim()==format!("blacklist {}",p.module))
+            };
+            format!("{{\"id\":{},\"category\":{},\"name\":{},\"description\":{},\"module\":{},\"packages\":[{}],\"installed\":{},\"module_disabled\":{}}}",
+                i,quote(p.category),quote(p.name),quote(p.description),quote(p.module),packages_json(p.packages),is_installed,module_disabled)
+        }).collect();
+    format!("[{}]",rows.join(","))
 }
 fn privileged(args:&[&str],input:Option<&str>)->Result<String,String>{
     let mut cmd=if std::env::var_os("FLATPAK_ID").is_some(){let mut c=Command::new("flatpak-spawn");c.args(["--host","pkexec"]);c.args(args);c}else{let mut c=Command::new("pkexec");c.args(args);c};
