@@ -357,9 +357,9 @@ fn profiles_json(category:&str)->String {
         .map(|(i,p)|{
             let all_packages_installed=p.packages.iter().all(|pkg|installed.contains(*pkg));
             let key_installed=if p.category=="Bluetooth" {
-                p.packages.iter().any(|x|installed.contains(*x))
+                p.packages.iter().all(|x|installed.contains(*x))
             } else if p.category=="Network" {
-                p.packages.iter().any(|x|installed.contains(*x))
+                p.packages.iter().all(|x|installed.contains(*x))
             } else if p.name.starts_with("NVIDIA Proprietary (Prebuilt)") {
                 installed.contains("nvidia")
             } else if p.name.starts_with("NVIDIA Open (Prebuilt)") {
@@ -527,7 +527,7 @@ fn operate(action:&str,id:usize)->String {
             // Never remove packages still required by another declared profile.
             // Use -R rather than -Rns so unrelated optional dependencies are not cascaded away.
             packages.retain(|package|{
-                !PROFILES.iter().enumerate().any(|(other_id,other)|other_id!=id&&other.packages.contains(&package.as_str())&&other.packages.iter().any(|required|installed.contains(*required)))
+                !PROFILES.iter().enumerate().any(|(other_id,other)|other_id!=id&&other.packages.contains(&package.as_str())&&other.packages.iter().any(|required|*required!=package.as_str()&&installed.contains(*required)))
             });
             if !packages.is_empty(){
                 let mut args=vec!["/usr/bin/pacman","-R","--noconfirm"];
@@ -579,7 +579,32 @@ fn operate(action:&str,id:usize)->String {
 }
 fn nvidia_repair()->String{
     let raw=get_lspci();
-    if !nvidia_detected(&raw){return result(false,"No NVIDIA GPU was detected.");}
+    if !nvidia_detected(&raw){
+        let gpu=gpu_json_from(&raw);
+        if gpu.contains("\"vendor\":\"Unknown\""){return result(false,"No supported graphics adapter was detected.");}
+        let kernel=kernel_release();
+        if kernel.is_empty(){return result(false,"Unable to determine the running kernel version.");}
+        if let Err(error)=privileged(&["/usr/bin/depmod","-a",&kernel],None){return result(false,&format!("Kernel module dependency refresh failed: {error}"));}
+        let mut modules=Vec::new();
+        for line in raw.lines(){
+            let lower=line.to_ascii_lowercase();
+            if !(lower.contains("vga compatible controller")||lower.contains("3d controller")||lower.contains("display controller")){continue;}
+            if lower.contains("[1002:")||lower.contains("advanced micro devices")||lower.contains("radeon")||lower.contains("amd"){
+                if !modules.iter().any(|m|m=="amdgpu"){modules.push("amdgpu");}
+            }else if lower.contains("[8086:")||lower.contains("intel"){
+                let chosen=if host_command("modinfo",&["xe"]).status.success(){"xe"}else{"i915"};
+                if !modules.iter().any(|m|*m==chosen){modules.push(chosen);}
+            }
+        }
+        if modules.is_empty(){return result(false,"The detected graphics vendor has no safe built-in repair action.");}
+        for module in modules{
+            if !host_path_exists(&format!("/sys/module/{module}")){
+                if !host_command("modinfo",&[module]).status.success(){return result(false,&format!("The {module} kernel module is unavailable for the running kernel."));}
+                if let Err(error)=privileged(&["/usr/bin/modprobe",module],None){return result(false,&format!("Unable to load the {module} graphics module: {error}"));}
+            }
+        }
+        return result(true,"Open-source graphics modules were checked, kernel dependencies refreshed and missing supported modules loaded. No packages or boot settings were changed.");
+    }
     if secure_boot_state()!=Some(false){return result(false,"Secure Boot is enabled or could not be verified. Resolve module-signing requirements before repairing NVIDIA.");}
     let installed=installed_packages();
     let has_driver=installed.contains("nvidia")||installed.contains("nvidia-open")||installed.contains("nvidia-lts")||installed.iter().any(|p|p.starts_with("nvidia-")&&p.ends_with("-dkms"));
@@ -660,7 +685,22 @@ fn backup_create()->String{
     let flavor=if kernel.contains("-lts"){"lts"}else if kernel.contains("-zen"){"zen"}else if kernel.contains("-hardened"){"hardened"}else if kernel.contains("cachyos"){"cachyos"}else if kernel.contains("parch"){"parch"}else if kernel.contains("xanmod"){"xanmod"}else if kernel.contains("tkg"){"tkg"}else{"default"};
     let kernel_json=format!("{{\"version\":{},\"flavor\":{}}}",quote(&kernel),quote(flavor));
     let metadata=format!("{{\"date\":{},\"driver_count\":{},\"kernel\":{},\"system\":{},\"gpu\":{}}}",quote(&date),pkgs.len(),kernel_json,sys,gpu);
+    let mut versions=String::new();
+    for package in &pkgs{
+        let version=host_command("pacman",&["-Q",package]);
+        if version.status.success(){versions.push_str(&output_text(&version));versions.push('\n');}
+    }
+    let config_dir=path.join("managed-config");
+    let _=fs::create_dir_all(&config_dir);
+    for (source,name) in [
+        ("/etc/modprobe.d/parch-dm-nvidia.conf","parch-dm-nvidia.conf"),
+        ("/etc/modprobe.d/parch-dm-blacklist.conf","parch-dm-blacklist.conf"),
+    ]{
+        if let Some(content)=host_read_text_option(source){let _=fs::write(config_dir.join(name),content);}
+    }
     let write=fs::write(path.join("pkglist.txt"),format!("{}\n",pkgs.join("\n")))
+        .and_then(|_|fs::write(path.join("package-versions.txt"),versions))
+        .and_then(|_|fs::write(path.join("dkms-status.txt"),command_text("dkms",&["status"])))
         .and_then(|_|fs::write(path.join("modules.txt"),command_text("lsmod",&[])))
         .and_then(|_|fs::write(path.join("hardware.json"),hardware))
         .and_then(|_|fs::write(path.join("metadata.json"),metadata));
