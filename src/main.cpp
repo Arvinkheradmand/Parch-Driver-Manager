@@ -880,7 +880,8 @@ void profile_page(const char* category,const char* title,const char* description
         gtk_list_box_set_filter_func(GTK_LIST_BOX(list),+[](GtkListBoxRow* row,gpointer data)->gboolean {
             const char* query=gtk_editable_get_text(GTK_EDITABLE(data));
             if(!query || !*query) return TRUE;
-            const char* source=static_cast<const char*>(g_object_get_data(G_OBJECT(row),"search-text"));
+            GtkWidget* child=gtk_list_box_row_get_child(row);
+            const char* source=static_cast<const char*>(g_object_get_data(G_OBJECT(child),"search-text"));
             gchar* folded_query=g_utf8_casefold(query,-1);
             gchar* folded_source=g_utf8_casefold(source?source:"",-1);
             const gboolean match=folded_query && folded_source && g_strstr_len(folded_source,-1,folded_query)!=nullptr;
@@ -954,7 +955,8 @@ void all_devices_page(JsonObject* root) {
         gtk_list_box_set_filter_func(GTK_LIST_BOX(list),+[](GtkListBoxRow* row,gpointer data)->gboolean {
             const char* query=gtk_editable_get_text(GTK_EDITABLE(data));
             if(!query || !*query) return TRUE;
-            const char* source=static_cast<const char*>(g_object_get_data(G_OBJECT(row),"search-text"));
+            GtkWidget* child=gtk_list_box_row_get_child(row);
+        const char* source=static_cast<const char*>(g_object_get_data(G_OBJECT(child),"search-text"));
             gchar* folded_query=g_utf8_casefold(query,-1);
             gchar* folded_source=g_utf8_casefold(source?source:"",-1);
             const gboolean match=folded_query && folded_source && g_strstr_len(folded_source,-1,folded_query)!=nullptr;
@@ -1223,7 +1225,8 @@ void backup_page(){
     gtk_list_box_set_filter_func(state.backup_list,+[](GtkListBoxRow* row,gpointer data)->gboolean {
         const char* query=gtk_editable_get_text(GTK_EDITABLE(data));
         if(!query||!*query) return TRUE;
-        const char* source=static_cast<const char*>(g_object_get_data(G_OBJECT(row),"backup-search"));
+        GtkWidget* child=gtk_list_box_row_get_child(row);
+        const char* source=static_cast<const char*>(g_object_get_data(G_OBJECT(child),"backup-search"));
         gchar* folded_query=g_utf8_casefold(query,-1);
         gchar* folded_source=g_utf8_casefold(source?source:"",-1);
         const gboolean match=folded_query&&folded_source&&g_strstr_len(folded_source,-1,folded_query)!=nullptr;
