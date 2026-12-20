@@ -31,7 +31,7 @@ struct AppState {
     std::string selected_backup;
     std::vector<Profile> profiles;
     std::vector<AdwActionRow*> sidebar_rows;
-    std::array<std::string,9> sidebar_subtitles;
+    std::array<std::string,10> sidebar_subtitles;
     guint active_operations{};
     bool package_transaction_running{};
     bool database_update_running{};
@@ -748,6 +748,75 @@ std::string human_size(const std::string& raw){
         std::ostringstream out;out<<std::fixed<<std::setprecision(index?1:0)<<value<<" "<<units[index];return out.str();
     }catch(...){return raw+" B";}
 }
+
+std::string format_database_time(const std::string& raw) {
+    try {
+        const gint64 seconds=std::stoll(raw);
+        if(seconds<=0) return _("Not updated yet");
+        GDateTime* date=g_date_time_new_from_unix_local(seconds);
+        if(!date) return _("Unknown");
+        gchar* formatted=g_date_time_format(date,"%Y-%m-%d %H:%M");
+        const std::string result=formatted?formatted:_("Unknown");
+        g_free(formatted);
+        g_date_time_unref(date);
+        return result;
+    } catch(...) {
+        return _("Unknown");
+    }
+}
+
+void database_page() {
+    GtkWidget* scroll=page_shell();
+    GtkWidget* box=GTK_WIDGET(g_object_get_data(G_OBJECT(scroll),"page-box"));
+    GtkWidget* update_group=adw_preferences_group_new();
+    adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(update_group),_("Database Updates"));
+    adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(update_group),_("Hardware ID databases are checked automatically and cached locally."));
+    GtkWidget* update_row=adw_action_row_new();
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(update_row),_("Refresh hardware databases"));
+    adw_action_row_set_subtitle(ADW_ACTION_ROW(update_row),_("Check the trusted upstream PCI and USB ID sources."));
+    GtkWidget* update=gtk_button_new_with_label(_("Update now"));
+    gtk_widget_add_css_class(update,"suggested-action");
+    g_signal_connect(update,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){update_databases_async(true);}),nullptr);
+    adw_action_row_add_suffix(ADW_ACTION_ROW(update_row),update);
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(update_group),update_row);
+    gtk_box_append(GTK_BOX(box),update_group);
+
+    JsonNode* node=parse_json(pdm_database_status_json());
+    JsonObject* root=node && JSON_NODE_HOLDS_OBJECT(node)?json_node_get_object(node):nullptr;
+    const std::array<std::pair<const char*,const char*>,2> databases{{
+        {"pci",_("PCI ID database")},
+        {"usb",_("USB ID database")}
+    }};
+    for(const auto& item:databases) {
+        JsonObject* metadata=root?json_object_get_object_member(root,item.first):nullptr;
+        GtkWidget* group=adw_preferences_group_new();
+        adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(group),item.second);
+        const std::string source=member(metadata,"source",_("Upstream source unavailable"));
+        adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(group),source.c_str());
+        const bool available=member(metadata,"available","false")=="true";
+        const std::string state_text=available?_("Cached and validated"):_("No valid local cache");
+        add_status_row(group,_("Local cache"),state_text,available);
+        if(available) {
+            add_info_row(group,_("Last updated"),format_database_time(member(metadata,"updated_at","0")));
+            add_info_row(group,_("Cached size"),human_size(member(metadata,"size_bytes","0")));
+            const std::string digest=member(metadata,"sha256","");
+            if(!digest.empty()) add_info_row(group,_("Local SHA-256 fingerprint"),digest);
+        } else {
+            add_info_row(group,_("Status"),_("The application will use system-provided hardware ID files when available."));
+        }
+        gtk_box_append(GTK_BOX(box),group);
+    }
+    if(!root) {
+        GtkWidget* empty=adw_status_page_new();
+        adw_status_page_set_title(ADW_STATUS_PAGE(empty),_("Database status unavailable"));
+        adw_status_page_set_description(ADW_STATUS_PAGE(empty),_("The local hardware database metadata could not be read."));
+        adw_status_page_set_icon_name(ADW_STATUS_PAGE(empty),resolve_icon_name("dialog-warning-symbolic"));
+        gtk_box_append(GTK_BOX(box),empty);
+    }
+    if(node) json_node_unref(node);
+    gtk_stack_add_named(state.stack,scroll,"Databases");
+}
+
 void backup_page(){
     GtkWidget* scroll=page_shell();
     GtkWidget* box=GTK_WIDGET(g_object_get_data(G_OBJECT(scroll),"page-box"));
@@ -848,6 +917,7 @@ void refresh_all_with(char* snapshot_raw) {
         state.sidebar_subtitles[6]=member(sys,"os","Parch GNU/Linux");
         state.sidebar_subtitles[7]=_("Driver backups");
         state.sidebar_subtitles[8]=_("Operation logs");
+        state.sidebar_subtitles[9]=_("PCI / USB ID databases");
     }
     profile_page("GPU",_("GPU"),_("Graphics adapters detected by system prober"),root);
     profile_page("Network",_("Network"),_("Network interfaces detected by system prober"),root);
@@ -859,6 +929,7 @@ void refresh_all_with(char* snapshot_raw) {
     if(snapshot)json_node_unref(snapshot);
     backup_page();
     logs_page();
+    database_page();
     update_sidebar();
     if(state.stack && gtk_stack_get_child_by_name(state.stack,selected.c_str())) gtk_stack_set_visible_child_name(state.stack,selected.c_str());
     if(state.sidebar) {
@@ -894,14 +965,14 @@ void refresh_all() {
         },result);
     }).detach();
 }
-void select_page(GtkListBoxRow* row){if(!row)return;GtkWidget* child=gtk_list_box_row_get_child(row);const char* name=adw_preferences_row_get_title(ADW_PREFERENCES_ROW(child));const char* key=static_cast<const char*>(g_object_get_data(G_OBJECT(row),"page-key"));if(!key)return;gtk_stack_set_visible_child_name(state.stack,key);const char* subtitle=_("Parch Driver Manager");if(g_str_equal(key,"GPU"))subtitle=_("Graphics Drivers");else if(g_str_equal(key,"Network"))subtitle=_("Network Interfaces");else if(g_str_equal(key,"Audio"))subtitle=_("Audio Stack");else if(g_str_equal(key,"Bluetooth"))subtitle=_("Bluetooth Services");else if(g_str_equal(key,"All Devices"))subtitle=_("Complete Hardware Inventory");else if(g_str_equal(key,"Kernel & DKMS"))subtitle=_("Kernel packages, modules and firmware");else if(g_str_equal(key,"System Info"))subtitle=_("Hardware and OS Details");else if(g_str_equal(key,"Backup"))subtitle=_("Manage driver backups");else if(g_str_equal(key,"Logs"))subtitle=_("Activity and Event Logs");adw_window_title_set_title(state.content_title,name);adw_window_title_set_subtitle(state.content_title,subtitle);if(adw_overlay_split_view_get_collapsed(state.split))adw_overlay_split_view_set_show_sidebar(state.split,FALSE);}
+void select_page(GtkListBoxRow* row){if(!row)return;GtkWidget* child=gtk_list_box_row_get_child(row);const char* name=adw_preferences_row_get_title(ADW_PREFERENCES_ROW(child));const char* key=static_cast<const char*>(g_object_get_data(G_OBJECT(row),"page-key"));if(!key)return;gtk_stack_set_visible_child_name(state.stack,key);const char* subtitle=_("Parch Driver Manager");if(g_str_equal(key,"GPU"))subtitle=_("Graphics Drivers");else if(g_str_equal(key,"Network"))subtitle=_("Network Interfaces");else if(g_str_equal(key,"Audio"))subtitle=_("Audio Stack");else if(g_str_equal(key,"Bluetooth"))subtitle=_("Bluetooth Services");else if(g_str_equal(key,"All Devices"))subtitle=_("Complete Hardware Inventory");else if(g_str_equal(key,"Kernel & DKMS"))subtitle=_("Kernel packages, modules and firmware");else if(g_str_equal(key,"System Info"))subtitle=_("Hardware and OS Details");else if(g_str_equal(key,"Backup"))subtitle=_("Manage driver backups");else if(g_str_equal(key,"Logs"))subtitle=_("Activity and Event Logs");else if(g_str_equal(key,"Databases"))subtitle=_("Hardware ID databases");adw_window_title_set_title(state.content_title,name);adw_window_title_set_subtitle(state.content_title,subtitle);if(adw_overlay_split_view_get_collapsed(state.split))adw_overlay_split_view_set_show_sidebar(state.split,FALSE);}
 void build_sidebar(){
     state.sidebar=GTK_LIST_BOX(gtk_list_box_new());
     gtk_list_box_set_selection_mode(state.sidebar,GTK_SELECTION_SINGLE);
     gtk_widget_add_css_class(GTK_WIDGET(state.sidebar),"navigation-sidebar");
     gtk_widget_add_css_class(GTK_WIDGET(state.sidebar),"boxed-list");
     gtk_widget_set_vexpand(GTK_WIDGET(state.sidebar),TRUE);
-    const std::array<std::array<const char*,4>,9> pages{{{{"GPU",_("GPU"),"computer-symbolic",_("Graphics Drivers")}},{{"Network",_("Network"),"network-wireless-symbolic",_("Network Interfaces")}},{{"Audio",_("Audio"),"audio-card-symbolic",_("Audio Stack")}},{{"Bluetooth",_("Bluetooth"),"preferences-system-bluetooth-symbolic",_("Bluetooth Services")}},{{"All Devices",_("All Devices"),"computer-symbolic",_("Complete Hardware Inventory")}},{{"Kernel & DKMS",_("Kernel & DKMS"),"applications-system-symbolic",_("Kernel packages, modules and firmware")}},{{"System Info",_("System Info"),"preferences-system-symbolic",_("Hardware and OS Details")}},{{"Backup",_("Backup"),"drive-harddisk-symbolic",_("Manage driver backups")}},{{"Logs",_("Logs"),"text-x-generic-symbolic",_("Activity and Event Logs")}}}};
+    const std::array<std::array<const char*,4>,10> pages{{{{"GPU",_("GPU"),"computer-symbolic",_("Graphics Drivers")}},{{"Network",_("Network"),"network-wireless-symbolic",_("Network Interfaces")}},{{"Audio",_("Audio"),"audio-card-symbolic",_("Audio Stack")}},{{"Bluetooth",_("Bluetooth"),"preferences-system-bluetooth-symbolic",_("Bluetooth Services")}},{{"All Devices",_("All Devices"),"computer-symbolic",_("Complete Hardware Inventory")}},{{"Kernel & DKMS",_("Kernel & DKMS"),"applications-system-symbolic",_("Kernel packages, modules and firmware")}},{{"System Info",_("System Info"),"preferences-system-symbolic",_("Hardware and OS Details")}},{{"Backup",_("Backup"),"drive-harddisk-symbolic",_("Manage driver backups")}},{{"Logs",_("Logs"),"text-x-generic-symbolic",_("Activity and Event Logs")}},{{"Databases",_("Databases"),"software-update-available-symbolic",_("Hardware ID databases")}}}};
     state.sidebar_rows.clear();
     for(guint i=0;i<pages.size();++i){
         const auto& item=pages[i];
