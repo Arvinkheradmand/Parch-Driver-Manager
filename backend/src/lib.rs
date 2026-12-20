@@ -1109,7 +1109,9 @@ fn profile_service_action(id: usize, action: &str) -> String {
     }
     let verification = snapshot_profile_services(profile, &package_scope);
     let verified = match verification {
-        Ok(current) if action == "enable" => current.iter().all(|state| state.active),
+        Ok(current) if action == "enable" => current.iter().all(|state| {
+            state.active && (state.unit == "wireplumber.service" || state.enabled)
+        }),
         Ok(current) => current.iter().all(|state| !state.active && !state.enabled),
         Err(_) => false,
     };
