@@ -315,7 +315,7 @@ fn services_json()->String{
     let wifi=rfkill_wifi_status(&rfkill).map(quote).unwrap_or_else(||"null".into());
     format!("{{\"network_manager\":{},\"iwd\":{},\"bluetooth\":{},\"pipewire\":{},\"pipewire_pulse\":{},\"wireplumber\":{},\"pulseaudio\":{},\"wifi_rfkill\":{}}}",
         unit_active("NetworkManager.service",false),unit_active("iwd.service",false),unit_active("bluetooth.service",false),
-        unit_active("pipewire.service",true),unit_active("pipewire-pulse.service",true),unit_active("wireplumber.service",true),
+        unit_active("pipewire.service",true)||unit_active("pipewire.socket",true),unit_active("pipewire-pulse.service",true)||unit_active("pipewire-pulse.socket",true),unit_active("wireplumber.service",true),
         unit_active("pulseaudio.service",true),wifi)
 }
 fn secure_boot_state()->Option<bool>{
