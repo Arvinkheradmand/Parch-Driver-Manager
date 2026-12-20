@@ -30,7 +30,7 @@ struct AppState {
     std::string selected_backup;
     std::vector<Profile> profiles;
     std::vector<AdwActionRow*> sidebar_rows;
-    std::array<std::string,7> sidebar_subtitles;
+    std::array<std::string,9> sidebar_subtitles;
     bool busy{};
     bool database_update_running{};
     bool operation_planning{};
@@ -382,6 +382,80 @@ void profile_page(const char* category,const char* title,const char* description
     }
     gtk_stack_add_named(state.stack,scroll,title);
 }
+void all_devices_page(JsonObject* root) {
+    GtkWidget* scroll=page_shell();
+    GtkWidget* box=GTK_WIDGET(g_object_get_data(G_OBJECT(scroll),"page-box"));
+    GtkWidget* group=adw_preferences_group_new();
+    adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(group),_("Complete Hardware Inventory"));
+    adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(group),_("PCI and USB devices discovered from the host system."));
+    JsonArray* devices=root?json_object_get_array_member(root,"devices"):nullptr;
+    guint count=0;
+    if(devices) for(guint index=0;index<json_array_get_length(devices);++index) {
+        JsonObject* device=json_array_get_object_element(devices,index);
+        ++count;
+        const std::string bus=member(device,"bus","Unknown");
+        const std::string category=member(device,"category","Other");
+        const std::string vendor=member(device,"vendor_id","");
+        const std::string id=member(device,"device_id","");
+        const std::string revision=member(device,"revision","");
+        const std::string driver=member(device,"driver",_("None"));
+        std::string subtitle=category+" • "+bus;
+        if(!vendor.empty()&&!id.empty()) subtitle+=" • "+vendor+":"+id;
+        if(!revision.empty()) subtitle+=" • "+_("Revision")+" "+revision;
+        subtitle+=" • "+std::string(_("Driver: "))+driver;
+        add_status_row(group,member(device,"name"),subtitle,member(device,"driver_bound","false")=="true",member(device,"modalias",""));
+    }
+    if(count) gtk_box_append(GTK_BOX(box),group);
+    else {
+        GtkWidget* empty=adw_status_page_new();
+        adw_status_page_set_title(ADW_STATUS_PAGE(empty),_("No hardware devices detected"));
+        adw_status_page_set_description(ADW_STATUS_PAGE(empty),_("The host hardware inventory could not be read."));
+        adw_status_page_set_icon_name(ADW_STATUS_PAGE(empty),"computer-symbolic");
+        gtk_box_append(GTK_BOX(box),empty);
+    }
+    gtk_stack_add_named(state.stack,scroll,"All Devices");
+}
+
+void kernel_page(JsonObject* root) {
+    GtkWidget* scroll=page_shell();
+    GtkWidget* box=GTK_WIDGET(g_object_get_data(G_OBJECT(scroll),"page-box"));
+    JsonObject* kernel=root?json_object_get_object_member(root,"kernel"):nullptr;
+    GtkWidget* runtime=adw_preferences_group_new();
+    adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(runtime),_("Running Kernel"));
+    add_info_row(runtime,_("Kernel Version"),member(kernel,"running_kernel"));
+    add_status_row(runtime,_("Kernel Modules Directory"),
+        member(kernel,"kernel_modules_directory","false")=="true"?_("Available"):_("Missing"),
+        member(kernel,"kernel_modules_directory","false")=="true");
+    add_status_row(runtime,_("Kernel Headers"),
+        member(kernel,"headers_available","false")=="true"?_("Headers package detected"):_("No kernel headers package detected"),
+        member(kernel,"headers_available","false")=="true");
+    add_status_row(runtime,_("DKMS"),
+        member(kernel,"dkms_installed","false")=="true"?_("DKMS is installed"):_("DKMS is not installed"),
+        member(kernel,"dkms_installed","false")=="true");
+    const std::string dkms=member(kernel,"dkms_status","");
+    if(!dkms.empty()) add_info_row(runtime,_("DKMS Status"),dkms);
+    gtk_box_append(GTK_BOX(box),runtime);
+
+    auto add_package_group=[&](const char* title,const char* key,const char* empty_text) {
+        GtkWidget* group=adw_preferences_group_new();
+        adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(group),title);
+        JsonArray* items=kernel?json_object_get_array_member(kernel,key):nullptr;
+        if(items && json_array_get_length(items)>0) {
+            for(guint index=0;index<json_array_get_length(items);++index) {
+                const char* value=json_array_get_string_element(items,index);
+                if(value) add_info_row(group,"",value);
+            }
+        } else {
+            add_info_row(group,_("Status"),empty_text);
+        }
+        gtk_box_append(GTK_BOX(box),group);
+    };
+    add_package_group(_("Installed Kernel Packages"),"kernel_packages",_("No kernel packages were found through pacman."));
+    add_package_group(_("Installed Firmware Packages"),"firmware_packages",_("No linux-firmware packages were detected."));
+    add_package_group(_("Boot Images"),"boot_images",_("No matching kernel or initramfs image was found in /boot."));
+    gtk_stack_add_named(state.stack,scroll,"Kernel & DKMS");
+}
+
 void info_page(JsonObject* root){
     GtkWidget* scroll=page_shell();
     GtkWidget* box=GTK_WIDGET(g_object_get_data(G_OBJECT(scroll),"page-box"));
