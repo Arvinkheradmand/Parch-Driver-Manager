@@ -1222,7 +1222,7 @@ void refresh_backups(){
             GtkWidget* row=adw_action_row_new();
             const std::string name=member(o,"name"),path=member(o,"path");
             adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row),name.c_str());
-            const std::string subtitle=member(o,"driver_count","0")+" "+_("drivers")+" • "+member(o,"date")+" • "+human_size(member(o,"size_bytes","0"));
+            const std::string subtitle=member(o,"package_count","0")+" "+_("packages")+" • "+member(o,"date")+" • "+human_size(member(o,"size_bytes","0"));
             adw_action_row_set_subtitle(ADW_ACTION_ROW(row),subtitle.c_str());
             g_object_set_data_full(G_OBJECT(row),"backup-path",g_strdup(path.c_str()),g_free);
             gtk_list_box_append(state.backup_list,row);
