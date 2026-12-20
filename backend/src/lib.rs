@@ -1703,50 +1703,99 @@ fn backup_list()->String{
     }}
     rows.sort();format!("[{}]",rows.into_iter().rev().collect::<Vec<_>>().join(","))
 }
+fn backup_uses_legacy_format(candidate: &Path) -> Result<bool, String> {
+    let manifest = candidate.join("SHA256SUMS");
+    match fs::symlink_metadata(&manifest) {
+        Ok(metadata) if metadata.file_type().is_symlink() || !metadata.is_file() => {
+            Err("Backup checksum manifest is not a regular file".into())
+        }
+        Ok(_) => Ok(false),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(true),
+        Err(error) => Err(format!("Cannot inspect backup checksum manifest: {error}")),
+    }
+}
+
 fn verify_backup(candidate: &Path) -> Result<Vec<String>, String> {
-    let metadata = fs::read_to_string(candidate.join("metadata.json"))
-        .map_err(|error| format!("Backup metadata is missing: {error}"))?;
-    if !metadata.contains("\"schema_version\":2") {
-        return Err("Unsupported or legacy backup format. This backup cannot be safely restored by this version.".into());
-    }
-    let expected_architecture = format!("\"architecture\":{}", quote(std::env::consts::ARCH));
-    if !metadata.contains(&expected_architecture) {
-        return Err(format!("Backup architecture does not match this system (expected {}).", std::env::consts::ARCH));
-    }
-
-    let checksum_data = fs::read_to_string(candidate.join("SHA256SUMS"))
-        .map_err(|error| format!("Backup checksum manifest is missing: {error}"))?;
-    let allowed = ["pkglist.txt", "packages-full.txt", "modules.txt", "hardware.json", "metadata.json"];
-    let mut verified = HashSet::new();
-    for line in checksum_data.lines() {
-        let Some((expected, name)) = line.split_once("  ") else {
-            return Err("Backup checksum manifest has an invalid entry".into());
-        };
-        if !allowed.contains(&name) || expected.len() != 64 || !expected.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-            return Err("Backup checksum manifest contains an unsupported entry".into());
-        }
-        let file_path = candidate.join(name);
-        let file_metadata = fs::symlink_metadata(&file_path)
-            .map_err(|error| format!("Backup file {name} is unavailable: {error}"))?;
-        if !file_metadata.is_file() || file_metadata.file_type().is_symlink() {
-            return Err(format!("Backup entry {name} is not a regular file"));
-        }
-        let actual = sha256_file(&file_path)?;
-        if actual != expected {
-            return Err(format!("Backup integrity check failed for {name}; restore was cancelled"));
-        }
-        verified.insert(name.to_owned());
-    }
-    if allowed.iter().any(|name| !verified.contains(*name)) {
-        return Err("Backup is incomplete; one or more required files are not checksummed".into());
-    }
-
-    let data = fs::read_to_string(candidate.join("pkglist.txt"))
+    let legacy = backup_uses_legacy_format(candidate)?;
+    let package_path = candidate.join("pkglist.txt");
+    let package_metadata = fs::symlink_metadata(&package_path)
         .map_err(|error| format!("Driver package list is missing: {error}"))?;
-    let packages = data.lines().map(str::trim).filter(|name| !name.is_empty()).collect::<Vec<_>>();
-    if packages.iter().any(|name| !valid_package_name(name)) {
-        return Err("Backup contains an invalid package name".into());
+    if !package_metadata.is_file() || package_metadata.file_type().is_symlink() {
+        return Err("Backup package list is not a regular file".into());
     }
+
+    if legacy {
+        // Python 1.x backups contain pkglist.txt, metadata.json, modules.txt and
+        // hardware.json, but predate the versioned SHA-256 manifest.
+        for optional in ["metadata.json", "modules.txt", "hardware.json"] {
+            let path = candidate.join(optional);
+            if let Ok(metadata) = fs::symlink_metadata(&path) {
+                if !metadata.is_file() || metadata.file_type().is_symlink() {
+                    return Err(format!("Legacy backup entry {optional} is not a regular file"));
+                }
+            }
+        }
+    } else {
+        let metadata_path = candidate.join("metadata.json");
+        let metadata_file = fs::symlink_metadata(&metadata_path)
+            .map_err(|error| format!("Backup metadata is missing: {error}"))?;
+        if !metadata_file.is_file() || metadata_file.file_type().is_symlink() {
+            return Err("Backup metadata is not a regular file".into());
+        }
+        let metadata = fs::read_to_string(&metadata_path)
+            .map_err(|error| format!("Backup metadata cannot be read: {error}"))?;
+        if !metadata.contains("\"schema_version\":2") {
+            return Err("Unsupported backup schema version".into());
+        }
+        let expected_architecture = format!("\"architecture\":{}", quote(std::env::consts::ARCH));
+        if !metadata.contains(&expected_architecture) {
+            return Err(format!("Backup architecture does not match this system (expected {}).", std::env::consts::ARCH));
+        }
+
+        let checksum_data = fs::read_to_string(candidate.join("SHA256SUMS"))
+            .map_err(|error| format!("Backup checksum manifest cannot be read: {error}"))?;
+        let allowed = ["pkglist.txt", "packages-full.txt", "modules.txt", "hardware.json", "metadata.json"];
+        let mut verified = HashSet::new();
+        for line in checksum_data.lines() {
+            let Some((expected, name)) = line.split_once("  ") else {
+                return Err("Backup checksum manifest has an invalid entry".into());
+            };
+            if !allowed.contains(&name) || expected.len() != 64 || !expected.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+                return Err("Backup checksum manifest contains an unsupported entry".into());
+            }
+            let file_path = candidate.join(name);
+            let file_metadata = fs::symlink_metadata(&file_path)
+                .map_err(|error| format!("Backup file {name} is unavailable: {error}"))?;
+            if !file_metadata.is_file() || file_metadata.file_type().is_symlink() {
+                return Err(format!("Backup entry {name} is not a regular file"));
+            }
+            let actual = sha256_file(&file_path)?;
+            if actual != expected {
+                return Err(format!("Backup integrity check failed for {name}; restore was cancelled"));
+            }
+            verified.insert(name.to_owned());
+        }
+        if allowed.iter().any(|name| !verified.contains(*name)) {
+            return Err("Backup is incomplete; one or more required files are not checksummed".into());
+        }
+    }
+
+    let data = fs::read_to_string(&package_path)
+        .map_err(|error| format!("Driver package list cannot be read: {error}"))?;
+    let mut seen = HashSet::new();
+    let mut packages = Vec::new();
+    for name in data.lines().map(str::trim).filter(|name| !name.is_empty()) {
+        if !valid_package_name(name) {
+            return Err("Backup contains an invalid package name".into());
+        }
+        if seen.insert(name.to_owned()) {
+            packages.push(name.to_owned());
+        }
+        if packages.len() > 4096 {
+            return Err("Backup package list exceeds the supported safety limit".into());
+        }
+    }
+
     let installed = installed_packages();
     for package in &packages {
         if installed.contains(package) {
@@ -1757,7 +1806,7 @@ fn verify_backup(candidate: &Path) -> Result<Vec<String>, String> {
             return Err(format!("Package {package} is unavailable in the configured repositories; no packages were restored"));
         }
     }
-    Ok(packages.into_iter().map(str::to_owned).collect())
+    Ok(packages)
 }
 
 fn backup_candidate_path(path: &str) -> Result<PathBuf, String> {
