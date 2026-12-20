@@ -166,7 +166,7 @@ void profile_page(const char* category,const char* title,const char* description
                 gtk_widget_add_css_class(remove,"pill");
                 g_signal_connect_data(remove,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){auto* selected=static_cast<Profile*>(data);confirm_action(GTK_WINDOW(state.window),_("Remove driver?"),_("This will remove the selected driver packages."),"remove",selected->id);}),new Profile(profile),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);
                 gtk_box_append(GTK_BOX(actions),remove);
-                if(profile.fully_installed&&!profile.module.empty()){
+                if(profile.fully_installed&&!profile.module.empty()&&profile.category!="GPU"){
                     GtkWidget* toggle=gtk_button_new_with_label(profile.module_disabled?_("Enable"):_("Disable"));
                     gtk_widget_add_css_class(toggle,"pill");
                     g_signal_connect_data(toggle,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){auto* selected=static_cast<Profile*>(data);const bool disabled=selected->module_disabled;confirm_action(GTK_WINDOW(state.window),disabled?_("Enable kernel module?"):_("Disable kernel module?"),disabled?_("The module blacklist entry will be removed and the module loaded."):_("The module will be blacklisted and unloaded."),disabled?"enable":"disable",selected->id);}),new Profile(profile),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);
