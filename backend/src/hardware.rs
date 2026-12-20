@@ -183,7 +183,7 @@ fn pci_devices(db: &IdDatabase) -> Vec<String> {
     devices
 }
 
-fn usb_devices(db: &IdDatabase) -> Vec<String> {
+fn usb_devices(db: &IdDatabase, bluetooth_active: bool, rfkill_status: &str) -> Vec<String> {
     let root = Path::new("/sys/bus/usb/devices");
     let entries = sorted_entries(root);
     let mut devices = Vec::new();
@@ -267,12 +267,17 @@ fn usb_devices(db: &IdDatabase) -> Vec<String> {
         };
         let driver = drivers.first().cloned().unwrap_or_default();
 
+        let bluetooth_fields = if category == "Bluetooth" {
+            format!(",\"service_active\":{},\"rfkill_status\":{}", bluetooth_active, quote(rfkill_status))
+        } else {
+            String::new()
+        };
         devices.push(format!(
-            "{{\"bus\":\"USB\",\"pci\":\"\",\"address\":{},\"vendor_id\":{},\"device_id\":{},\"revision\":{},\"device_class\":{},\"modalias\":{},\"driver\":{},\"driver_bound\":{},\"category\":{},\"name\":{},\"interfaces\":[{}]}}",
+            "{{\"bus\":\"USB\",\"pci\":\"\",\"address\":{},\"vendor_id\":{},\"device_id\":{},\"revision\":{},\"device_class\":{},\"modalias\":{},\"driver\":{},\"driver_bound\":{},\"category\":{},\"name\":{},\"interfaces\":[{}]{} }}",
             quote(&address), quote(&vendor), quote(&device), quote(&revision),
             quote(&device_class), quote(&modalias),
             if driver.is_empty() { "null".to_owned() } else { quote(&driver) },
-            !driver.is_empty(), quote(category), quote(&name), interface_json.join(",")
+            !driver.is_empty(), quote(category), quote(&name), interface_json.join(","), bluetooth_fields
         ));
     }
 
@@ -286,26 +291,28 @@ pub fn devices_json() -> Option<String> {
         return None;
     }
 
+    let bluetooth_active = super::host_command("systemctl", &["is-active", "--quiet", "bluetooth.service"])
+        .status.success();
+    let mut rfkill_status = "unblocked";
+    if let Ok(entries) = fs::read_dir("/sys/class/rfkill") {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if read_value(&path.join("type")).eq_ignore_ascii_case("bluetooth") {
+                if read_value(&path.join("hard")).trim() == "1" {
+                    rfkill_status = "hard-blocked";
+                    break;
+                }
+                if read_value(&path.join("soft")).trim() == "1" {
+                    rfkill_status = "soft-blocked";
+                }
+            }
+        }
+    }
+
     let pci = pci_devices(&pci_database());
-    let usb = usb_devices(&usb_database());
+    let usb = usb_devices(&usb_database(), bluetooth_active, rfkill_status);
     let mut all = pci;
     all.extend(usb);
-
-    // Keep the legacy fields consumed by the existing GTK UI while exposing
-    // richer bus IDs and interface metadata to the new device-detail views.
-    let bluetooth_active = std::process::Command::new("systemctl")
-        .args(["is-active", "--quiet", "bluetooth.service"])
-        .status()
-        .map(|status| status.success())
-        .unwrap_or(false);
-    let rfkill = fs::read_to_string("/proc/net/rfkill").unwrap_or_default();
-    let bluetooth_blocked = rfkill.lines().any(|line| {
-        let fields = line.split_whitespace().collect::<Vec<_>>();
-        fields.len() >= 5
-            && fields[1].eq_ignore_ascii_case("bluetooth")
-            && (fields[3] == "1" || fields[4] == "1")
-    });
-    let _ = (bluetooth_active, bluetooth_blocked);
     Some(format!("[{}]", all.join(",")))
 }
 
