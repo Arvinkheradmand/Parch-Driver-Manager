@@ -182,6 +182,8 @@ fn remove_nvidia_configuration()->Result<(),String>{
     rebuild_initramfs()
 }
 fn nvidia_json_from(raw:&str)->String{
+    let detected=nvidia_detected(raw);
+    if !detected{return "{\"detected\":false}".into();}
     let smi=host_command("nvidia-smi",&["--query-gpu=name,driver_version,pci.bus_id","--format=csv,noheader"]);
     let smi_ok=smi.status.success();
     let smi_text=if smi_ok{output_text(&smi)}else{String::new()};
@@ -196,7 +198,7 @@ fn nvidia_json_from(raw:&str)->String{
     let package_json=nvidia_packages.iter().map(|p|quote(p)).collect::<Vec<_>>().join(",");
     let secure=secure_boot_state().map(|v|v.to_string()).unwrap_or_else(||"null".into());
     format!("{{\"detected\":{},\"nvidia_smi_available\":{},\"nvidia_smi\":{},\"nvidia_smi_error\":{},\"nvidia_module_loaded\":{},\"nouveau_module_loaded\":{},\"nvidia_drm_module_loaded\":{},\"nvidia_drm_modeset\":{},\"kernel\":{},\"kernel_headers_available\":{},\"secure_boot\":{},\"dkms_status\":{},\"modinfo\":{},\"prime_run_available\":{},\"installed_packages\":[{}]}}",
-        nvidia_detected(raw),smi_ok,quote(&smi_text),quote(&smi_error),Path::new("/sys/module/nvidia").exists(),Path::new("/sys/module/nouveau").exists(),Path::new("/sys/module/nvidia_drm").exists(),quote(&mode),quote(&kernel),headers,secure,quote(&dkms),quote(&modinfo),executable_exists("prime-run"),package_json)
+        detected,smi_ok,quote(&smi_text),quote(&smi_error),Path::new("/sys/module/nvidia").exists(),Path::new("/sys/module/nouveau").exists(),Path::new("/sys/module/nvidia_drm").exists(),quote(&mode),quote(&kernel),headers,secure,quote(&dkms),quote(&modinfo),executable_exists("prime-run"),package_json)
 }
 fn hardware_json()->String{hardware_json_from(&get_lspci())}
 fn gpu_json()->String{gpu_json_from(&get_lspci())}
