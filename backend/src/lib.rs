@@ -288,7 +288,7 @@ fn host_file_bytes(path: &str) -> Vec<u8> {
         fs::read(path).unwrap_or_default()
     }
 }
-fn system_json_from(raw:&str)->String {
+fn system_json_from(raw:&str,devices_json:&str)->String {
     let cpu=host_file_text("/proc/cpuinfo").lines().find_map(|line|line.strip_prefix("model name\t:").map(str::trim).map(str::to_owned)).unwrap_or_else(||"Unknown".into());
     let mem=host_file_text("/proc/meminfo").lines().find_map(|line|line.strip_prefix("MemTotal:").and_then(|v|v.split_whitespace().next()).and_then(|v|v.parse::<f64>().ok()).map(|v|format!("{:.1} GB",v/1024.0/1024.0))).unwrap_or_else(||"Unknown".into());
     let host=host_file_text("/etc/hostname").trim().to_owned();
@@ -310,6 +310,9 @@ fn system_json_from(raw:&str)->String {
     let session=if session_env=="wayland"||session_env=="x11"{session_env}else if std::env::var_os("WAYLAND_DISPLAY").is_some(){"wayland".into()}else if std::env::var_os("DISPLAY").is_some(){"x11".into()}else{"unknown".into()};
     let mut gpu_vendors=HashSet::new();
     for line in raw.lines(){let lower=line.to_ascii_lowercase();if lower.contains("vga compatible controller")||lower.contains("3d controller")||lower.contains("display controller"){if lower.contains("nvidia")||lower.contains("[10de:"){gpu_vendors.insert("nvidia");}else if lower.contains("intel")||lower.contains("[8086:"){gpu_vendors.insert("intel");}else if lower.contains("amd")||lower.contains("ati")||lower.contains("[1002:"){gpu_vendors.insert("amd");}}}
+    if devices_json.contains("\"vendor_id\":\"10de\"") { gpu_vendors.insert("nvidia"); }
+    if devices_json.contains("\"vendor_id\":\"8086\"") { gpu_vendors.insert("intel"); }
+    if devices_json.contains("\"vendor_id\":\"1002\"") { gpu_vendors.insert("amd"); }
     let hybrid=gpu_vendors.len()>1;
     let secure_data=host_file_bytes("/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c");
     let secure_data=if secure_data.is_empty(){host_file_bytes("/sys/firmware/efi/vars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c/data")}else{secure_data};
@@ -431,7 +434,7 @@ fn device_details_json(modalias: &str) -> String {
 
 fn hardware_json()->String{hardware_json_from(&get_lspci())}
 fn gpu_json()->String{gpu_json_from(&get_lspci())}
-fn system_json()->String{system_json_from(&get_lspci())}
+fn system_json()->String{let raw=get_lspci();let devices=hardware_json_from(&raw);system_json_from(&raw,&devices)}
 fn running_kernel_header_package() -> String {
     let kernel = host_file_text("/proc/sys/kernel/osrelease").trim().to_owned();
     let pkgbase = host_file_text(&format!("/usr/lib/modules/{kernel}/pkgbase")).trim().to_owned();
@@ -505,7 +508,7 @@ fn kernel_json() -> String {
     )
 }
 
-fn snapshot()->String { let raw=get_lspci();let devices=hardware_json_from(&raw);let gpu=gpu_json_from(&raw);let sys=system_json_from(&raw);let kernel=kernel_json();let profiles=profiles_json_from(&raw,"ALL",&devices);format!("{{\"devices\":{},\"gpu\":{},\"system\":{},\"kernel\":{},\"profiles\":{}}}",devices,gpu,sys,kernel,profiles) }
+fn snapshot()->String { let raw=get_lspci();let devices=hardware_json_from(&raw);let gpu=gpu_json_from(&raw);let sys=system_json_from(&raw,&devices);let kernel=kernel_json();let profiles=profiles_json_from(&raw,"ALL",&devices);format!("{{\"devices\":{},\"gpu\":{},\"system\":{},\"kernel\":{},\"profiles\":{}}}",devices,gpu,sys,kernel,profiles) }
 fn profiles_json_from(raw_text:&str,category:&str,devices_json:&str)->String {
     let raw=raw_text.to_ascii_lowercase();
     let installed=installed_packages();
@@ -1317,7 +1320,7 @@ fn backup_create() -> String {
     }
 
     let raw = get_lspci();
-    let system = system_json_from(&raw);
+    let system = system_json_from(&raw, &hardware);
     let gpu = gpu_json_from(&raw);
     let hardware = hardware_json_from(&raw);
     let architecture = std::env::consts::ARCH;
