@@ -42,6 +42,16 @@ fn host_command(program:&str,args:&[&str])->Output {
 }
 fn command_text(program:&str,args:&[&str])->String { let o=host_command(program,args); if o.status.success(){output_text(&o)}else{String::new()} }
 fn installed_packages()->HashSet<String> { let out=host_command("pacman", &["-Qq"]); if out.status.success(){String::from_utf8_lossy(&out.stdout).lines().map(str::to_owned).collect()}else{HashSet::new()} }
+fn valid_package_name(name:&str)->bool {
+    !name.is_empty() && name.len()<=256
+        && name.chars().all(|c|c.is_ascii_alphanumeric()||"@._+-".contains(c))
+}
+fn package_shared_with_installed_profile(target_id:usize,pkg:&str,installed:&HashSet<String>)->bool {
+    PROFILES.iter().enumerate().any(|(other_id,other)| {
+        other_id!=target_id && other.packages.iter().any(|other_pkg|*other_pkg==pkg)
+            && other.packages.iter().any(|other_pkg|*other_pkg!=pkg&&installed.contains(*other_pkg))
+    })
+}
 fn packages_json(pkgs:&[&str])->String { pkgs.iter().map(|p|quote(p)).collect::<Vec<_>>().join(",") }
 fn get_lspci()->String { command_text("lspci", &["-nnk"]) }
 fn device_category(line:&str)->&'static str { let s=line.to_ascii_lowercase(); if s.contains("vga compatible controller")||s.contains("3d controller")||s.contains("display controller"){"GPU"}else if s.contains("audio device")||s.contains("audio controller")||s.contains("multimedia audio"){"Audio"}else if s.contains("network controller")||s.contains("ethernet controller")||s.contains("wireless"){"Network"}else if s.contains("bluetooth"){"Bluetooth"}else{"Other"} }
@@ -139,10 +149,7 @@ fn operate(action:&str,id:usize)->String {
         p.packages.iter().copied().filter(|pkg|!installed.contains(*pkg)).collect()
     } else {
         p.packages.iter().copied().filter(|pkg| {
-            installed.contains(*pkg) && !PROFILES.iter().enumerate().any(|(other_id,other)| {
-                other_id!=id && other.packages.contains(pkg)
-                    && other.packages.iter().any(|other_pkg| other_pkg!=pkg && installed.contains(*other_pkg))
-            })
+            installed.contains(*pkg) && !package_shared_with_installed_profile(id,pkg,&installed)
         }).collect()
     };
     if action=="install"||action=="remove"{
@@ -262,7 +269,13 @@ fn backup_action(action:&str,path:&str)->String{
     if action=="restore"{
         let data=match fs::read_to_string(canonical.join("pkglist.txt")){Ok(v)=>v,Err(e)=>return result(false,&e.to_string())};
         let mut args=vec!["/usr/bin/pacman","-S","--needed","--noconfirm"];
-        let pkgs:Vec<&str>=data.lines().filter(|p|!p.is_empty()&&p.chars().all(|c|c.is_ascii_alphanumeric()||"@._+-".contains(c))).collect();
+        let mut unique=HashSet::new();
+        let mut pkgs=Vec::new();
+        for line in data.lines().map(str::trim).filter(|line|!line.is_empty()) {
+            if !valid_package_name(line){return result(false,"Backup contains an invalid package name")};
+            if unique.insert(line.to_owned()){pkgs.push(line);}
+            if pkgs.len()>1000{return result(false,"Backup contains too many packages")};
+        }
         if pkgs.is_empty(){return result(true,"No packages to restore")};
         args.extend(pkgs);
         return match privileged(&args,None){Ok(_)=>result(true,"Backup restored"),Err(e)=>result(false,&e)}
@@ -307,6 +320,24 @@ mod tests {
     fn shared_packages_are_referenced_by_multiple_profiles() {
         assert!(PROFILES.iter().filter(|p|p.packages.contains(&"bluez")).count() >= 3);
         assert!(PROFILES.iter().filter(|p|p.packages.contains(&"mesa")).count() >= 2);
+    }
+
+    #[test]
+    fn package_names_reject_invalid_or_oversized_input() {
+        assert!(valid_package_name("mesa"));
+        assert!(valid_package_name("rtl8821ce-dkms-git"));
+        assert!(!valid_package_name("../pacman.conf"));
+        assert!(!valid_package_name(""));
+        assert!(!valid_package_name(&"a".repeat(257)));
+    }
+
+    #[test]
+    fn shared_profile_packages_are_protected() {
+        let installed=HashSet::from(["bluez".to_string(),"bluez-utils".to_string(),"blueman".to_string()]);
+        let bluez_profile=PROFILES.iter().position(|p|p.name=="BlueZ + KDE Bluedevil").unwrap();
+        assert!(package_shared_with_installed_profile(bluez_profile,"bluez",&installed));
+        assert!(package_shared_with_installed_profile(bluez_profile,"bluez-utils",&installed));
+        assert!(!package_shared_with_installed_profile(bluez_profile,"bluedevil",&installed));
     }
 
     #[test]
