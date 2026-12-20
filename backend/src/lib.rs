@@ -565,8 +565,11 @@ fn profiles_json(category:&str)->String {
                 installed.contains("libimobiledevice")||installed.contains("ifuse")||installed.contains("usbmuxd")
             } else { false };
             // Installed packages are not automatically considered app-owned. Ownership records protect packages that predate this application.
-            let owned=profile_owned_packages(i);
-            let managed=profile_primary_package(p).map(|primary|owned.contains(primary)&&installed.contains(primary)).unwrap_or(false);
+            let mut owned=profile_owned_packages(i);
+            let previous_owned_count=owned.len();
+            owned.retain(|package|installed.contains(package));
+            if owned.len()!=previous_owned_count{let _=save_profile_owned_packages(i,&owned);}
+            let managed=profile_primary_package(p).map(|primary|owned.contains(primary)).unwrap_or(false);
             let is_installed=all_packages_installed||key_installed||managed;
             let module=if p.name.starts_with("AMD"){active_gpu_module(&raw,"AMD",&blacklist)}else if p.name.starts_with("Intel"){active_gpu_module(&raw,"Intel",&blacklist)}else{p.module.to_string()};
             let module_disabled=if module.is_empty(){false}else{
