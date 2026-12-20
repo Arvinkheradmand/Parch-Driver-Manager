@@ -310,9 +310,14 @@ fn system_json_from(raw:&str,devices_json:&str)->String {
     let session=if session_env=="wayland"||session_env=="x11"{session_env}else if std::env::var_os("WAYLAND_DISPLAY").is_some(){"wayland".into()}else if std::env::var_os("DISPLAY").is_some(){"x11".into()}else{"unknown".into()};
     let mut gpu_vendors=HashSet::new();
     for line in raw.lines(){let lower=line.to_ascii_lowercase();if lower.contains("vga compatible controller")||lower.contains("3d controller")||lower.contains("display controller"){if lower.contains("nvidia")||lower.contains("[10de:"){gpu_vendors.insert("nvidia");}else if lower.contains("intel")||lower.contains("[8086:"){gpu_vendors.insert("intel");}else if lower.contains("amd")||lower.contains("ati")||lower.contains("[1002:"){gpu_vendors.insert("amd");}}}
-    if devices_json.contains("\"vendor_id\":\"10de\"") { gpu_vendors.insert("nvidia"); }
-    if devices_json.contains("\"vendor_id\":\"8086\"") { gpu_vendors.insert("intel"); }
-    if devices_json.contains("\"vendor_id\":\"1002\"") { gpu_vendors.insert("amd"); }
+    for device in devices_json.split("},{") {
+        if !device.contains("\"category\":\"GPU\"") {
+            continue;
+        }
+        if device.contains("\"vendor_id\":\"10de\"") { gpu_vendors.insert("nvidia"); }
+        if device.contains("\"vendor_id\":\"8086\"") { gpu_vendors.insert("intel"); }
+        if device.contains("\"vendor_id\":\"1002\"") { gpu_vendors.insert("amd"); }
+    }
     let hybrid=gpu_vendors.len()>1;
     let secure_data=host_file_bytes("/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c");
     let secure_data=if secure_data.is_empty(){host_file_bytes("/sys/firmware/efi/vars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c/data")}else{secure_data};
