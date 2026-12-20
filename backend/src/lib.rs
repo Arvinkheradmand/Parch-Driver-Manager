@@ -241,6 +241,30 @@ fn device_details_json(modalias: &str) -> String {
 fn hardware_json()->String{hardware_json_from(&get_lspci())}
 fn gpu_json()->String{gpu_json_from(&get_lspci())}
 fn system_json()->String{system_json_from(&get_lspci())}
+fn running_kernel_header_package() -> String {
+    let kernel = host_file_text("/proc/sys/kernel/osrelease").trim().to_owned();
+    let pkgbase = host_file_text(&format!("/usr/lib/modules/{kernel}/pkgbase")).trim().to_owned();
+    if !pkgbase.is_empty() && valid_package_name(&pkgbase) {
+        return format!("{pkgbase}-headers");
+    }
+    let known = if kernel.contains("-rt-lts") {
+        Some("linux-rt-lts-headers")
+    } else if kernel.contains("-rt") {
+        Some("linux-rt-headers")
+    } else if kernel.contains("-lts") {
+        Some("linux-lts-headers")
+    } else if kernel.contains("-zen") {
+        Some("linux-zen-headers")
+    } else if kernel.contains("-hardened") {
+        Some("linux-hardened-headers")
+    } else if kernel.contains("arch") {
+        Some("linux-headers")
+    } else {
+        None
+    };
+    known.unwrap_or("").to_owned()
+}
+
 fn kernel_json() -> String {
     let current = host_file_text("/proc/sys/kernel/osrelease").trim().to_owned();
     let packages = host_command("pacman", &["-Q"]);
@@ -258,20 +282,8 @@ fn kernel_json() -> String {
             }
         }
     }
-    let header_package = if current.contains("-rt-lts") {
-        "linux-rt-lts-headers"
-    } else if current.contains("-rt") {
-        "linux-rt-headers"
-    } else if current.contains("-lts") {
-        "linux-lts-headers"
-    } else if current.contains("-zen") {
-        "linux-zen-headers"
-    } else if current.contains("-hardened") {
-        "linux-hardened-headers"
-    } else {
-        "linux-headers"
-    };
-    let headers_available = installed_names.contains(header_package);
+    let header_package = running_kernel_header_package();
+    let headers_available = !header_package.is_empty() && installed_names.contains(&header_package);
     let dkms_status = command_text("dkms", &["status"]);
     let dkms_installed = installed_names.contains("dkms");
     let modules_path = if std::env::var_os("FLATPAK_ID").is_some() {
@@ -297,7 +309,7 @@ fn kernel_json() -> String {
     let list = |items: &[String]| items.iter().map(|item| quote(item)).collect::<Vec<_>>().join(",");
     format!(
         "{{\"running_kernel\":{},\"kernel_modules_directory\":{},\"headers_available\":{},\"headers_package\":{},\"dkms_installed\":{},\"dkms_status\":{},\"kernel_packages\":[{}],\"firmware_packages\":[{}],\"boot_images\":[{}]}}",
-        quote(&current), modules_path.is_dir(), headers_available, quote(header_package), dkms_installed,
+        quote(&current), modules_path.is_dir(), headers_available, quote(&header_package), dkms_installed,
         quote(&dkms_status), list(&kernel_packages), list(&firmware_packages), list(&boot_images)
     )
 }
@@ -649,20 +661,11 @@ fn dkms_rebuild_json() -> String {
         return result(false, "DKMS is not installed. Install it from the official repositories first.");
     }
     let kernel = host_file_text("/proc/sys/kernel/osrelease").trim().to_owned();
-    let header_package = if kernel.contains("-rt-lts") {
-        "linux-rt-lts-headers"
-    } else if kernel.contains("-rt") {
-        "linux-rt-headers"
-    } else if kernel.contains("-lts") {
-        "linux-lts-headers"
-    } else if kernel.contains("-zen") {
-        "linux-zen-headers"
-    } else if kernel.contains("-hardened") {
-        "linux-hardened-headers"
-    } else {
-        "linux-headers"
-    };
-    if !installed.contains(header_package) {
+    let header_package = running_kernel_header_package();
+    if header_package.is_empty() {
+        return result(false, "Could not identify the matching header package for this kernel. No package was installed.");
+    }
+    if !installed.contains(&header_package) {
         return result(false, &format!("The matching kernel headers package ({header_package}) is not installed. Install it before rebuilding DKMS modules."));
     }
     let before = command_text("dkms", &["status"]);
