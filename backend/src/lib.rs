@@ -528,14 +528,15 @@ fn nvidia_model_has(raw:&str,tokens:&[&str])->bool{
     })
 }
 fn nvidia_legacy_390(raw:&str)->bool{
-    nvidia_model_has(raw,&["geforce gtx 4","geforce gtx 5","geforce gt 4","geforce gt 5","geforce 8","geforce 9","geforce 100","geforce 200","geforce 300","fermi","tesla","g80","g92","g94","gt200","gf100","gf104","gf106","gf108","gf110","gf114","gf116","gf117","gf118","gf119"])
+    nvidia_model_has(raw,&["geforce gtx 4","geforce gtx 5","geforce gt 4","geforce gt 5","geforce 8","geforce 9","geforce 100","geforce 200","geforce 300","fermi","tesla c1060","tesla c2050","tesla c2070","tesla c2075","g80","g92","g94","gt200","gf100","gf104","gf106","gf108","gf110","gf114","gf116","gf117","gf118","gf119"])
 }
 fn nvidia_legacy_470(raw:&str)->bool{
-    nvidia_model_has(raw,&["geforce gtx 6","geforce gtx 7","geforce gt 6","geforce gt 7","quadro k","tesla k","kepler","gk10","gk20"])
+    !nvidia_legacy_390(raw)
+        && nvidia_model_has(raw,&["geforce gtx 6","geforce gtx 7","geforce gt 6","geforce gt 7","quadro k","tesla k","kepler","gk10","gk20"])
         && !nvidia_model_has(raw,&["gtx 750","gtx 750 ti"])
 }
 fn nvidia_open_supported(raw:&str)->bool{
-    nvidia_model_has(raw,&["geforce rtx 20","geforce rtx 30","geforce rtx 40","geforce rtx 50","geforce gtx 16","quadro rtx","turing","ampere","ada","blackwell","tu10","tu11","ga10","ad10","gb20"])
+    nvidia_model_has(raw,&["geforce rtx 20","geforce rtx 30","geforce rtx 40","geforce rtx 50","geforce gtx 16","quadro rtx","turing","ampere","ada","blackwell","tu10","tu11","ga10","gh10","gh20","ad10","gb20","a100","h100","l4","l40","a10","a40","a6000"])
 }
 fn profiles_json(category:&str)->String {
     let raw=cached_lspci().to_ascii_lowercase();
