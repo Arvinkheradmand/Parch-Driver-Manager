@@ -41,6 +41,14 @@ fn host_command(program:&str,args:&[&str])->Output {
     if std::env::var_os("FLATPAK_ID").is_some(){let mut a=vec!["--host",program];a.extend_from_slice(args);run("flatpak-spawn",&a)}else{run(program,args)}
 }
 fn command_text(program:&str,args:&[&str])->String { let o=host_command(program,args); if o.status.success(){output_text(&o)}else{String::new()} }
+fn repository_packages()->HashSet<String> {
+    let out=host_command("pacman",&["-Sl"]);
+    if !out.status.success(){return HashSet::new();}
+    String::from_utf8_lossy(&out.stdout).lines().filter_map(|line| {
+        let fields:Vec<&str>=line.split_whitespace().collect();
+        fields.get(1).map(|name|name.rsplit('/').next().unwrap_or(name).to_owned())
+    }).collect()
+}
 fn installed_packages()->HashSet<String> { let out=host_command("pacman", &["-Qq"]); if out.status.success(){String::from_utf8_lossy(&out.stdout).lines().map(str::to_owned).collect()}else{HashSet::new()} }
 fn valid_package_name(name:&str)->bool {
     !name.is_empty() && name.len()<=256
@@ -121,6 +129,7 @@ fn gpu_vendor_present(raw:&str,vendor:&str)->bool {
 fn profiles_json(category:&str)->String {
     let raw=get_lspci().to_ascii_lowercase();
     let installed=installed_packages();
+    let available=repository_packages();
     let rows:Vec<String>=PROFILES.iter().enumerate()
         .filter(|(_,p)|(category=="ALL" || p.category==category) && (p.category!="GPU" || gpu_vendor_present(&raw,p.name.split_whitespace().next().unwrap_or(""))))
         .map(|(i,p)|{
@@ -129,8 +138,9 @@ fn profiles_json(category:&str)->String {
             let module_disabled=if p.module.is_empty(){false}else{
                 fs::read_to_string("/etc/modprobe.d/parch-dm-blacklist.conf").unwrap_or_default().lines().any(|line|line.trim()==format!("blacklist {}",p.module))
             };
-            format!("{{\"id\":{},\"category\":{},\"name\":{},\"description\":{},\"module\":{},\"packages\":[{}],\"installed\":{},\"fully_installed\":{},\"module_disabled\":{}}}",
-                i,quote(p.category),quote(p.name),quote(p.description),quote(p.module),packages_json(p.packages),any_package_installed,all_packages_installed,module_disabled)
+            let installable=p.packages.iter().all(|pkg|installed.contains(*pkg)||available.contains(*pkg));
+            format!("{{\"id\":{},\"category\":{},\"name\":{},\"description\":{},\"module\":{},\"packages\":[{}],\"installed\":{},\"fully_installed\":{},\"installable\":{},\"module_disabled\":{}}}",
+                i,quote(p.category),quote(p.name),quote(p.description),quote(p.module),packages_json(p.packages),any_package_installed,all_packages_installed,installable,module_disabled)
         }).collect();
     format!("[{}]",rows.join(","))
 }
@@ -153,6 +163,11 @@ fn operate(action:&str,id:usize)->String {
         }).collect()
     };
     if action=="install"||action=="remove"{
+        if action=="install" {
+            let available=repository_packages();
+            let missing:Vec<&str>=p.packages.iter().copied().filter(|pkg|!installed.contains(*pkg)&&!available.contains(*pkg)).collect();
+            if !missing.is_empty(){return result(false,&format!("Required packages are unavailable in configured repositories: {}",missing.join(", ")))}
+        }
         if !pkgs.is_empty(){let mut args=vec!["/usr/bin/pacman",if action=="install"{"-S"}else{"-R"},"--noconfirm"];if action=="install"{args.push("--needed");}args.extend(pkgs.iter().copied());if let Err(e)=privileged(&args,None){return result(false,&e);}}
         if p.category=="Bluetooth" {
             let bluetooth_remains=installed_packages().contains("bluez");
