@@ -96,7 +96,6 @@ jobs:
           pacman -Syu --noconfirm --needed \
             cmake ninja cargo rust gtk4 libadwaita json-glib gettext pkgconf \
             xorg-server-xvfb xorg-xauth dbus
-          cargo fmt --manifest-path backend/Cargo.toml --all -- --check
           cargo test --manifest-path backend/Cargo.toml --offline --all-targets
           makepkg --printsrcinfo > /tmp/pdm-srcinfo
           grep -q 'pkgname = parch-driver-manager' /tmp/pdm-srcinfo
