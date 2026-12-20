@@ -1049,7 +1049,7 @@ fn backup_restore_plan(path: &str) -> String {
         return result(false, &error);
     }
     format!(
-        "{{\\"ok\\":true,\\"token\\":{},\\"message\\":{},\\"packages\\":[{}]}}",
+        "{{\"ok\":true,\"token\":{},\"message\":{},\"packages\":[{}]}}",
         quote(&token),
         quote("The following packages and dependencies will be installed after review"),
         resolved.iter().map(|name| quote(name)).collect::<Vec<_>>().join(",")
@@ -1099,7 +1099,7 @@ fn backup_restore_commit(path: &str, token: &str) -> String {
     }
     let metadata = fs::read_to_string(candidate.join("metadata.json")).unwrap_or_default();
     let kernel = host_file_text("/proc/sys/kernel/osrelease");
-    if !metadata.contains(&format!("\\"kernel\\":{}", quote(kernel.trim()))) {
+    if !metadata.contains(&format!("\"kernel\":{}", quote(kernel.trim()))) {
         return result(true, "Driver packages restored and verified. The kernel differs from the backup; rebuild DKMS modules and verify the initramfs before rebooting");
     }
     result(true, "Driver packages restored and verified")
