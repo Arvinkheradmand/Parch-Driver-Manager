@@ -851,3 +851,6 @@ msgstr "PulseAudio"
 
 msgid "Bluetooth service"
 msgstr "سرویس بلوتوث"
+
+msgid "Search logs"
+msgstr "جست‌وجو در گزارش‌ها"
