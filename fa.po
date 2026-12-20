@@ -854,3 +854,9 @@ msgstr "سرویس بلوتوث"
 
 msgid "Search logs"
 msgstr "جست‌وجو در گزارش‌ها"
+
+msgid "Shared packages will be kept: "
+msgstr "بسته‌های مشترک نگه داشته می‌شوند: "
+
+msgid "Already shared with installed profiles: "
+msgstr "از قبل با پروفایل‌های نصب‌شده مشترک است: "
