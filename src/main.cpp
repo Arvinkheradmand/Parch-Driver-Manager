@@ -82,6 +82,28 @@ std::string member(JsonObject* o,const char* key,const char* fallback="Unknown")
     if(JSON_NODE_HOLDS_VALUE(n)) { if(json_node_get_value_type(n)==G_TYPE_STRING)return json_node_get_string(n); if(json_node_get_value_type(n)==G_TYPE_BOOLEAN)return json_node_get_boolean(n)?"true":"false"; if(json_node_get_value_type(n)==G_TYPE_INT64||json_node_get_value_type(n)==G_TYPE_INT)return std::to_string(json_node_get_int(n)); if(json_node_get_value_type(n)==G_TYPE_DOUBLE)return std::to_string(json_node_get_double(n)); }
     return fallback;
 }
+std::string json_quote(const std::string& value) {
+    std::ostringstream out;
+    out << '"';
+    constexpr char hex[] = "0123456789abcdef";
+    for (unsigned char ch : value) {
+        switch (ch) {
+            case '"': out << "\\\""; break;
+            case '\\': out << "\\\\"; break;
+            case '\b': out << "\\b"; break;
+            case '\f': out << "\\f"; break;
+            case '\n': out << "\\n"; break;
+            case '\r': out << "\\r"; break;
+            case '\t': out << "\\t"; break;
+            default:
+                if (ch < 0x20) out << "\\u00" << hex[ch >> 4] << hex[ch & 0x0f];
+                else out << static_cast<char>(ch);
+        }
+    }
+    out << '"';
+    return out.str();
+}
+
 std::string log_file_path() {
     return std::string(g_get_user_state_dir())+"/parch-driver-manager/operations.log";
 }
@@ -202,7 +224,7 @@ void run_async(std::function<char*()> work,const std::string& prefix,bool refres
     std::thread([work=std::move(work),prefix,refresh,package_transaction]() {
         char* raw=nullptr;
         try { raw=work(); }
-        catch(const std::exception& error) { const std::string message=std::string("{\"ok\":false,\"message\":\"")+error.what()+"\"}"; raw=g_strdup(message.c_str()); }
+        catch(const std::exception& error) { const std::string message=std::string("{\"ok\":false,\"message\":")+json_quote(error.what())+"}"; raw=g_strdup(message.c_str()); }
         catch(...) { raw=g_strdup("{\"ok\":false,\"message\":\"Unknown background operation failure\"}"); }
         struct Result { char* raw; std::string prefix; bool refresh; bool package_transaction; };
         auto* data=new Result{raw,prefix,refresh,package_transaction};
