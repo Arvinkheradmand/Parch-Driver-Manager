@@ -511,9 +511,6 @@ fn device_details_json(modalias: &str) -> String {
     )
 }
 
-fn hardware_json()->String{hardware_json_from(&get_lspci())}
-fn gpu_json()->String{let raw=get_lspci();let devices=hardware_json_from(&raw);gpu_json_from(&raw,&devices)}
-fn system_json()->String{let raw=get_lspci();let devices=hardware_json_from(&raw);system_json_from(&raw,&devices)}
 fn running_kernel_header_package() -> String {
     let kernel = host_file_text("/proc/sys/kernel/osrelease").trim().to_owned();
     let pkgbase = host_file_text(&format!("/usr/lib/modules/{kernel}/pkgbase")).trim().to_owned();
