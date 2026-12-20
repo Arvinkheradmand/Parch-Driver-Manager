@@ -62,7 +62,7 @@ std::string member(JsonObject* o,const char* key,const char* fallback="Unknown")
 }
 std::string log_file_path(){
     const char* custom=g_getenv("PARCH_DM_CACHE_DIR");
-    gchar* directory=custom?g_strdup(custom):g_build_filename(g_get_user_cache_dir(),"parch-driver-manager",nullptr);
+    gchar* directory=(custom&&*custom)?g_strdup(custom):g_build_filename(g_get_user_cache_dir(),"parch-driver-manager",nullptr);
     g_mkdir_with_parents(directory,0700);
     gchar* path=g_build_filename(directory,"parch-dm.log",nullptr);
     std::string result=path?path:"";
