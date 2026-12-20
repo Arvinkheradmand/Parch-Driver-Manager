@@ -190,6 +190,17 @@ std::vector<Profile> load_profiles(const char* category) {
     std::vector<Profile> out;JsonNode* root=parse_json(pdm_profiles_json(category));if(!root||!JSON_NODE_HOLDS_ARRAY(root)){if(root)json_node_unref(root);return out;}
     JsonArray* arr=json_node_get_array(root);for(guint i=0;i<json_array_get_length(arr);++i){JsonObject* o=json_array_get_object_element(arr,i);Profile p;p.id=static_cast<guint>(json_object_get_int_member(o,"id"));p.category=member(o,"category");p.name=member(o,"name");p.description=member(o,"description");p.module=member(o,"module","");p.installed=json_object_get_boolean_member(o,"installed");p.module_disabled=json_object_get_boolean_member(o,"module_disabled");if(json_object_has_member(o,"packages")){JsonArray* a=json_object_get_array_member(o,"packages");for(guint j=0;j<json_array_get_length(a);++j){if(j)p.packages+=" ";p.packages+=json_array_get_string_element(a,j);}}out.push_back(std::move(p));}json_node_unref(root);return out;
 }
+bool device_has_category(JsonObject* device,const std::string& category) {
+    if(member(device,"category","")==category) return true;
+    if(!device || !json_object_has_member(device,"categories")) return false;
+    JsonArray* categories=json_object_get_array_member(device,"categories");
+    if(!categories) return false;
+    for(guint index=0;index<json_array_get_length(categories);++index) {
+        const char* value=json_array_get_string_element(categories,index);
+        if(value && category==value) return true;
+    }
+    return false;
+}
 void profile_page(const char* category,const char* title,const char* description,JsonObject* root) {
     GtkWidget* scroll=page_shell();
     GtkWidget* box=GTK_WIDGET(g_object_get_data(G_OBJECT(scroll),"page-box"));
@@ -204,7 +215,7 @@ void profile_page(const char* category,const char* title,const char* description
         adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(hw),description);
         if(devices)for(guint i=0;i<json_array_get_length(devices);++i){
             JsonObject* d=json_array_get_object_element(devices,i);
-            if(member(d,"category","")!=category)continue;
+            if(!device_has_category(d,category))continue;
             ++device_count;
             const std::string driver=member(d,"driver",_("None"));
             std::string subtitle=std::string(_("Driver in use: "))+driver;
@@ -407,15 +418,16 @@ void refresh_all(){
         if(!model.empty())state.sidebar_subtitles[0]+=" ("+model+")";
         JsonArray* devices=json_object_get_array_member(root,"devices");
         guint networks=0;
+        guint audio_devices=0;
         bool bluetooth_active=false;
         if(devices)for(guint i=0;i<json_array_get_length(devices);++i){
             JsonObject* d=json_array_get_object_element(devices,i);
-            const std::string cat=member(d,"category","");
-            if(cat=="Network")++networks;
-            if(cat=="Bluetooth"&&(member(d,"service_active","")=="true"||member(d,"driver","")!=""))bluetooth_active=true;
+            if(device_has_category(d,"Network"))++networks;
+            if(device_has_category(d,"Audio"))++audio_devices;
+            if(device_has_category(d,"Bluetooth")&&(member(d,"service_active","")=="true"||member(d,"driver","")!=""))bluetooth_active=true;
         }
         state.sidebar_subtitles[1]=std::to_string(networks)+" "+_("device(s)");
-        state.sidebar_subtitles[2]="PipeWire / ALSA";
+        state.sidebar_subtitles[2]=std::to_string(audio_devices)+" "+_("device(s)");
         if(!bluetooth_active)bluetooth_active=std::any_of(state.profiles.begin(),state.profiles.end(),[](const Profile& p){return p.category=="Bluetooth"&&p.installed;});
         state.sidebar_subtitles[3]=bluetooth_active?_("Active"):_("Disabled");
         state.sidebar_subtitles[4]=member(sys,"os","Parch GNU/Linux");
@@ -450,7 +462,6 @@ void build_sidebar(){
         GtkWidget* icon=gtk_image_new_from_icon_name(item[1]);
         gtk_widget_set_margin_end(icon,8);
         adw_action_row_add_prefix(ADW_ACTION_ROW(row),icon);
-        if(i<4){GtkWidget* status=gtk_image_new_from_icon_name("emblem-ok-symbolic");gtk_widget_add_css_class(status,"success-icon");adw_action_row_add_suffix(ADW_ACTION_ROW(row),status);}
         state.sidebar_rows.push_back(ADW_ACTION_ROW(row));
         gtk_list_box_append(state.sidebar,row);
     }
