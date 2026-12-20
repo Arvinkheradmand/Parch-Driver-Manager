@@ -1210,6 +1210,99 @@ fn nvidia_post_transaction(action: &str) -> Result<(), String> {
     Ok(())
 }
 
+const LEGACY_MODULE_BLACKLIST_PATH: &str = "/etc/modprobe.d/parch-dm-blacklist.conf";
+const CURRENT_MODULE_BLACKLIST_PATH: &str = "/etc/modprobe.d/parch-driver-manager.conf";
+
+fn module_is_blacklisted(module: &str) -> bool {
+    let line = format!("blacklist {module}");
+    [LEGACY_MODULE_BLACKLIST_PATH, CURRENT_MODULE_BLACKLIST_PATH]
+        .iter()
+        .any(|path| host_file_text(path).lines().any(|entry| entry.trim() == line))
+}
+
+fn rollback_module_blacklist(changes: &[(String, Option<String>)]) -> Result<(), String> {
+    let mut failures = Vec::new();
+    for (path, previous) in changes.iter().rev() {
+        let outcome = match previous {
+            Some(content) => privileged(&["/usr/bin/tee", path], Some(content)),
+            None => privileged(&["/usr/bin/rm", "-f", path], None),
+        };
+        if let Err(error) = outcome {
+            failures.push(format!("{path}: {error}"));
+        }
+    }
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(failures.join("; "))
+    }
+}
+
+fn set_module_blacklist(module: &str, disable: bool) -> Result<Vec<(String, Option<String>)>, String> {
+    let line = format!("blacklist {module}");
+    let paths: &[&str] = if disable {
+        &[LEGACY_MODULE_BLACKLIST_PATH]
+    } else {
+        &[LEGACY_MODULE_BLACKLIST_PATH, CURRENT_MODULE_BLACKLIST_PATH]
+    };
+    let mut changes = Vec::new();
+
+    for path in paths {
+        if host_command("test", &["-L", path]).status.success() {
+            let _ = rollback_module_blacklist(&changes);
+            return Err(format!("The module blacklist path {path} is a symbolic link; it was left untouched."));
+        }
+        let exists = host_command("test", &["-e", path]).status.success();
+        if exists && !host_command("test", &["-f", path]).status.success() {
+            let _ = rollback_module_blacklist(&changes);
+            return Err(format!("The module blacklist path {path} is not a regular file; it was left untouched."));
+        }
+        let previous = if exists {
+            let output = host_command("cat", &[path]);
+            if !output.status.success() {
+                let _ = rollback_module_blacklist(&changes);
+                return Err(format!("Could not safely read module blacklist file {path}"));
+            }
+            String::from_utf8_lossy(&output.stdout).into_owned()
+        } else {
+            String::new()
+        };
+
+        let next = if disable {
+            if previous.lines().any(|entry| entry.trim() == line) {
+                previous.clone()
+            } else {
+                format!("{}{}{}\n", previous, if previous.is_empty() || previous.ends_with('\n') { "" } else { "\n" }, line)
+            }
+        } else {
+            let lines = previous.lines().filter(|entry| entry.trim() != line).collect::<Vec<_>>();
+            let mut content = lines.join("\n");
+            if !lines.is_empty() && previous.ends_with('\n') {
+                content.push('\n');
+            }
+            content
+        };
+
+        if next == previous {
+            continue;
+        }
+        let applied = if next.is_empty() && exists {
+            privileged(&["/usr/bin/rm", "-f", path], None)
+        } else {
+            privileged(&["/usr/bin/tee", path], Some(&next))
+        };
+        if let Err(error) = applied {
+            let rollback = rollback_module_blacklist(&changes);
+            return Err(match rollback {
+                Ok(()) => format!("Could not update {path}: {error}. Previous blacklist files were restored."),
+                Err(rollback_error) => format!("Could not update {path}: {error}. Blacklist rollback failed: {rollback_error}"),
+            });
+        }
+        changes.push(((*path).to_owned(), if exists { Some(previous) } else { None }));
+    }
+    Ok(changes)
+}
+
 fn operate(action: &str, id: usize, token: &str) -> String {
     let plan = match take_pending_plan(token) {
         Ok(plan) if plan.action == action && plan.id == id => plan,
