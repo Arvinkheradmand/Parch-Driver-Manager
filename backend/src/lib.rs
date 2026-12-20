@@ -58,6 +58,7 @@ fn next_plan_nonce() -> u64 {
 struct Profile { name: &'static str, description: &'static str, category: &'static str, packages: &'static [&'static str], module: &'static str }
 const PROFILES: &[Profile] = &[
     Profile{name:"NVIDIA Open Kernel Modules",description:"Open-source NVIDIA GPU driver (nvidia-open)",category:"GPU",packages:&["nvidia-open-dkms","nvidia-utils","nvidia-settings"],module:"nvidia"},
+    Profile{name:"NVIDIA Proprietary DKMS",description:"Proprietary NVIDIA kernel module built for the running kernel with DKMS",category:"GPU",packages:&["nvidia-dkms","nvidia-utils","nvidia-settings"],module:"nvidia"},
     Profile{name:"AMD Open Source",description:"Open-source AMDGPU stack (Mesa, Xorg and Vulkan)",category:"GPU",packages:&["mesa","xf86-video-amdgpu","vulkan-radeon"],module:"amdgpu"},
     Profile{name:"Intel Open Source",description:"Open-source Intel graphics stack (Mesa, Xorg and Vulkan)",category:"GPU",packages:&["mesa","xf86-video-intel","vulkan-intel"],module:"i915"},
     Profile{name:"NetworkManager",description:"NetworkManager, connection editor and basic networking tools",category:"Network",packages:&["networkmanager","nm-connection-editor"],module:""},
