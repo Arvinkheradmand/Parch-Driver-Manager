@@ -146,6 +146,16 @@ std::string member(JsonObject* o,const char* key,const char* fallback="Unknown")
     if(JSON_NODE_HOLDS_VALUE(n)) { if(json_node_get_value_type(n)==G_TYPE_STRING)return json_node_get_string(n); if(json_node_get_value_type(n)==G_TYPE_BOOLEAN)return json_node_get_boolean(n)?"true":"false"; if(json_node_get_value_type(n)==G_TYPE_INT64||json_node_get_value_type(n)==G_TYPE_INT)return std::to_string(json_node_get_int(n)); if(json_node_get_value_type(n)==G_TYPE_DOUBLE)return std::to_string(json_node_get_double(n)); }
     return fallback;
 }
+JsonArray* array_member(JsonObject* object,const char* key) {
+    if(!object || !json_object_has_member(object,key)) return nullptr;
+    JsonNode* node=json_object_get_member(object,key);
+    return node && JSON_NODE_HOLDS_ARRAY(node) ? json_node_get_array(node) : nullptr;
+}
+JsonObject* object_member(JsonObject* object,const char* key) {
+    if(!object || !json_object_has_member(object,key)) return nullptr;
+    JsonNode* node=json_object_get_member(object,key);
+    return node && JSON_NODE_HOLDS_OBJECT(node) ? json_node_get_object(node) : nullptr;
+}
 std::string json_quote(const std::string& value) {
     std::ostringstream out;
     out << '"';
@@ -365,7 +375,7 @@ void confirm_action(GtkWindow* parent,const char* title,const char* body,const c
             else if(result->action=="disable") details=_("The kernel module will be unloaded and blacklisted. A reboot may be required.");
             else details=_("The managed blacklist entry will be removed and the kernel module will be loaded.");
             if(json_object_has_member(object,"packages")) {
-                JsonArray* packages=json_object_get_array_member(object,"packages");
+                JsonArray* packages=array_member(object,"packages");
                 for(guint index=0;packages && index<json_array_get_length(packages);++index) {
                     const char* package=json_array_get_string_element(packages,index);
                     if(package) details+="\n• "+std::string(package);
@@ -427,7 +437,7 @@ void confirm_package_action(const std::string& package) {
                 return G_SOURCE_REMOVE;
             }
             std::string details=std::string(_("The following packages will be installed:"));
-            JsonArray* packages=json_object_get_array_member(object,"packages");
+            JsonArray* packages=array_member(object,"packages");
             for(guint index=0;packages && index<json_array_get_length(packages);++index) {
                 const char* package=json_array_get_string_element(packages,index);
                 if(package) details+="\n• "+std::string(package);
@@ -476,7 +486,7 @@ void show_device_details_async(std::string device_name,std::string modalias) {
             std::vector<std::string> firmware_packages;
             details+="\n"+std::string(_("Running kernel: ")) + member(object,"kernel");
             details+="\n\n"+member(object,"message",_("No additional driver information is available."));
-            JsonArray* candidates=json_object_get_array_member(object,"candidates");
+            JsonArray* candidates=array_member(object,"candidates");
             if(candidates) for(guint index=0;index<json_array_get_length(candidates);++index) {
                 JsonObject* candidate=json_array_get_object_element(candidates,index);
                 details+="\n\n"+std::string(_("Kernel module: ")) + member(candidate,"module");
@@ -485,7 +495,7 @@ void show_device_details_async(std::string device_name,std::string modalias) {
                 if(!module_file.empty()) details+="\n"+std::string(_("Module file: ")) + module_file;
                 const std::string package=member(candidate,"package","");
                 if(!package.empty()) details+="\n"+std::string(_("Package: ")) + package;
-                JsonArray* firmware=json_object_get_array_member(candidate,"firmware");
+                JsonArray* firmware=array_member(candidate,"firmware");
                 if(firmware && json_array_get_length(firmware)>0) {
                     details+="\n"+std::string(_("Firmware files:"));
                     for(guint item=0;item<json_array_get_length(firmware);++item) {
@@ -494,7 +504,7 @@ void show_device_details_async(std::string device_name,std::string modalias) {
                         details+=member(file,"available","false")=="true"?std::string(" (")+_("Available")+")":std::string(" (")+_("Missing")+")";
                         const std::string firmware_package=member(file,"package","");
                         if(!firmware_package.empty()) details+=" • "+firmware_package;
-                        JsonArray* package_candidates=json_object_get_array_member(file,"package_candidates");
+                        JsonArray* package_candidates=array_member(file,"package_candidates");
                         if(package_candidates && json_array_get_length(package_candidates)>0) {
                             details+="\n"+std::string(_("Available firmware packages:"));
                             for(guint candidate=0;candidate<json_array_get_length(package_candidates);++candidate) {
@@ -649,7 +659,7 @@ void confirm_backup_restore(const std::string& path) {
                 return G_SOURCE_REMOVE;
             }
             std::string packages_text;
-            JsonArray* packages=json_object_get_array_member(object,"packages");
+            JsonArray* packages=array_member(object,"packages");
             for(guint index=0;packages && index<json_array_get_length(packages);++index) {
                 const char* package=json_array_get_string_element(packages,index);
                 if(package) packages_text+="• "+std::string(package)+"\n";
@@ -754,12 +764,12 @@ void add_info_row(GtkWidget* group,const char* title,const std::string& value) {
 }
 std::vector<Profile> load_profiles_from(JsonArray* arr) {
     std::vector<Profile> out;if(!arr)return out;
-    for(guint i=0;i<json_array_get_length(arr);++i){JsonObject* o=json_array_get_object_element(arr,i);Profile p;p.id=static_cast<guint>(json_object_get_int_member(o,"id"));p.removable_count=static_cast<guint>(json_object_get_int_member(o,"removable_count"));p.installed_count=static_cast<guint>(json_object_get_int_member(o,"installed_count"));p.any_installed=json_object_get_boolean_member(o,"any_installed");p.service_managed=json_object_get_boolean_member(o,"service_managed");p.service_active=json_object_get_boolean_member(o,"service_active");p.category=member(o,"category");p.name=member(o,"name");p.description=member(o,"description");p.module=member(o,"module","");p.source=member(o,"source","official");p.aur_package=member(o,"aur_package","");p.installed=json_object_get_boolean_member(o,"installed");p.module_disabled=json_object_get_boolean_member(o,"module_disabled");if(json_object_has_member(o,"packages")){JsonArray* a=json_object_get_array_member(o,"packages");for(guint j=0;j<json_array_get_length(a);++j){if(j)p.packages+=" ";p.packages+=json_array_get_string_element(a,j);}}out.push_back(std::move(p));}return out;
+    for(guint i=0;i<json_array_get_length(arr);++i){JsonObject* o=json_array_get_object_element(arr,i);Profile p;p.id=static_cast<guint>(json_object_get_int_member(o,"id"));p.removable_count=static_cast<guint>(json_object_get_int_member(o,"removable_count"));p.installed_count=static_cast<guint>(json_object_get_int_member(o,"installed_count"));p.any_installed=json_object_get_boolean_member(o,"any_installed");p.service_managed=json_object_get_boolean_member(o,"service_managed");p.service_active=json_object_get_boolean_member(o,"service_active");p.category=member(o,"category");p.name=member(o,"name");p.description=member(o,"description");p.module=member(o,"module","");p.source=member(o,"source","official");p.aur_package=member(o,"aur_package","");p.installed=json_object_get_boolean_member(o,"installed");p.module_disabled=json_object_get_boolean_member(o,"module_disabled");if(json_object_has_member(o,"packages")){JsonArray* a=array_member(o,"packages");for(guint j=0;j<json_array_get_length(a);++j){if(j)p.packages+=" ";p.packages+=json_array_get_string_element(a,j);}}out.push_back(std::move(p));}return out;
 }
 bool device_has_category(JsonObject* device,const std::string& category) {
     if(member(device,"category","")==category) return true;
     if(!device || !json_object_has_member(device,"categories")) return false;
-    JsonArray* categories=json_object_get_array_member(device,"categories");
+    JsonArray* categories=array_member(device,"categories");
     if(!categories) return false;
     for(guint index=0;index<json_array_get_length(categories);++index) {
         const char* value=json_array_get_string_element(categories,index);
@@ -772,7 +782,7 @@ void profile_page(const char* category,const char* title,const char* description
     GtkWidget* box=GTK_WIDGET(g_object_get_data(G_OBJECT(scroll),"page-box"));
     guint device_count=0;
     if(root){
-        JsonArray* devices=json_object_get_array_member(root,"devices");
+        JsonArray* devices=array_member(root,"devices");
         GtkWidget* hw=adw_preferences_group_new();
         adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(hw),_("Detected Hardware"));
         adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(hw),description);
@@ -988,7 +998,7 @@ void all_devices_page(JsonObject* root) {
     gtk_list_box_set_placeholder(GTK_LIST_BOX(list),device_placeholder);
     gtk_list_box_set_selection_mode(GTK_LIST_BOX(list),GTK_SELECTION_NONE);
     gtk_widget_add_css_class(list,"boxed-list");
-    JsonArray* devices=root?json_object_get_array_member(root,"devices"):nullptr;
+    JsonArray* devices=root?array_member(root,"devices"):nullptr;
     guint count=0;
     if(devices) for(guint index=0;index<json_array_get_length(devices);++index) {
         JsonObject* device=json_array_get_object_element(devices,index);
@@ -1003,12 +1013,12 @@ void all_devices_page(JsonObject* root) {
         if(!vendor.empty()&&!id.empty()) subtitle+=" • "+vendor+":"+id;
         if(!revision.empty()) subtitle += std::string(" • ") + _("Revision") + " " + revision;
         subtitle+=" • "+std::string(_("Driver: "))+driver;
-        JsonArray* categories=json_object_get_array_member(device,"categories");
+        JsonArray* categories=array_member(device,"categories");
         for(guint item=0;categories && item<json_array_get_length(categories);++item) {
             const char* value=json_array_get_string_element(categories,item);
             if(value && category!=value) subtitle+=" • "+std::string(value);
         }
-        JsonArray* interfaces=json_object_get_array_member(device,"interfaces");
+        JsonArray* interfaces=array_member(device,"interfaces");
         std::string detail_modalias=member(device,"modalias","");
         std::string interface_search;
         for(guint item=0;interfaces && item<json_array_get_length(interfaces);++item) {
@@ -1069,7 +1079,7 @@ void confirm_dkms_rebuild() {
 void kernel_page(JsonObject* root) {
     GtkWidget* scroll=page_shell();
     GtkWidget* box=GTK_WIDGET(g_object_get_data(G_OBJECT(scroll),"page-box"));
-    JsonObject* kernel=root?json_object_get_object_member(root,"kernel"):nullptr;
+    JsonObject* kernel=root?object_member(root,"kernel"):nullptr;
     GtkWidget* runtime=adw_preferences_group_new();
     adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(runtime),_("Running Kernel"));
     add_info_row(runtime,_("Kernel Version"),member(kernel,"running_kernel"));
@@ -1117,7 +1127,7 @@ void kernel_page(JsonObject* root) {
     auto add_package_group=[&](const char* title,const char* key,const char* empty_text) {
         GtkWidget* group=adw_preferences_group_new();
         adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(group),title);
-        JsonArray* items=kernel?json_object_get_array_member(kernel,key):nullptr;
+        JsonArray* items=kernel?array_member(kernel,key):nullptr;
         if(items && json_array_get_length(items)>0) {
             for(guint index=0;index<json_array_get_length(items);++index) {
                 const char* value=json_array_get_string_element(items,index);
@@ -1138,8 +1148,8 @@ void info_page(JsonObject* root){
     GtkWidget* scroll=page_shell();
     GtkWidget* box=GTK_WIDGET(g_object_get_data(G_OBJECT(scroll),"page-box"));
     if(root){
-        JsonObject* gpu=json_object_get_object_member(root,"gpu");
-        JsonObject* sys=json_object_get_object_member(root,"system");
+        JsonObject* gpu=object_member(root,"gpu");
+        JsonObject* sys=object_member(root,"system");
         GtkWidget* hw=adw_preferences_group_new();
         adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(hw),_("Hardware Configuration"));
         const std::string device=member(sys,"vendor","")+" "+member(sys,"model","");
@@ -1229,7 +1239,7 @@ void database_page() {
         {"usb",_("USB ID database")}
     }};
     for(const auto& item:databases) {
-        JsonObject* metadata=root?json_object_get_object_member(root,item.first):nullptr;
+        JsonObject* metadata=root?object_member(root,item.first):nullptr;
         GtkWidget* group=adw_preferences_group_new();
         adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(group),item.second);
         const std::string source=member(metadata,"source",_("Upstream source unavailable"));
@@ -1256,7 +1266,7 @@ void database_page() {
             {"system_usb",_("System USB IDs")}
         }};
         for(const auto& item:system_files) {
-            JsonObject* metadata=json_object_get_object_member(root,item.first);
+            JsonObject* metadata=object_member(root,item.first);
             const bool available=member(metadata,"available","false")=="true";
             const std::string path=member(metadata,"path","");
             add_status_row(fallback_group,item.second,available?path:_("Not found"),available);
@@ -1376,14 +1386,14 @@ void refresh_all_with(char* snapshot_raw) {
     state.backup_list=nullptr;
     JsonNode* snapshot=parse_json(snapshot_raw);
     JsonObject* root=snapshot&&JSON_NODE_HOLDS_OBJECT(snapshot)?json_node_get_object(snapshot):nullptr;
-    state.profiles=load_profiles_from(root?json_object_get_array_member(root,"profiles"):nullptr);
+    state.profiles=load_profiles_from(root?array_member(root,"profiles"):nullptr);
     if(root){
-        JsonObject* gpu=json_object_get_object_member(root,"gpu");
-        JsonObject* sys=json_object_get_object_member(root,"system");
+        JsonObject* gpu=object_member(root,"gpu");
+        JsonObject* sys=object_member(root,"system");
         state.sidebar_subtitles[0]=member(gpu,"vendor","Graphics");
         const std::string model=member(gpu,"model","");
         if(!model.empty())state.sidebar_subtitles[0]+=" ("+model+")";
-        JsonArray* devices=json_object_get_array_member(root,"devices");
+        JsonArray* devices=array_member(root,"devices");
         guint networks=0;
         guint audio_devices=0;
         bool bluetooth_detected=false;
@@ -1401,7 +1411,7 @@ void refresh_all_with(char* snapshot_raw) {
         state.sidebar_subtitles[2]=std::to_string(audio_devices)+" "+_("device(s)");
         state.sidebar_subtitles[3]=!bluetooth_detected?_("Not detected"):(bluetooth_service_active?_("Service active"):_("Service inactive"));
         state.sidebar_subtitles[4]=member(sys,"os","Parch GNU/Linux");
-        JsonObject* kernel=json_object_get_object_member(root,"kernel");
+        JsonObject* kernel=object_member(root,"kernel");
         state.sidebar_subtitles[5]=_("Driver backups");
         state.sidebar_subtitles[6]=_("Operation logs");
         state.sidebar_subtitles[7]=std::to_string(devices?json_array_get_length(devices):0)+" "+_("device(s)");
@@ -1430,7 +1440,6 @@ void refresh_all_with(char* snapshot_raw) {
         if(!selected_row) selected_row=gtk_list_box_get_row_at_index(state.sidebar,0);
         if(selected_row) {
             gtk_list_box_select_row(state.sidebar,selected_row);
-            select_page(selected_row);
         }
     }
     schedule_ui_self_test();
@@ -1507,7 +1516,34 @@ void refresh_all() {
         },result);
     }).detach();
 }
-void select_page(GtkListBoxRow* row){if(!row)return;GtkWidget* child=gtk_list_box_row_get_child(row);const char* name=adw_preferences_row_get_title(ADW_PREFERENCES_ROW(child));const char* key=static_cast<const char*>(g_object_get_data(G_OBJECT(row),"page-key"));if(!key)return;gtk_stack_set_visible_child_name(state.stack,key);const char* subtitle=_("Parch Driver Manager");if(g_str_equal(key,"GPU"))subtitle=_("Graphics Drivers");else if(g_str_equal(key,"Network"))subtitle=_("Network Interfaces");else if(g_str_equal(key,"Audio"))subtitle=_("Audio Stack");else if(g_str_equal(key,"Bluetooth"))subtitle=_("Bluetooth Services");else if(g_str_equal(key,"All Devices"))subtitle=_("Complete Hardware Inventory");else if(g_str_equal(key,"Kernel & DKMS"))subtitle=_("Kernel packages, modules and firmware");else if(g_str_equal(key,"System Info"))subtitle=_("Hardware and OS Details");else if(g_str_equal(key,"Backup"))subtitle=_("Manage driver backups");else if(g_str_equal(key,"Logs"))subtitle=_("Activity and Event Logs");else if(g_str_equal(key,"Databases"))subtitle=_("Hardware ID databases");adw_window_title_set_title(state.content_title,name);adw_window_title_set_subtitle(state.content_title,subtitle);if(adw_overlay_split_view_get_collapsed(state.split))adw_overlay_split_view_set_show_sidebar(state.split,FALSE);}
+void select_page(GtkListBoxRow* row) {
+    if(!row) return;
+    const char* key=static_cast<const char*>(g_object_get_data(G_OBJECT(row),"page-key"));
+    if(!key) return;
+    const char* title=static_cast<const char*>(g_object_get_data(G_OBJECT(row),"page-title"));
+    if(!title) title=key;
+    if(state.stack && gtk_stack_get_child_by_name(state.stack,key)) {
+        gtk_stack_set_visible_child_name(state.stack,key);
+    }
+    const char* subtitle=_("Parch Driver Manager");
+    if(g_str_equal(key,"GPU")) subtitle=_("Graphics Drivers");
+    else if(g_str_equal(key,"Network")) subtitle=_("Network Interfaces");
+    else if(g_str_equal(key,"Audio")) subtitle=_("Audio Stack");
+    else if(g_str_equal(key,"Bluetooth")) subtitle=_("Bluetooth Services");
+    else if(g_str_equal(key,"All Devices")) subtitle=_("Complete Hardware Inventory");
+    else if(g_str_equal(key,"Kernel & DKMS")) subtitle=_("Kernel packages, modules and firmware");
+    else if(g_str_equal(key,"System Info")) subtitle=_("Hardware and OS Details");
+    else if(g_str_equal(key,"Backup")) subtitle=_("Manage driver backups");
+    else if(g_str_equal(key,"Logs")) subtitle=_("Activity and Event Logs");
+    else if(g_str_equal(key,"Databases")) subtitle=_("Hardware ID databases");
+    if(state.content_title) {
+        adw_window_title_set_title(state.content_title,title);
+        adw_window_title_set_subtitle(state.content_title,subtitle);
+    }
+    if(state.split && adw_overlay_split_view_get_collapsed(state.split)) {
+        adw_overlay_split_view_set_show_sidebar(state.split,FALSE);
+    }
+}
 void build_sidebar(){
     state.sidebar=GTK_LIST_BOX(gtk_list_box_new());
     gtk_list_box_set_selection_mode(state.sidebar,GTK_SELECTION_SINGLE);
@@ -1528,7 +1564,10 @@ void build_sidebar(){
         state.sidebar_rows.push_back(ADW_ACTION_ROW(row));
         gtk_list_box_append(state.sidebar,row);
         GtkListBoxRow* list_row=gtk_list_box_get_row_at_index(state.sidebar,static_cast<int>(i));
-        if(list_row)g_object_set_data_full(G_OBJECT(list_row),"page-key",g_strdup(item[0]),g_free);
+        if(list_row) {
+            g_object_set_data_full(G_OBJECT(list_row),"page-key",g_strdup(item[0]),g_free);
+            g_object_set_data_full(G_OBJECT(list_row),"page-title",g_strdup(item[1]),g_free);
+        }
     }
     g_signal_connect(state.sidebar,"row-selected",G_CALLBACK(+[](GtkListBox*,GtkListBoxRow* row,gpointer){select_page(row);}),nullptr);
 }
@@ -1620,7 +1659,7 @@ void activate(GApplication* app,gpointer){if(state.window){gtk_window_present(GT
      GtkWidget* side_scroll=gtk_scrolled_window_new();gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(side_scroll),GTK_POLICY_NEVER,GTK_POLICY_AUTOMATIC);GtkWidget* sidebar_box=gtk_box_new(GTK_ORIENTATION_VERTICAL,8);gtk_widget_set_margin_top(sidebar_box,8);gtk_widget_set_margin_bottom(sidebar_box,8);gtk_widget_set_margin_start(sidebar_box,8);gtk_widget_set_margin_end(sidebar_box,8);gtk_widget_set_vexpand(sidebar_box,TRUE);build_sidebar();gtk_box_append(GTK_BOX(sidebar_box),GTK_WIDGET(state.sidebar));gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(side_scroll),sidebar_box);adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(sidebar_toolbar),side_scroll);adw_overlay_split_view_set_sidebar(state.split,sidebar_toolbar);
      GtkWidget* content_toolbar=adw_toolbar_view_new();GtkWidget* header=adw_header_bar_new();gtk_widget_add_css_class(header,"flat");GtkWidget* title=adw_window_title_new(_("Select a Category"),_("Parch Driver Manager"));state.content_title=ADW_WINDOW_TITLE(title);adw_header_bar_set_title_widget(ADW_HEADER_BAR(header),title);GtkWidget* toggle=gtk_button_new_from_icon_name(resolve_icon_name("sidebar-show-symbolic"));gtk_widget_add_css_class(toggle,"flat");gtk_widget_set_tooltip_text(toggle,_("Toggle Sidebar"));g_signal_connect(toggle,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){adw_overlay_split_view_set_show_sidebar(state.split,!adw_overlay_split_view_get_show_sidebar(state.split));}),nullptr);adw_header_bar_pack_start(ADW_HEADER_BAR(header),toggle);GtkWidget* menu=gtk_menu_button_new();gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(menu),resolve_icon_name("open-menu-symbolic"));gtk_widget_set_tooltip_text(menu,_("Menu"));gtk_menu_button_set_popover(GTK_MENU_BUTTON(menu),settings_menu());adw_header_bar_pack_end(ADW_HEADER_BAR(header),menu);adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(content_toolbar),header);GtkWidget* progress_row=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);state.progress=GTK_PROGRESS_BAR(gtk_progress_bar_new());gtk_progress_bar_set_show_text(state.progress,FALSE);gtk_widget_set_hexpand(GTK_WIDGET(state.progress),TRUE);gtk_widget_set_visible(GTK_WIDGET(state.progress),FALSE);gtk_box_append(GTK_BOX(progress_row),GTK_WIDGET(state.progress));state.cancel_queue_button=gtk_button_new_with_label(_("Cancel queued"));gtk_widget_add_css_class(state.cancel_queue_button,"flat");gtk_widget_set_visible(state.cancel_queue_button,FALSE);gtk_widget_set_tooltip_text(state.cancel_queue_button,_("Cancel all queued package transactions"));g_signal_connect(state.cancel_queue_button,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){const guint count=static_cast<guint>(state.package_queue.size());if(!count)return;state.package_queue.clear();update_queue_controls();toast(std::to_string(count)+" "+(count==1?_("queued package operation cancelled"):_("queued package operations cancelled")));}),nullptr);gtk_box_append(GTK_BOX(progress_row),state.cancel_queue_button);adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(content_toolbar),progress_row);GtkWidget* stack_box=gtk_box_new(GTK_ORIENTATION_VERTICAL,0);gtk_widget_set_vexpand(stack_box,TRUE);state.stack=GTK_STACK(gtk_stack_new());gtk_stack_set_transition_type(state.stack,GTK_STACK_TRANSITION_TYPE_CROSSFADE);gtk_stack_set_transition_duration(state.stack,250);gtk_widget_set_vexpand(GTK_WIDGET(state.stack),TRUE);gtk_widget_set_hexpand(GTK_WIDGET(state.stack),TRUE);gtk_box_append(GTK_BOX(stack_box),GTK_WIDGET(state.stack));adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(content_toolbar),stack_box);adw_overlay_split_view_set_content(state.split,content_toolbar);
      AdwBreakpointCondition* narrow_condition=adw_breakpoint_condition_parse("max-width: 720px");if(narrow_condition){AdwBreakpoint* narrow=adw_breakpoint_new(narrow_condition);GValue collapsed=G_VALUE_INIT;g_value_init(&collapsed,G_TYPE_BOOLEAN);g_value_set_boolean(&collapsed,TRUE);adw_breakpoint_add_setter(narrow,G_OBJECT(state.split),"collapsed",&collapsed);g_value_unset(&collapsed);adw_application_window_add_breakpoint(state.window,narrow);}
-     refresh_all();gtk_list_box_select_row(state.sidebar,gtk_list_box_get_row_at_index(state.sidebar,0));gtk_window_present(GTK_WINDOW(state.window));
+     refresh_all();gtk_window_present(GTK_WINDOW(state.window));
     if(!g_getenv("PARCH_DM_UI_SELF_TEST")) {
         update_databases_async(false);
         if(!state.database_timer_id) state.database_timer_id=g_timeout_add_seconds(3600,+[](gpointer)->gboolean{update_databases_async(false);return G_SOURCE_CONTINUE;},nullptr);
