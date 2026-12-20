@@ -878,3 +878,6 @@ msgstr "این کار سرویس بلوتوث را متوقف و بسته‌ها
  
 msgid "NetworkManager and iwd services; Wi-Fi backend selection remains user-managed"
 msgstr "سرویس‌های NetworkManager و iwd؛ انتخاب backend وای‌فای همچنان به‌صورت دستی انجام می‌شود."
+
+msgid "Only unshared packages will be removed. Dependencies and packages used by other installed profiles will be kept:"
+msgstr "فقط بسته‌هایی حذف می‌شوند که بین پروفایل‌ها مشترک نیستند. وابستگی‌ها و بسته‌های موردنیاز پروفایل‌های نصب‌شده دیگر حفظ می‌شوند:"
