@@ -389,9 +389,9 @@ fn backup_create()->String{
         .and_then(|_|fs::write(path.join("modules.txt"),command_text("lsmod",&[])))
         .and_then(|_|fs::write(path.join("hardware.json"),hardware))
         .and_then(|_|fs::write(path.join("metadata.json"),format!("{{\"date\":{},\"driver_count\":{},\"system\":{},\"gpu\":{}}}",quote(&date),pkgs.len(),sys,gpu)));
-    match write{Ok(_)=>result(true,&path.to_string_lossy()),Err(e)=>result(false,&e.to_string())}
+    match write{Ok(_)=>result(true,&path.to_string_lossy()),Err(e)=>{let _=fs::remove_dir_all(&path);result(false,&e.to_string())}}
 }
-fn dir_size(path:&Path)->u64{let mut total=0; if let Ok(entries)=fs::read_dir(path){for e in entries.flatten(){let p=e.path();if let Ok(m)=fs::metadata(&p){if m.is_file(){total+=m.len()}else if m.is_dir(){total+=dir_size(&p)}}}} total}
+fn dir_size(path:&Path)->u64{let mut total=0u64;if let Ok(entries)=fs::read_dir(path){for entry in entries.flatten(){let p=entry.path();if let Ok(meta)=fs::symlink_metadata(&p){if meta.file_type().is_symlink(){continue;}if meta.is_file(){total=total.saturating_add(meta.len());}else if meta.is_dir(){total=total.saturating_add(dir_size(&p));}}}}total}
 fn backup_list()->String{
     let dir=backup_dir();let mut rows=Vec::new();
     if let Ok(items)=fs::read_dir(&dir){for item in items.flatten(){
@@ -406,9 +406,25 @@ fn backup_list()->String{
     rows.sort();format!("[{}]",rows.into_iter().rev().collect::<Vec<_>>().join(","))
 }
 fn backup_action(action:&str,path:&str)->String{
-    let root=backup_dir();let candidate=Path::new(path);if !candidate.starts_with(&root)||!candidate.file_name().map(|x|x.to_string_lossy().starts_with(BACKUP_PREFIX)).unwrap_or(false){return result(false,"Invalid backup path")};
-    if action=="delete"{return match fs::remove_dir_all(candidate){Ok(_)=>result(true,"Backup deleted"),Err(e)=>result(false,&e.to_string())};}
-    if action=="restore"{let data=match fs::read_to_string(candidate.join("pkglist.txt")){Ok(v)=>v,Err(e)=>return result(false,&e.to_string())};let mut args=vec!["/usr/bin/pacman","-S","--needed","--noconfirm"];let pkgs:Vec<&str>=data.lines().filter(|p|!p.is_empty()&&p.chars().all(|c|c.is_ascii_alphanumeric()||"@._+-".contains(c))).collect();if pkgs.is_empty(){return result(true,"No packages to restore")};args.extend(pkgs);return match privileged(&args,None){Ok(_)=>result(true,"Backup restored"),Err(e)=>result(false,&e)}}
+    let root=match fs::canonicalize(backup_dir()){Ok(v)=>v,Err(e)=>return result(false,&format!("Backup directory is unavailable: {e}"))};
+    let candidate=match fs::canonicalize(Path::new(path)){Ok(v)=>v,Err(e)=>return result(false,&format!("Backup path cannot be resolved: {e}"))};
+    if candidate==root||!candidate.starts_with(&root)||!candidate.file_name().map(|x|x.to_string_lossy().starts_with(BACKUP_PREFIX)).unwrap_or(false)||!candidate.is_dir(){
+        return result(false,"Invalid backup path");
+    }
+    if action=="delete"{return match fs::remove_dir_all(&candidate){Ok(_)=>result(true,"Backup deleted"),Err(e)=>result(false,&e.to_string())};}
+    if action=="restore"{
+        let data=match fs::read_to_string(candidate.join("pkglist.txt")){Ok(v)=>v,Err(e)=>return result(false,&e.to_string())};
+        let allowed:HashSet<&str>=PROFILES.iter().flat_map(|profile|profile.packages.iter().copied()).collect();
+        let mut packages:Vec<String>=Vec::new();
+        for package in data.lines().map(str::trim).filter(|p|!p.is_empty()){
+            if !package.chars().all(|c|c.is_ascii_alphanumeric()||"@._+-".contains(c))||!allowed.contains(package){
+                return result(false,"Backup contains an unrecognized or unsafe package name.");
+            }
+            if !packages.iter().any(|p|p==package){packages.push(package.to_string());}
+        }
+        if packages.is_empty(){return result(true,"No packages to restore");}
+        return match install_packages(&packages){Ok(_)=>result(true,"Backup restored"),Err(e)=>result(false,&e)};
+    }
     result(false,"Unsupported backup action")
 }
 
