@@ -138,28 +138,50 @@ fn hardware_json_from(raw:&str)->String {
     if let Some((pci,name,category,driver,modules))=current.take(){
         push_device(&mut devices,&pci,&name,&category,&driver,&modules,"pci");
     }
-    let mut usb_seen=HashSet::new();
+    // Enumerate every attached USB device. Do not collapse devices by category:
+    // a phone, storage device and keyboard can all be connected at once.
     let usb=command_text("lsusb",&[]);
-    let mut existing_categories:HashSet<String>=devices.iter().filter_map(|entry|{
-        let marker="\"category\":\"";
-        entry.find(marker).and_then(|start|{
-            let value=&entry[start+marker.len()..];
-            value.find('"').map(|end|value[..end].to_string())
-        })
-    }).collect();
+    let mut usb_seen=HashSet::new();
     for line in usb.lines(){
-        let tokens:Vec<&str>=line.split_whitespace().collect();
-        if tokens.len()<6{continue;}
-        let name=if tokens.len()>6{tokens[6..].join(" ")}else{tokens[5].to_string()};
-        let lower=name.to_ascii_lowercase();
-        let category=if lower.contains("bluetooth")||lower.ends_with("bt"){"Bluetooth"}
-            else if lower.contains("wireless")||lower.contains("wifi")||lower.contains("wlan"){"Network"}
-            else{continue};
-        if !usb_seen.insert(format!("{category}:{name}"))||existing_categories.contains(category){continue;}
-        let modules=if category=="Bluetooth"&&bt_module{vec!["btusb".to_string()]}else{Vec::new()};
-        let driver=if category=="Bluetooth"&&bt_module{"btusb"}else{""};
-        push_device(&mut devices,"",&name,category,driver,&modules,"usb");
-        existing_categories.insert(category.to_string());
+        let Some(id_pos)=line.find("ID ") else{continue;};
+        let tail=&line[id_pos+3..];
+        let mut fields=tail.split_whitespace();
+        let id=fields.next().unwrap_or("");
+        if !id.contains(':'){continue;}
+        let product=fields.collect::<Vec<_>>().join(" ");
+        let lower=product.to_ascii_lowercase();
+        if lower.contains("root hub"){continue;}
+        let (kind,icon)=if ["android","iphone","ipad","smartphone","mobile","mtp","ptp"].iter().any(|v|lower.contains(v)){
+            ("Phone","phone-symbolic")
+        }else if ["mass storage","flash disk","usb drive","thumb drive","storage"].iter().any(|v|lower.contains(v)){
+            ("Storage","drive-removable-media-symbolic")
+        }else if lower.contains("keyboard")||lower.contains("mouse")||lower.contains("hid"){
+            ("Input","input-keyboard-symbolic")
+        }else if lower.contains("webcam")||lower.contains("camera"){
+            ("Camera","camera-web-symbolic")
+        }else if lower.contains("audio")||lower.contains("headset")||lower.contains("sound"){
+            ("Audio","audio-card-symbolic")
+        }else if lower.contains("bluetooth")||lower.contains("bt adapter"){
+            ("Bluetooth","bluetooth-symbolic")
+        }else if lower.contains("wireless")||lower.contains("wifi")||lower.contains("wlan")||lower.contains("ethernet"){
+            ("Network","network-wireless-symbolic")
+        }else if lower.contains("printer"){
+            ("Printer","printer-symbolic")
+        }else if lower.contains("gamepad")||lower.contains("controller")||lower.contains("joystick"){
+            ("Controller","input-gaming-symbolic")
+        }else if lower.contains("hub"){
+            ("Hub","hub-symbolic")
+        }else{
+            ("USB Device","drive-removable-media-symbolic")
+        };
+        let key=format!("{}:{}",id,product);
+        if !usb_seen.insert(key){continue;}
+        let parts:Vec<&str>=line.split_whitespace().collect();
+        let bus=parts.get(1).copied().unwrap_or("");
+        let device=parts.get(3).copied().unwrap_or("");
+        let location=format!("Bus {} Device {}",bus.trim_end_matches(','),device.trim_end_matches(':'));
+        devices.push(format!("{{\"pci\":null,\"name\":{},\"category\":\"USB\",\"driver\":null,\"modules\":[],\"bus\":\"usb\",\"device_type\":{},\"icon\":{},\"usb_id\":{},\"location\":{}}}",
+            quote(if product.is_empty(){"USB device"}else{&product}),quote(kind),quote(icon),quote(id),quote(&location)));
     }
     if !existing_categories.contains("Bluetooth")&&fs::read_dir("/sys/class/bluetooth").map(|mut entries|entries.next().is_some()).unwrap_or(false){
         let modules=if bt_module{vec!["btusb".to_string()]}else{Vec::new()};
@@ -321,7 +343,7 @@ fn nvidia_json_from(raw:&str)->String{
 fn hardware_json()->String{hardware_json_from(&get_lspci())}
 fn gpu_json()->String{gpu_json_from(&get_lspci())}
 fn system_json()->String{system_json_from(&get_lspci())}
-fn snapshot()->String { let raw=get_lspci();let devices=hardware_json_from(&raw);let gpu=gpu_json_from(&raw);let sys=system_json_from(&raw);let nvidia=nvidia_json_from(&raw);format!("{{\"devices\":{},\"gpu\":{},\"system\":{},\"nvidia\":{}}}",devices,gpu,sys,nvidia) }
+fn snapshot()->String { let raw=get_lspci();let devices=hardware_json_from(&raw);let gpu=gpu_json_from(&raw);let sys=system_json_from(&raw);let nvidia=nvidia_json_from(&raw);let usb_count=devices.matches("\"category\":\"USB\"").count();format!("{{\"devices\":{},\"gpu\":{},\"system\":{},\"nvidia\":{},\"usb\":{{\"count\":{}}}}}",devices,gpu,sys,nvidia,usb_count) }
 fn profiles_json(category:&str)->String {
     let raw=get_lspci().to_ascii_lowercase();
     let installed=installed_packages();
@@ -353,17 +375,20 @@ fn profiles_json(category:&str)->String {
             } else if p.name.starts_with("NVIDIA Legacy 390") {
                 installed.contains("nvidia-390xx-dkms")
             } else if p.name.starts_with("AMD") {
-                ["xf86-video-amdgpu","vulkan-radeon","mesa"].iter().any(|x|installed.contains(*x))
+                ["xf86-video-amdgpu","vulkan-radeon"].iter().any(|x|installed.contains(*x))
             } else if p.name.starts_with("Intel") {
-                ["xf86-video-intel","vulkan-intel","mesa"].iter().any(|x|installed.contains(*x))
+                ["xf86-video-intel","vulkan-intel"].iter().any(|x|installed.contains(*x))
             } else { false };
             let module_active=!p.module.is_empty() && (
                 modules.lines().any(|line|line.split_whitespace().next()==Some(p.module))
                 || raw.contains(format!("kernel driver in use: {}",p.module).as_str())
             );
-            let service_active=(p.category=="Network"&&network_active)||(p.category=="Bluetooth"&&bluetooth_active);
-            let adapter_active=p.category=="Bluetooth"&&bluetooth_adapter;
-            let is_installed=all_packages_installed||key_installed||(module_active&&!p.name.starts_with("NVIDIA"))||service_active||adapter_active;
+            // Installation state must reflect package ownership, not hardware presence,
+            // a running service or a loaded kernel module. Shared Mesa is not an
+            // ownership marker for either vendor-specific graphics profile.
+            let _service_active=(p.category=="Network"&&network_active)||(p.category=="Bluetooth"&&bluetooth_active);
+            let _adapter_active=p.category=="Bluetooth"&&bluetooth_adapter;
+            let is_installed=all_packages_installed||key_installed;
             let module_disabled=if p.module.is_empty(){false}else{
                 blacklist.lines().any(|line|line.trim()==format!("blacklist {}",p.module))
             };
@@ -499,8 +524,13 @@ fn operate(action:&str,id:usize)->String {
             if profile.name.starts_with("NVIDIA")&&!executable_exists("mkinitcpio")&&!executable_exists("dracut"){
                 return result(false,"Neither mkinitcpio nor dracut is available. NVIDIA packages were not removed because the initramfs cannot be updated safely.");
             }
+            // Never remove packages still required by another declared profile.
+            // Use -R rather than -Rns so unrelated optional dependencies are not cascaded away.
+            packages.retain(|package|{
+                !PROFILES.iter().enumerate().any(|(other_id,other)|other_id!=id&&other.packages.contains(&package.as_str())&&other.packages.iter().any(|required|installed.contains(*required)))
+            });
             if !packages.is_empty(){
-                let mut args=vec!["/usr/bin/pacman","-Rns","--noconfirm"];
+                let mut args=vec!["/usr/bin/pacman","-R","--noconfirm"];
                 args.extend(packages.iter().map(|p|p.as_str()));
                 if let Err(error)=privileged(&args,None){return result(false,&error);}
             }
