@@ -163,14 +163,44 @@ fn operate(action:&str,id:usize)->String {
 }
 fn backup_dir()->PathBuf{std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(||PathBuf::from("/tmp")).join("ParchDriverBackups")}
 fn backup_create()->String{
-    let dir=backup_dir();if let Err(e)=fs::create_dir_all(&dir){return result(false,&e.to_string())};let ts=SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();let path=dir.join(format!("{BACKUP_PREFIX}{ts}"));if let Err(e)=fs::create_dir_all(&path){return result(false,&e.to_string())};
-    let installed=installed_packages();let mut pkgs=Vec::new();for p in PROFILES{for pkg in p.packages{if installed.contains(*pkg)&&!pkgs.contains(pkg){pkgs.push(*pkg)}}}pkgs.sort_unstable();
-    let raw=get_lspci();let sys=system_json_from(&raw);let gpu=gpu_json_from(&raw);let hardware=hardware_json_from(&raw);let write=fs::write(path.join("pkglist.txt"),format!("{}\n",pkgs.join("\n"))).and_then(|_|fs::write(path.join("modules.txt"),command_text("lsmod",&[]))).and_then(|_|fs::write(path.join("hardware.json"),hardware)).and_then(|_|fs::write(path.join("metadata.json"),format!("{{\"date\":{},\"driver_count\":{},\"system\":{},\"gpu\":{}}}",quote(&ts.to_string()),pkgs.len(),sys,gpu)));
+    let dir=backup_dir();
+    if let Err(e)=fs::create_dir_all(&dir){return result(false,&e.to_string())}
+    let now=SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+    let stamp=command_text("date",&["+%Y%m%d-%H%M%S"]);
+    let stamp=if stamp.is_empty(){now.to_string()}else{stamp};
+    let mut path=dir.join(format!("{BACKUP_PREFIX}{stamp}"));
+    let mut suffix=1;
+    while path.exists(){path=dir.join(format!("{BACKUP_PREFIX}{stamp}-{suffix}"));suffix+=1;}
+    if let Err(e)=fs::create_dir_all(&path){return result(false,&e.to_string())}
+    let date=command_text("date",&["+%Y-%m-%d %H:%M:%S"]);
+    let date=if date.is_empty(){now.to_string()}else{date};
+    let installed=installed_packages();
+    let mut pkgs=Vec::new();
+    for p in PROFILES{for pkg in p.packages{if installed.contains(*pkg)&&!pkgs.contains(pkg){pkgs.push(*pkg)}}}
+    pkgs.sort_unstable();
+    let raw=get_lspci();
+    let sys=system_json_from(&raw);
+    let gpu=gpu_json_from(&raw);
+    let hardware=hardware_json_from(&raw);
+    let write=fs::write(path.join("pkglist.txt"),format!("{}\n",pkgs.join("\n")))
+        .and_then(|_|fs::write(path.join("modules.txt"),command_text("lsmod",&[])))
+        .and_then(|_|fs::write(path.join("hardware.json"),hardware))
+        .and_then(|_|fs::write(path.join("metadata.json"),format!("{{\"date\":{},\"driver_count\":{},\"system\":{},\"gpu\":{}}}",quote(&date),pkgs.len(),sys,gpu)));
     match write{Ok(_)=>result(true,&path.to_string_lossy()),Err(e)=>result(false,&e.to_string())}
 }
 fn dir_size(path:&Path)->u64{let mut total=0; if let Ok(entries)=fs::read_dir(path){for e in entries.flatten(){let p=e.path();if let Ok(m)=fs::metadata(&p){if m.is_file(){total+=m.len()}else if m.is_dir(){total+=dir_size(&p)}}}} total}
 fn backup_list()->String{
-    let dir=backup_dir();let mut rows=Vec::new();if let Ok(items)=fs::read_dir(&dir){for item in items.flatten(){let path=item.path();let name=item.file_name().to_string_lossy().to_string();if !name.starts_with(BACKUP_PREFIX)||!path.is_dir(){continue;}let pkgs=fs::read_to_string(path.join("pkglist.txt")).unwrap_or_default();let count=pkgs.lines().filter(|x|!x.trim().is_empty()).count();let date=name.trim_start_matches(BACKUP_PREFIX);rows.push(format!("{{\"name\":{},\"path\":{},\"date\":{},\"driver_count\":{},\"size_bytes\":{}}}",quote(&name),quote(&path.to_string_lossy()),quote(date),count,dir_size(&path)));}}rows.sort();format!("[{}]",rows.into_iter().rev().collect::<Vec<_>>().join(","))
+    let dir=backup_dir();let mut rows=Vec::new();
+    if let Ok(items)=fs::read_dir(&dir){for item in items.flatten(){
+        let path=item.path();let name=item.file_name().to_string_lossy().to_string();
+        if !name.starts_with(BACKUP_PREFIX)||!path.is_dir(){continue;}
+        let pkgs=fs::read_to_string(path.join("pkglist.txt")).unwrap_or_default();
+        let count=pkgs.lines().filter(|x|!x.trim().is_empty()).count();
+        let metadata=fs::read_to_string(path.join("metadata.json")).unwrap_or_default();
+        let date=metadata.split("\"date\":\"").nth(1).and_then(|v|v.split('"').next()).unwrap_or_else(||name.trim_start_matches(BACKUP_PREFIX));
+        rows.push(format!("{{\"name\":{},\"path\":{},\"date\":{},\"driver_count\":{},\"size_bytes\":{}}}",quote(&name),quote(&path.to_string_lossy()),quote(date),count,dir_size(&path)));
+    }}
+    rows.sort();format!("[{}]",rows.into_iter().rev().collect::<Vec<_>>().join(","))
 }
 fn backup_action(action:&str,path:&str)->String{
     let root=backup_dir();let candidate=Path::new(path);if !candidate.starts_with(&root)||!candidate.file_name().map(|x|x.to_string_lossy().starts_with(BACKUP_PREFIX)).unwrap_or(false){return result(false,"Invalid backup path")};
