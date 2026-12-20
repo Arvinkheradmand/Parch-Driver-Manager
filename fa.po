@@ -412,3 +412,9 @@ msgstr "مجموعهٔ استاندارد بلوتوث با رابط GTK و Blue
 msgid "Not installed"
 msgstr "نصب نشده"
 
+msgid "Enable service"
+msgstr "فعال‌سازی سرویس"
+
+msgid "Packages are already installed. This will enable the system service."
+msgstr "بسته‌ها از قبل نصب شده‌اند. این عملیات سرویس سیستم را فعال می‌کند."
+
