@@ -506,6 +506,19 @@ fn profile_primary_package(profile:&Profile)->Option<&'static str>{
         profile.packages.first().copied()
     }
 }
+fn gpu_vendor_detected(raw:&str,vendor:&str)->bool{
+    raw.lines().any(|line|{
+        let lower=line.to_ascii_lowercase();
+        let is_gpu=lower.contains("vga compatible controller")||lower.contains("3d controller")||lower.contains("display controller");
+        if !is_gpu{return false;}
+        match vendor{
+            "NVIDIA"=>lower.contains("nvidia")||lower.contains("[10de:"),
+            "AMD"=>lower.contains("advanced micro devices")||lower.contains("radeon")||lower.contains("amd")||lower.contains("[1002:"),
+            "Intel"=>lower.contains("intel")||lower.contains("[8086:"),
+            _=>false,
+        }
+    })
+}
 fn profiles_json(category:&str)->String {
     let raw=cached_lspci().to_ascii_lowercase();
     let usb_raw=command_text("lsusb",&[]).to_ascii_lowercase();
@@ -517,7 +530,7 @@ fn profiles_json(category:&str)->String {
     let blacklist=host_read_text("/etc/modprobe.d/parch-dm-blacklist.conf");
     let rows:Vec<String>=PROFILES.iter().enumerate()
         .filter(|(_,p)|(category=="ALL" || p.category==category)
-            && (p.category!="GPU" || (p.name.starts_with("NVIDIA")&&(raw.contains("nvidia")||raw.contains("[10de:"))) || (p.name.starts_with("AMD")&&(raw.contains("amd")||raw.contains("ati")||raw.contains("radeon")||raw.contains("advanced micro devices")||raw.contains("[1002:"))) || (p.name.starts_with("Intel")&&(raw.contains("intel")||raw.contains("[8086:"))))
+            && (p.category!="GPU" || (p.name.starts_with("NVIDIA")&&gpu_vendor_detected(&raw,"NVIDIA")) || (p.name.starts_with("AMD")&&gpu_vendor_detected(&raw,"AMD")) || (p.name.starts_with("Intel")&&gpu_vendor_detected(&raw,"Intel")))
             && (p.name!="Intel SOF Audio Firmware" || has_intel_audio)
             && (p.name!="Broadcom Wi-Fi (broadcom-wl)" || raw.contains("broadcom")||raw.contains("[14e4:")||usb_raw.contains("broadcom"))
             && (p.name!="RTL8821CE Wi-Fi" || raw.contains("rtl8821ce")||raw.contains("8821ce")))
