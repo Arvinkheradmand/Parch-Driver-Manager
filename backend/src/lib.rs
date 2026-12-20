@@ -749,7 +749,7 @@ fn operate(action:&str,id:usize)->String {
             }
             if profile.name.starts_with("NVIDIA"){
                 let remaining=installed_packages();
-                let another_nvidia_profile=PROFILES.iter().enumerate().any(|(other_id,other)|other_id!=id&&other.category=="GPU"&&other.name.starts_with("NVIDIA")&&other.packages.iter().any(|package|remaining.contains(*package)));
+                let another_nvidia_profile=PROFILES.iter().enumerate().any(|(other_id,other)|other_id!=id&&other.category=="GPU"&&other.name.starts_with("NVIDIA")&&other.packages.first().map(|driver_package|remaining.contains(*driver_package)).unwrap_or(false));
                 if !another_nvidia_profile{
                     if let Err(error)=remove_nvidia_configuration(){
                         let suffix=if packages.is_empty(){" No driver packages had to be restored."}else if install_packages(&packages).is_ok(){" Driver packages were restored."}else{" WARNING: package rollback also failed; do not reboot until the NVIDIA configuration is repaired."};
@@ -782,9 +782,18 @@ fn operate(action:&str,id:usize)->String {
         if profile.category=="Bluetooth"{
             // Keep BlueZ running while any Bluetooth profile still owns the shared stack.
             let bluez_remains=installed_packages().contains("bluez");
-            let enable_service=action!="remove"||bluez_remains;
-            let args=if enable_service{["/usr/bin/systemctl","enable","--now","bluetooth.service"]}else{["/usr/bin/systemctl","disable","--now","bluetooth.service"]};
-            if let Err(error)=privileged(&args,None){return result(false,&format!("Package operation completed, but Bluetooth service state could not be reconciled: {error}"));}
+            if action!="remove"||bluez_remains{
+                if let Err(error)=privileged(&["/usr/bin/systemctl","enable","--now","bluetooth.service"],None){
+                    return result(false,&format!("Package operation completed, but Bluetooth service state could not be enabled: {error}"));
+                }
+            }else{
+                if host_command("systemctl",&["is-active","bluetooth.service"]).status.success(){
+                    if let Err(error)=privileged(&["/usr/bin/systemctl","stop","bluetooth.service"],None){
+                        return result(false,&format!("Bluetooth packages were removed, but the service could not be stopped: {error}"));
+                    }
+                }
+                let _=privileged(&["/usr/bin/systemctl","disable","bluetooth.service"],None);
+            }
         }
         return result(true,if action=="install"{"Driver profile installed. A reboot may be required."}else if action=="update"{"Installed driver packages were updated. A reboot may be required."}else{"Driver profile removed."});
     }
