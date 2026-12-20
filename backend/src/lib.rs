@@ -991,7 +991,7 @@ fn gpu_repair()->String{
     let has_nvidia_driver=installed.contains("nvidia")||installed.contains("nvidia-open")||installed.contains("nvidia-lts")||installed.iter().any(|p|p.starts_with("nvidia-")&&p.ends_with("-dkms"));
     let nvidia_secure_boot_blocked=has_nvidia&&has_nvidia_driver&&secure_boot_state()!=Some(false);
     let gpu_lines:Vec<&str>=raw.lines().collect();
-    let mut modules:Vec<&str>=Vec::new();
+    let mut modules:Vec<String>=Vec::new();
     for (index,line) in gpu_lines.iter().enumerate(){
         let lower=line.to_ascii_lowercase();
         if !(lower.contains("vga compatible controller")||lower.contains("3d controller")||lower.contains("display controller")){continue;}
@@ -1005,7 +1005,7 @@ fn gpu_repair()->String{
                 if let Some(candidate)=candidates.first(){*candidate}
                 else{return result(false,"The AMD adapter did not advertise a supported amdgpu or radeon kernel module. No module was loaded.");}
             };
-            if !modules.contains(&chosen){modules.push(chosen);}
+            if !modules.iter().any(|module|module==chosen){modules.push(chosen.to_string());}
         }else if lower.contains("[8086:")||lower.contains("intel"){
             let active=block.lines().find_map(|entry|entry.trim().strip_prefix("Kernel driver in use:").map(str::trim)).unwrap_or("");
             let advertised=block.lines().find_map(|entry|entry.trim().strip_prefix("Kernel modules:").map(str::trim)).unwrap_or("");
