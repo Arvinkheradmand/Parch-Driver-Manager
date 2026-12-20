@@ -9,6 +9,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+mod database;
 mod hardware;
 
 const BACKUP_PREFIX: &str = "parch-driver-backup-";
@@ -219,6 +220,7 @@ fn c_string(s:String)->*mut c_char{CString::new(s.replace('\0',"")).map(CString:
 unsafe fn arg<'a>(p:*const c_char)->&'a str{if p.is_null(){""}else{CStr::from_ptr(p).to_str().unwrap_or("")}}
 #[no_mangle] pub extern "C" fn pdm_free_string(p:*mut c_char){if !p.is_null(){unsafe{drop(CString::from_raw(p));}}}
 #[no_mangle] pub extern "C" fn pdm_snapshot_json()->*mut c_char{c_string(snapshot())}
+#[no_mangle] pub extern "C" fn pdm_database_update_json(force:u8)->*mut c_char{c_string(database::refresh_json(force!=0))}
 #[no_mangle] pub unsafe extern "C" fn pdm_profiles_json(category:*const c_char)->*mut c_char{c_string(profiles_json(arg(category)))}
 #[no_mangle] pub unsafe extern "C" fn pdm_operation_json(action:*const c_char,id:u32)->*mut c_char{c_string(operate(arg(action),id as usize))}
 #[no_mangle] pub extern "C" fn pdm_backup_create_json()->*mut c_char{c_string(backup_create())}
