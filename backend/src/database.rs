@@ -169,11 +169,46 @@ fn database_metadata(name: &str, source: &str) -> String {
     )
 }
 
+fn system_database_path(name: &str) -> String {
+    let candidates: &[&str] = match name {
+        "pci.ids" => &[
+            "/run/host/usr/share/hwdata/pci.ids",
+            "/run/host/usr/share/misc/pci.ids",
+            "/run/host/usr/share/pci.ids",
+            "/run/host/var/lib/pciutils/pci.ids",
+            "/usr/share/hwdata/pci.ids",
+            "/usr/share/misc/pci.ids",
+            "/usr/share/pci.ids",
+            "/var/lib/pciutils/pci.ids",
+        ],
+        "usb.ids" => &[
+            "/run/host/usr/share/hwdata/usb.ids",
+            "/run/host/usr/share/misc/usb.ids",
+            "/run/host/usr/share/usb.ids",
+            "/usr/share/hwdata/usb.ids",
+            "/usr/share/misc/usb.ids",
+            "/usr/share/usb.ids",
+        ],
+        _ => return String::new(),
+    };
+    candidates.iter().find(|path| Path::new(path).is_file()).copied().unwrap_or("").to_owned()
+}
+
+fn system_database_metadata(name: &str) -> String {
+    let path = system_database_path(name);
+    format!(
+        "{{\"name\":{},\"path\":{},\"available\":{}}}",
+        quote(name), quote(&path), !path.is_empty()
+    )
+}
+
 pub fn status_json() -> String {
     format!(
-        "{{\"ok\":true,\"pci\":{},\"usb\":{}}}",
+        "{{\"ok\":true,\"pci\":{},\"usb\":{},\"system_pci\":{},\"system_usb\":{}}}",
         database_metadata("pci.ids", PCI_URL),
-        database_metadata("usb.ids", USB_URL)
+        database_metadata("usb.ids", USB_URL),
+        system_database_metadata("pci.ids"),
+        system_database_metadata("usb.ids")
     )
 }
 
