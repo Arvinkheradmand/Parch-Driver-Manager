@@ -1043,3 +1043,6 @@ msgstr "بسته‌های شبکه به‌روزرسانی شدند، اما "
 
 msgid "PipeWire packages were installed, but the user audio services could not be enabled: "
 msgstr "بسته‌های PipeWire نصب شدند، اما فعال‌سازی سرویس‌های صوتی نشست کاربر ممکن نشد: "
+
+msgid "This will remove only packages installed by Parch Driver Manager for this profile."
+msgstr "فقط بسته‌هایی حذف می‌شوند که خود برنامه برای این پروفایل نصب کرده است."
