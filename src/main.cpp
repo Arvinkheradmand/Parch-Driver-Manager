@@ -145,8 +145,20 @@ void confirm_action(GtkWindow* parent,const char* title,const char* body,const c
                 delete result;
                 return G_SOURCE_REMOVE;
             }
+            std::string details;
+            if(result->action=="install") details=_("The following packages will be installed:");
+            else if(result->action=="remove") details=_("Only these packages will be removed. Dependencies will be kept:");
+            else if(result->action=="disable") details=_("The kernel module will be unloaded and blacklisted. A reboot may be required.");
+            else details=_("The managed blacklist entry will be removed and the kernel module will be loaded.");
+            if(json_object_has_member(object,"packages")) {
+                JsonArray* packages=json_object_get_array_member(object,"packages");
+                for(guint index=0;packages && index<json_array_get_length(packages);++index) {
+                    const char* package=json_array_get_string_element(packages,index);
+                    if(package) details+="\n• "+std::string(package);
+                }
+            }
             GtkWidget* dialog=gtk_message_dialog_new(GTK_WINDOW(state.window),GTK_DIALOG_MODAL,GTK_MESSAGE_WARNING,GTK_BUTTONS_NONE,"%s",result->title.c_str());
-            gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),"%s\n\n%s",result->body.c_str(),message.c_str());
+            gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),"%s\n\n%s",result->body.c_str(),details.c_str());
             gtk_dialog_add_buttons(GTK_DIALOG(dialog),_("Cancel"),GTK_RESPONSE_CANCEL,_("Continue"),GTK_RESPONSE_ACCEPT,nullptr);
             struct Payload { std::string action,token; guint id; };
             auto* payload=new Payload{result->action,token,result->id};
