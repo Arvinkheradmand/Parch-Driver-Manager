@@ -1,0 +1,25 @@
+name: flatpak
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  flatpak:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Flatpak builder
+        run: sudo apt-get update && sudo apt-get install -y flatpak flatpak-builder
+      - name: Add Flathub
+        run: sudo flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+      - name: Install GNOME SDK and Rust extension
+        run: sudo flatpak install -y flathub org.gnome.Platform//48 org.gnome.Sdk//48 org.freedesktop.Sdk.Extension.rust-stable//24.08
+      - name: Build bundle
+        run: flatpak-builder --force-clean --repo=/tmp/pdm-repo /tmp/pdm-build packaging/com.parchlinux.DriverManager.yml
+      - name: Export bundle
+        run: flatpak build-bundle /tmp/pdm-repo Parch-Driver-Manager.flatpak com.parchlinux.DriverManager
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: Parch-Driver-Manager.flatpak
