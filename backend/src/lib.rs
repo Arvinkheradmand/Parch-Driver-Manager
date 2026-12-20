@@ -989,9 +989,7 @@ fn gpu_repair()->String{
     let has_nvidia=nvidia_detected(&raw);
     let installed=installed_packages();
     let has_nvidia_driver=installed.contains("nvidia")||installed.contains("nvidia-open")||installed.contains("nvidia-lts")||installed.iter().any(|p|p.starts_with("nvidia-")&&p.ends_with("-dkms"));
-    if has_nvidia&&has_nvidia_driver&&secure_boot_state()!=Some(false){
-        return result(false,"Secure Boot is enabled or could not be verified. Resolve module-signing requirements before repairing NVIDIA.");
-    }
+    let nvidia_secure_boot_blocked=has_nvidia&&has_nvidia_driver&&secure_boot_state()!=Some(false);
     let gpu_lines:Vec<&str>=raw.lines().collect();
     let mut modules:Vec<&str>=Vec::new();
     for (index,line) in gpu_lines.iter().enumerate(){
@@ -1036,6 +1034,10 @@ fn gpu_repair()->String{
     if !has_nvidia_driver{
         if !modules.is_empty(){return result(true,"Detected Intel/AMD graphics modules were checked and loaded. An NVIDIA adapter is also present, but no NVIDIA driver profile is installed yet.");}
         return result(false,"No NVIDIA driver package was found. Install a supported NVIDIA profile first.");
+    }
+    if nvidia_secure_boot_blocked{
+        if !modules.is_empty(){return result(true,"Detected Intel/AMD graphics modules were checked and loaded. NVIDIA recovery was skipped because Secure Boot is enabled or could not be verified.");}
+        return result(false,"Secure Boot is enabled or could not be verified. Resolve module-signing requirements before repairing NVIDIA.");
     }
     let kernel=kernel_release();
     if kernel.is_empty(){return result(false,"Unable to determine the running kernel version.");}
