@@ -701,3 +701,6 @@ msgstr "درایور قدیمی انویدیا 470xx"
 
 msgid "Legacy driver branch for Kepler-generation NVIDIA GPUs; package availability depends on the configured AUR helper"
 msgstr "شاخه قدیمی درایور برای کارت‌های گرافیک انویدیای نسل Kepler؛ موجود بودن بسته به ابزار AUR نصب‌شده بستگی دارد."
+
+msgid "Operation started."
+msgstr "عملیات شروع شد."
