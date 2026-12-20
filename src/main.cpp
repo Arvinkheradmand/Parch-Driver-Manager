@@ -140,11 +140,11 @@ void confirm_action(GtkWindow* parent,const char* title,const char* body,const c
 }
 void confirm_backup(const char* action,const std::string& path){const bool restore=std::string(action)=="restore";GtkWidget* dialog=gtk_message_dialog_new(GTK_WINDOW(state.window),GTK_DIALOG_MODAL,GTK_MESSAGE_WARNING,GTK_BUTTONS_NONE,"%s",restore?_("Restore this backup?") :_("Delete this backup?"));gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),"%s",restore?_("Packages listed in this backup will be installed.") :_("This backup folder will be permanently deleted."));gtk_dialog_add_buttons(GTK_DIALOG(dialog),_("Cancel"),GTK_RESPONSE_CANCEL,restore?_("Restore"):_("Delete"),GTK_RESPONSE_ACCEPT,nullptr);struct Payload{std::string action,path;};auto* p=new Payload{action,path};g_signal_connect(dialog,"response",G_CALLBACK(+[](GtkDialog* d,int response,gpointer data){auto* p=static_cast<Payload*>(data);if(response==GTK_RESPONSE_ACCEPT){auto action=p->action;auto path=p->path;run_async([action,path](){return pdm_backup_action_json(action.c_str(),path.c_str());},action=="restore"?_("Restored: "):_("Deleted: "),false);}delete p;gtk_window_destroy(GTK_WINDOW(d));}),p);gtk_window_present(GTK_WINDOW(dialog));}
 void confirm_nvidia_repair(){
-    GtkWidget* dialog=gtk_message_dialog_new(GTK_WINDOW(state.window),GTK_DIALOG_MODAL,GTK_MESSAGE_WARNING,GTK_BUTTONS_NONE,"%s",_("Repair NVIDIA driver?"));
-    gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),"%s",_("This rebuilds DKMS modules, refreshes module dependencies, updates the initramfs and attempts to load the NVIDIA modules. It will not reboot the computer."));
+    GtkWidget* dialog=gtk_message_dialog_new(GTK_WINDOW(state.window),GTK_DIALOG_MODAL,GTK_MESSAGE_WARNING,GTK_BUTTONS_NONE,"%s",_("Repair graphics stack?"));
+    gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),"%s",_("This checks the detected GPU drivers and refreshes the relevant kernel modules. NVIDIA-specific DKMS, Secure Boot and PRIME checks are applied only when an NVIDIA adapter is present. A reboot is never triggered automatically."));
     gtk_dialog_add_buttons(GTK_DIALOG(dialog),_("Cancel"),GTK_RESPONSE_CANCEL,_("Repair"),GTK_RESPONSE_ACCEPT,nullptr);
     g_signal_connect(dialog,"response",G_CALLBACK(+[](GtkDialog* d,int response,gpointer){
-        if(response==GTK_RESPONSE_ACCEPT)run_async([](){return pdm_nvidia_repair_json();},_("NVIDIA repair: "),true);
+        if(response==GTK_RESPONSE_ACCEPT)run_async([](){return pdm_nvidia_repair_json();},_("Graphics repair: "),true);
         gtk_window_destroy(GTK_WINDOW(d));
     }),nullptr);
     gtk_window_present(GTK_WINDOW(dialog));
@@ -250,7 +250,7 @@ void profile_page(const char* category,const char* title,const char* description
             if(profile.category!=category)continue;
             GtkWidget* row=adw_action_row_new();
             adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row),profile.name.c_str());
-            std::string subtitle=profile.description+(profile.installed?std::string(" • ")+_("Installed"):"");
+            std::string subtitle=profile.description+" • "+_("Packages: ")+profile.packages+(profile.installed?std::string(" • ")+_("Installed"):"");
             adw_action_row_set_subtitle(ADW_ACTION_ROW(row),subtitle.c_str());
             GtkWidget* actions=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
             gtk_widget_set_valign(actions,GTK_ALIGN_CENTER);
@@ -346,24 +346,30 @@ void info_page(JsonObject* root){
         const std::string secure_state=member(sys,"secure_boot","unknown");
         add_info_row(features,_("Secure Boot"),secure_state=="true"?_("Enabled"):secure_state=="false"?_("Disabled"):_("Unknown"));
         gtk_box_append(GTK_BOX(box),features);
+        GtkWidget* diagnostics=adw_preferences_group_new();
+        adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(diagnostics),_("GPU Diagnostics"));
+        add_info_row(diagnostics,_("Detected adapters"),member(gpu,"vendor")+" • "+member(gpu,"model",""));
+        JsonArray* devices=json_object_get_array_member(root,"devices");
+        if(devices)for(guint i=0;i<json_array_get_length(devices);++i){
+            JsonObject* d=json_array_get_object_element(devices,i);
+            if(member(d,"category","")=="GPU"){
+                add_info_row(diagnostics,member(d,"name"),member(d,"driver",_("No active kernel driver")));
+            }
+        }
+        add_info_row(diagnostics,_("Kernel headers"),member(sys,"kernel_headers_available"));
+        add_info_row(diagnostics,_("Secure Boot"),member(sys,"secure_boot"));
         JsonObject* nvidia=json_object_get_object_member(root,"nvidia");
         if(nvidia&&member(nvidia,"detected","false")=="true"){
-            GtkWidget* diagnostics=adw_preferences_group_new();
-            adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(diagnostics),_("NVIDIA Driver Diagnostics"));
             std::string smi=member(nvidia,"nvidia_smi","");
             std::string smi_error=member(nvidia,"nvidia_smi_error","");
-            if(smi.empty())smi=_("Not available");
-            if(smi_error.empty())smi_error=_("None");
-            add_info_row(diagnostics,_("nvidia-smi"),smi);
-            add_info_row(diagnostics,_("nvidia-smi error"),smi_error);
-            add_info_row(diagnostics,_("NVIDIA module loaded"),member(nvidia,"nvidia_module_loaded"));
-            add_info_row(diagnostics,_("Nouveau module loaded"),member(nvidia,"nouveau_module_loaded"));
-            add_info_row(diagnostics,_("NVIDIA DRM modeset"),member(nvidia,"nvidia_drm_modeset",_("Not available")));
-            add_info_row(diagnostics,_("Kernel headers available"),member(nvidia,"kernel_headers_available"));
+            add_info_row(diagnostics,_("NVIDIA management status"),smi.empty()?(smi_error.empty()?_("Not available"):smi_error):smi);
+            add_info_row(diagnostics,_("NVIDIA module"),member(nvidia,"nvidia_module_loaded"));
+            add_info_row(diagnostics,_("Nouveau conflict"),member(nvidia,"nouveau_module_loaded"));
+            add_info_row(diagnostics,_("DRM modeset"),member(nvidia,"nvidia_drm_modeset",_("Not available")));
             add_info_row(diagnostics,_("DKMS status"),member(nvidia,"dkms_status",_("Not available")));
             add_info_row(diagnostics,_("PRIME helper"),member(nvidia,"prime_run_available"));
-            gtk_box_append(GTK_BOX(box),diagnostics);
         }
+        gtk_box_append(GTK_BOX(box),diagnostics);
     }
     gtk_stack_add_named(state.stack,scroll,"System Info");
 }
@@ -466,11 +472,11 @@ void render_all(JsonNode* snapshot,const std::string& selected){
         state.sidebar_subtitles[2]="PipeWire / ALSA";
         if(!bluetooth_active)bluetooth_active=std::any_of(state.profiles.begin(),state.profiles.end(),[](const Profile& profile){return profile.category=="Bluetooth"&&profile.installed;});
         state.sidebar_subtitles[3]=bluetooth_active?_("Active"):_("Disabled");
-        state.sidebar_subtitles[4]=member(sys,"os","Parch GNU/Linux");
-        state.sidebar_subtitles[5]=_("Driver backups");
-        state.sidebar_subtitles[6]=_("Operation logs");
         JsonObject* usb=json_object_get_object_member(root,"usb");
-        state.sidebar_subtitles[7]=member(usb,"count","0")+" "+_("device(s)");
+        state.sidebar_subtitles[4]=member(usb,"count","0")+" "+_("device(s)");
+        state.sidebar_subtitles[5]=member(sys,"os","Parch GNU/Linux");
+        state.sidebar_subtitles[6]=_("Driver backups");
+        state.sidebar_subtitles[7]=_("Operation logs");
     }
     profile_page("GPU",_("GPU"),_("Graphics adapters detected by system prober"),root);
     profile_page("Network",_("Network"),_("Network interfaces detected by system prober"),root);
