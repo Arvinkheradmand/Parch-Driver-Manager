@@ -219,7 +219,7 @@ std::string shared_packages_preview(const Profile& selected){
     while(selected_stream>>package){
         bool used_elsewhere=false;
         for(const auto& other:state.profiles){
-            if(other.id==selected.id||!other.installed)continue;
+            if(other.id==selected.id)continue;
             std::istringstream other_stream(other.packages);
             std::string required;
             while(other_stream>>required){if(required==package){used_elsewhere=true;break;}}
