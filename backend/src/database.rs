@@ -265,6 +265,9 @@ fn download_database(name: &str, url: &str) -> Result<usize, String> {
         } else {
             fs::remove_file(&destination).map_err(|remove_error| format!("cannot remove unverified new database: {remove_error}"))
         };
+        if rollback.is_err() {
+            let _ = fs::remove_file(&destination);
+        }
         return Err(format!(
             "Could not persist the SHA-256 manifest for {name}: {error}. Previous database rollback: {}",
             if rollback.is_ok() { "succeeded" } else { "failed" }
