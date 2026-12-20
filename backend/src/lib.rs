@@ -558,7 +558,16 @@ fn privileged(args:&[&str],input:Option<&str>)->Result<String,String>{
     let mut cmd=if std::env::var_os("FLATPAK_ID").is_some(){let mut c=Command::new("flatpak-spawn");c.args(["--host","pkexec"]);c.args(args);c}else{let mut c=Command::new("pkexec");c.args(args);c};
     if input.is_some(){cmd.stdin(Stdio::piped());}cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child=cmd.spawn().map_err(|e|format!("Unable to start pkexec: {e}"))?;
-    if let Some(data)=input{if let Some(mut stdin)=child.stdin.take(){stdin.write_all(data.as_bytes()).map_err(|e|e.to_string())?;}}
+    if let Some(data)=input {
+        if let Some(mut stdin)=child.stdin.take() {
+            if let Err(error)=stdin.write_all(data.as_bytes()) {
+                drop(stdin);
+                let _=child.kill();
+                let _=child.wait();
+                return Err(format!("Could not send privileged command input: {error}"));
+            }
+        }
+    }
     let out=child.wait_with_output().map_err(|e|e.to_string())?;if out.status.success(){Ok(output_text(&out))}else{Err({let message=String::from_utf8_lossy(&out.stderr).trim().to_string();if message.is_empty(){"Authentication cancelled or command failed".into()}else{message}})}
 }
 fn result(ok:bool,message:&str)->String{format!("{{\"ok\":{},\"message\":{}}}",ok,quote(message))}
