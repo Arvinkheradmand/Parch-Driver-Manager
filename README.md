@@ -13,7 +13,7 @@ Native driver-management application for Parch Linux and compatible Arch-based s
 - Native GTK4/Libadwaita layout kept visually aligned with the original Python UI, including its 720 px adaptive split-view breakpoint and theme-checked symbolic icons
 - Dedicated database page showing live PCI/USB cache metadata, source URLs, last refresh, and local SHA-256 fingerprints plus system-provided hwdata fallback paths
 - Background work does not disable navigation; package-mutating transactions are serialized while independent views remain accessible
-- Matching NetworkManager, iwd, BlueZ, PipeWire and WirePlumber services are activated with their profiles; removal stops only services for packages actually being removed and restores prior service states if pacman fails
+- Matching NetworkManager, iwd, BlueZ, PipeWire and WirePlumber services are activated with their profiles and can be enabled or disabled from the profile page; removal stops only services for packages actually being removed and restores prior service states if pacman fails
 - Light, dark and system theme preferences
 - Responsive Libadwaita split view and the existing Adwaita visual language
 
