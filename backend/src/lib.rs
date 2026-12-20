@@ -207,7 +207,7 @@ fn firmware_package_candidates(name: &str) -> Vec<String> {
                 .map(str::trim)
                 .filter(|line| !line.is_empty())
                 .map(|line| line.split_whitespace().next().unwrap_or("").split('/').last().unwrap_or("").to_owned())
-                .filter(|package| valid_package_name(package));
+                .filter(|package| valid_package_name(package)));
         }
     }
     packages.sort();
