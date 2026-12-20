@@ -1,0 +1,131 @@
+# Reliability and UX Engineering Plan
+
+This document records the source audit and the implementation contract for the comprehensive driver-manager work.
+
+## Current repository baseline
+
+- UI: C++20, GTK4, Libadwaita, JSON-GLib.
+- Core: Rust static library with a C ABI.
+- Primary package target: Arch/Parch systems using pacman.
+- Current UI areas: GPU, Network, Audio, Bluetooth, System Info, Backup, Logs.
+- Current driver catalog: a small hard-coded list in `backend/src/lib.rs`.
+- Current tests: three Rust unit tests; no meaningful C++ UI/integration test suite.
+
+## Confirmed correctness and reliability gaps
+
+1. Hardware probing is primarily based on parsing human-readable `lspci -nnk` output. USB probing relies on `lsusb` display names and string matching. It does not consistently collect USB IDs, interface IDs, revisions, modaliases, or bound driver links from sysfs.
+2. USB devices with vendor-specific names can be missed. Audio, storage, input, camera, printer, and other device classes are not comprehensively inventoried.
+3. Driver profiles are hard-coded and do not resolve exact device IDs or kernel modalias matches.
+4. Several profiles mix different concepts: kernel drivers, desktop audio/network stacks, and optional user-space utilities. These must be separated in the domain model.
+5. Installed-state heuristics are not reliable. A running NetworkManager service or the presence of a Bluetooth adapter can make a profile appear installed even when its packages are not installed.
+6. GPU profile matching is based partly on vendor-name substrings. Common packages such as Mesa can incorrectly make multiple profiles appear installed.
+7. Some profile package names may refer to AUR/community packages, but the current installer invokes pacman as if every package were in an enabled official repository.
+8. Removal uses `pacman -Rns --noconfirm` against profile package lists. The app does not show a complete dependency/removal preview and can target shared graphics/network components.
+9. NVIDIA post-install/remove steps ignore some failures and have no transactional rollback.
+10. The current backup is not a restorable system snapshot. It records a subset of profile package names, loaded modules, hardware JSON, and metadata. It does not preserve exact package versions, package archives, relevant configuration files, initramfs state, or a verified restore plan.
+11. Restore only asks pacman to install package names from the backup. It does not restore exact versions or configuration and does not verify the resulting system state.
+12. Backup manifests have no schema version or integrity hashes, and backup creation is not committed atomically.
+13. Hardware refresh performs external commands synchronously from the GTK UI path, which can freeze the interface.
+14. The global busy flag disables the entire split view, provides no operation queue/cancellation model, and does not expose meaningful per-step progress.
+15. Sidebar success icons are static for the first four categories and do not represent actual device/driver health.
+16. Some sidebar summaries are hard-coded (for example PipeWire/ALSA), rather than read from the host.
+17. Logs are held in memory and are not a durable, structured, exportable operation history.
+18. The current test suite does not cover parsing, package-plan safety, rollback, backup corruption, path validation, command failures, or UI state transitions.
+19. Packaging and release workflows need a single deliberate final verification path. Work on this branch must not trigger the main-branch CI workflows or publish releases.
+
+## Required architecture
+
+### A. Hardware inventory
+
+Use sysfs as the source of truth for discovered devices:
+- PCI: vendor/device/subsystem IDs, class, revision, modalias, driver symlink, IOMMU group where available.
+- USB: vendor/product IDs, device/interface class, revision, modalias, interface driver, bus/port path.
+- Other buses/classes: platform, ACPI, input, sound, network, Bluetooth, storage, camera, printer, and relevant system devices where available.
+
+Use `lspci`, `lsusb`, `udevadm`, `modinfo`, and `modprobe -R` as supporting tools, not as the only source of truth. Missing tools or permissions must produce partial/unknown results, not false claims that no hardware exists.
+
+### B. Driver knowledge and data sources
+
+Do not hand-maintain a giant hardware-ID list. Ingest and cache upstream data with source, version, fetch time, checksum, license, and update status.
+
+Candidate sources:
+- PCI ID Repository: https://pci-ids.ucw.cz/
+- hwdata: https://github.com/vcrhonek/hwdata
+- LKDDb: https://github.com/cateee/lkddb
+- Linux firmware: https://gitlab.com/kernel-firmware/linux-firmware
+- Arch package database: https://archlinux.org/packages/
+- Kernel's installed module alias data: `/usr/lib/modules/$(uname -r)/modules.alias` and sysfs modaliases.
+
+Important distinction: a hardware-ID database identifies a device; it does not prove that a driver package exists for the running distribution/kernel. Recommendations must be cross-checked against the running kernel, installed module aliases, official package metadata, package signatures, architecture, and repository state.
+
+AUR/community packages must be visibly distinguished from official repository packages. Do not silently build or install community packages. Require an explicit review of the PKGBUILD/source, provenance, dependencies, and build steps.
+
+Do not download arbitrary executable driver installers from search results. Firmware and kernel drivers must come from trusted distribution repositories or explicitly verified upstream projects with compatible licensing and integrity metadata. A vendor utility is a separate item from a kernel driver.
+
+### C. Package and driver model
+
+Represent these separately:
+- Kernel in-tree driver/module.
+- Out-of-tree DKMS module.
+- Firmware blob/package.
+- Graphics userspace stack (Mesa/Vulkan/Xorg/Wayland components).
+- Audio server/session stack (PipeWire/WirePlumber/ALSA).
+- Network management service (NetworkManager/iwd).
+- Bluetooth userspace stack (BlueZ and optional desktop frontends).
+- Vendor-specific user-space utility.
+
+Never label a userspace service or common library as the device's kernel driver.
+
+### D. Safe operation engine
+
+Every privileged operation must follow:
+1. Detect distribution, architecture, kernel, package manager, package database health, and available free space.
+2. Build a deterministic plan without changing the system.
+3. Resolve exact packages, versions, dependencies, conflicts, removals, hooks, and reboot requirements.
+4. Show the user the complete transaction preview.
+5. Create and verify a recovery checkpoint appropriate to the operation.
+6. Obtain PolicyKit authorization and run a single serialized transaction.
+7. Capture structured stdout/stderr and the package-manager result.
+8. Verify installed package versions, module availability/binding, firmware presence, and relevant services.
+9. On failure, stop safely and execute only a prevalidated rollback plan; never claim rollback succeeded until verification passes.
+10. Persist an audit record and recovery report.
+
+For Arch-based systems, do not perform partial upgrades. Updating driver packages must respect Arch's full-system-upgrade model and must clearly show that the transaction can update other packages too.
+
+Never use blind `--noconfirm` for transactions that have not been previewed and explicitly accepted. Never force-remove dependencies or bypass package signature verification.
+
+### E. Backup and recovery
+
+Use a versioned, checksummed manifest. Distinguish:
+- Driver/package inventory snapshot.
+- Exact package archive cache snapshot where available.
+- Relevant configuration snapshot with ownership and permissions.
+- DKMS/module state snapshot.
+- Firmware inventory.
+- Initramfs/kernel metadata.
+- Hardware inventory at backup time.
+
+Backups must be created in a temporary directory, fsynced where supported, verified, and atomically renamed into place. Restore must validate the manifest, paths, checksums, distribution/architecture/kernel compatibility, package availability, and disk space before changing anything.
+
+Do not promise a full system rollback when only package names or a file list were saved. A full-system recovery image or filesystem snapshot is a separate capability and must be clearly labeled as such.
+
+### F. UI/UX contract
+
+- Keep the existing GTK4/Libadwaita visual language and native C++/Rust architecture.
+- Add a dashboard with real system/driver health, pending actions, and clear warnings.
+- Make all device lists searchable, filterable, sortable, and inspectable.
+- Give each device a detail view: IDs, bus, modalias, bound module, candidate modules, firmware, packages, source confidence, and logs.
+- Separate recommended, installed, available, unsupported, and unknown states.
+- Show a full transaction preview before installation/removal/update.
+- Show operation stages and meaningful progress without freezing navigation.
+- Provide accessible keyboard navigation, tooltips, empty/loading/error states, responsive layouts, and correct Persian RTL mirroring.
+- Language changes should apply immediately or clearly offer a restart action.
+- Never display green/success status for an unverified state.
+
+## Implementation and verification policy
+
+- Implement in small reviewable commits on the dedicated feature branch.
+- Do not run GitHub Actions, create a release, or merge to main during implementation.
+- Add tests alongside each backend capability.
+- The final verification is one deliberate pass after the implementation is complete: Rust tests, C++ compile, static analysis, packaging validation, UI smoke tests, mocked failure scenarios, and hardware validation where available.
+- A clean CI run is evidence, not proof of bug-free behavior. Hardware-specific validation remains necessary.
