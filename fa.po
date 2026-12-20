@@ -740,3 +740,12 @@ msgstr "نصب بسته Firmware: "
 
 msgid "Search devices, IDs or drivers"
 msgstr "جست‌وجوی دستگاه، شناسه یا درایور"
+
+msgid "operation running"
+msgstr "عملیات در حال اجرا"
+
+msgid "operations running"
+msgstr "عملیات در حال اجرا"
+
+msgid "Another package transaction is already running. Other parts of the application remain available."
+msgstr "یک تراکنش بسته در حال اجراست. سایر بخش‌های برنامه همچنان قابل استفاده هستند."
