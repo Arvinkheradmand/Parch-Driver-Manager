@@ -651,40 +651,35 @@ fn rollback_packages_added_since(packages:&[String],before:&HashSet<String>)->Re
 fn install_packages(packages:&[String])->Result<(),String>{
     if packages.is_empty(){return Ok(());}
     let before=installed_packages();
-    let mut repository=Vec::new();
     let mut aur=Vec::new();
     for package in packages{
         if !package.chars().all(|c|c.is_ascii_alphanumeric()||"@._+-".contains(c)){return Err(format!("Unsafe package name: {package}"));}
-        if host_command("pacman",&["-Si",package]).status.success(){repository.push(package.clone());}else{aur.push(package.clone());}
+        if !host_command("pacman",&["-Si",package]).status.success(){aur.push(package.clone());}
     }
-    if !repository.is_empty(){
-        let mut args=vec!["/usr/bin/pacman","-S","--needed","--noconfirm"];
-        args.extend(repository.iter().map(|p|p.as_str()));
-        if let Err(error)=privileged(&args,None){
-            let rollback=rollback_packages_added_since(packages,&before);
-            let suffix=if rollback.is_ok(){" Newly installed packages were rolled back."}else{" WARNING: automatic rollback failed."};
-            return Err(format!("{error}.{suffix}"));
-        }
+    let helper=if executable_exists("paru"){Some("paru")}else if executable_exists("yay"){Some("yay")}else{None};
+    if !aur.is_empty()&&helper.is_none(){
+        return Err(format!("These packages are not available in configured pacman repositories: {}. Install paru or yay to use this profile.",aur.join(", ")));
     }
-    if !aur.is_empty(){
-        let helper=if executable_exists("paru"){"paru"}else if executable_exists("yay"){"yay"}else{
-            let rollback=rollback_packages_added_since(packages,&before);
-            let suffix=if rollback.is_ok(){" Newly installed repository packages were rolled back."}else{" WARNING: automatic rollback failed."};
-            return Err(format!("These packages are not available in configured pacman repositories: {}. Install paru or yay to use this profile.{suffix}",aur.join(", ")));
-        };
+    let operation=if let Some(helper)=helper{
         let mut args=vec!["-S","--needed","--noconfirm"];
-        args.extend(aur.iter().map(|p|p.as_str()));
+        args.extend(packages.iter().map(|package|package.as_str()));
         let output=host_command(helper,&args);
-        if !output.status.success(){
+        if output.status.success(){Ok(())}else{
             let message=String::from_utf8_lossy(&output.stderr).trim().to_string();
-            let rollback=rollback_packages_added_since(packages,&before);
-            let suffix=if rollback.is_ok(){" Newly installed packages were rolled back."}else{" WARNING: automatic rollback failed."};
-            return Err(format!("{}{suffix}",if message.is_empty(){format!("{helper} could not install the AUR packages.")}else{message}));
+            Err(if message.is_empty(){format!("{helper} could not complete the package transaction.")}else{message})
         }
+    }else{
+        let mut args=vec!["/usr/bin/pacman","-S","--needed","--noconfirm"];
+        args.extend(packages.iter().map(|package|package.as_str()));
+        privileged(&args,None).map(|_|())
+    };
+    if let Err(error)=operation{
+        let rollback=rollback_packages_added_since(packages,&before);
+        let suffix=if rollback.is_ok(){" Newly installed requested packages were rolled back."}else{" WARNING: automatic rollback failed."};
+        return Err(format!("{error}.{suffix}"));
     }
     Ok(())
 }
-
 fn rollback_new_packages(packages:&[String])->Result<(),String>{
     if packages.is_empty(){return Ok(());}
     let mut args=vec!["/usr/bin/pacman","-R","--noconfirm"];
