@@ -641,3 +641,6 @@ msgstr "درایور اختصاصی انویدیا برای کرنل LTS"
 
 msgid "Prebuilt proprietary NVIDIA kernel module for the linux-lts kernel"
 msgstr "ماژول اختصاصی از پیش ساخته‌شده انویدیا برای کرنل linux-lts."
+
+msgid "Unable to start hardware discovery."
+msgstr "شروع شناسایی سخت‌افزار ممکن نشد."
