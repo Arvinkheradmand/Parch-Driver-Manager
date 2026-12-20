@@ -1201,8 +1201,27 @@ void backup_page(){
     GtkWidget* group=adw_preferences_group_new();
     adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(group),_("Existing Backups"));
     adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(group),_("Select a snapshot to restore or delete it."));
+    GtkWidget* backup_search=gtk_search_entry_new();
+    gtk_search_entry_set_placeholder_text(GTK_SEARCH_ENTRY(backup_search),_("Search backups by name or date"));
+    gtk_widget_set_hexpand(backup_search,TRUE);
+    gtk_box_append(GTK_BOX(box),backup_search);
     state.backup_list=GTK_LIST_BOX(gtk_list_box_new());
     gtk_list_box_set_selection_mode(state.backup_list,GTK_SELECTION_SINGLE);
+    gtk_list_box_set_filter_func(state.backup_list,+[](GtkListBoxRow* row,gpointer data)->gboolean {
+        const char* query=gtk_editable_get_text(GTK_EDITABLE(data));
+        if(!query||!*query) return TRUE;
+        GtkWidget* child=gtk_list_box_row_get_child(row);
+        const char* source=static_cast<const char*>(g_object_get_data(G_OBJECT(child),"backup-search"));
+        gchar* folded_query=g_utf8_casefold(query,-1);
+        gchar* folded_source=g_utf8_casefold(source?source:"",-1);
+        const gboolean match=folded_query&&folded_source&&g_strstr_len(folded_source,-1,folded_query)!=nullptr;
+        g_free(folded_query);
+        g_free(folded_source);
+        return match;
+    },backup_search,nullptr);
+    g_signal_connect(backup_search,"search-changed",G_CALLBACK(+[](GtkSearchEntry*,gpointer data){
+        gtk_list_box_invalidate_filter(GTK_LIST_BOX(data));
+    }),state.backup_list);
     gtk_widget_add_css_class(GTK_WIDGET(state.backup_list),"boxed-list");
     g_signal_connect(state.backup_list,"row-selected",G_CALLBACK(+[](GtkListBox*,GtkListBoxRow* row,gpointer){state.selected_backup.clear();if(row){GtkWidget* child=gtk_list_box_row_get_child(row);const char* path=static_cast<const char*>(g_object_get_data(G_OBJECT(child),"backup-path"));if(path)state.selected_backup=path;}}),nullptr);
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(group),GTK_WIDGET(state.backup_list));
@@ -1226,6 +1245,8 @@ void refresh_backups(){
             const std::string subtitle=member(o,"package_count","0")+" "+_("packages")+" • "+member(o,"date")+" • "+human_size(member(o,"size_bytes","0"));
             adw_action_row_set_subtitle(ADW_ACTION_ROW(row),subtitle.c_str());
             g_object_set_data_full(G_OBJECT(row),"backup-path",g_strdup(path.c_str()),g_free);
+            const std::string search_text=name+" "+member(o,"date")+" "+subtitle;
+            g_object_set_data_full(G_OBJECT(row),"backup-search",g_strdup(search_text.c_str()),g_free);
             gtk_list_box_append(state.backup_list,row);
         }
         json_node_unref(n);
@@ -1234,6 +1255,7 @@ void refresh_backups(){
         GtkWidget* row=adw_action_row_new();
         adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row),_("No backups found"));
         adw_action_row_set_subtitle(ADW_ACTION_ROW(row),_("Create a backup to preserve the installed driver package list."));
+        g_object_set_data_full(G_OBJECT(row),"backup-search",g_strdup(_("No backups found")),g_free);
         gtk_list_box_append(state.backup_list,row);
     }
 }
