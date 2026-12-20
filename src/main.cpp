@@ -200,6 +200,62 @@ void confirm_action(GtkWindow* parent,const char* title,const char* body,const c
         },result);
     }).detach();
 }
+void run_package_install(const std::string& package,const std::string& token) {
+    if(state.busy) return;
+    run_async([package,token](){return pdm_package_commit_json(package.c_str(),token.c_str());},_("Installed: "),true);
+}
+void confirm_package_action(const std::string& package) {
+    if(state.busy || state.operation_planning || !state.window) return;
+    state.operation_planning=true;
+    std::thread([package]() {
+        char* raw=pdm_package_plan_json(package.c_str());
+        struct PackagePlanResult { char* raw; std::string package; };
+        auto* result=new PackagePlanResult{raw,package};
+        g_main_context_invoke(nullptr,+[](gpointer data)->gboolean {
+            auto* result=static_cast<PackagePlanResult*>(data);
+            state.operation_planning=false;
+            JsonNode* node=parse_json(result->raw);
+            if(!state.window || !node || !JSON_NODE_HOLDS_OBJECT(node)) {
+                if(state.window && state.split) toast(_("Unable to prepare a safe package transaction."));
+                if(node) json_node_unref(node);
+                delete result;
+                return G_SOURCE_REMOVE;
+            }
+            JsonObject* object=json_node_get_object(node);
+            const bool ok=json_object_get_boolean_member(object,"ok");
+            const std::string message=member(object,"message",_("The package manager did not return a transaction plan."));
+            const std::string token=member(object,"token","");
+            if(!ok || token.empty()) {
+                toast(std::string(_("Cannot continue: "))+message);
+                json_node_unref(node);
+                delete result;
+                return G_SOURCE_REMOVE;
+            }
+            std::string details=std::string(_("The following packages will be installed:"));
+            JsonArray* packages=json_object_get_array_member(object,"packages");
+            for(guint index=0;packages && index<json_array_get_length(packages);++index) {
+                const char* package=json_array_get_string_element(packages,index);
+                if(package) details+="\n• "+std::string(package);
+            }
+            GtkWidget* dialog=gtk_message_dialog_new(GTK_WINDOW(state.window),GTK_DIALOG_MODAL,GTK_MESSAGE_WARNING,GTK_BUTTONS_NONE,"%s",_("Install package?"));
+            gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),"%s\n\n%s",result->package.c_str(),details.c_str());
+            gtk_dialog_add_buttons(GTK_DIALOG(dialog),_("Cancel"),GTK_RESPONSE_CANCEL,_("Install"),GTK_RESPONSE_ACCEPT,nullptr);
+            struct Payload { std::string package,token; };
+            auto* payload=new Payload{result->package,token};
+            g_signal_connect(dialog,"response",G_CALLBACK(+[](GtkDialog* dialog,int response,gpointer data) {
+                auto* payload=static_cast<Payload*>(data);
+                if(response==GTK_RESPONSE_ACCEPT) run_package_install(payload->package,payload->token);
+                delete payload;
+                gtk_window_destroy(GTK_WINDOW(dialog));
+            }),payload);
+            gtk_window_present(GTK_WINDOW(dialog));
+            json_node_unref(node);
+            delete result;
+            return G_SOURCE_REMOVE;
+        },result);
+    }).detach();
+}
+
 void show_device_details_async(std::string device_name,std::string modalias) {
     if(modalias.empty() || !state.window) return;
     std::thread([device_name=std::move(device_name),modalias=std::move(modalias)]() {
