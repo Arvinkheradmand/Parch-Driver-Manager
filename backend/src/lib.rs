@@ -101,12 +101,12 @@ fn profiles_json(category:&str)->String {
         .filter(|(_,p)|(category=="ALL" || p.category==category) && (p.category!="GPU" || (p.name.starts_with("NVIDIA")&&raw.contains("nvidia")) || (p.name.starts_with("AMD")&&(raw.contains("amd")||raw.contains("ati")||raw.contains("[1002:"))) || (p.name.starts_with("Intel")&&(raw.contains("intel")||raw.contains("[8086:")))))
         .map(|(i,p)|{
             let all_packages_installed=p.packages.iter().all(|pkg|installed.contains(*pkg));
-            let is_installed=all_packages_installed;
+            let any_package_installed=p.packages.iter().any(|pkg|installed.contains(*pkg));
             let module_disabled=if p.module.is_empty(){false}else{
                 fs::read_to_string("/etc/modprobe.d/parch-dm-blacklist.conf").unwrap_or_default().lines().any(|line|line.trim()==format!("blacklist {}",p.module))
             };
-            format!("{{\"id\":{},\"category\":{},\"name\":{},\"description\":{},\"module\":{},\"packages\":[{}],\"installed\":{},\"module_disabled\":{}}}",
-                i,quote(p.category),quote(p.name),quote(p.description),quote(p.module),packages_json(p.packages),is_installed,module_disabled)
+            format!("{{\"id\":{},\"category\":{},\"name\":{},\"description\":{},\"module\":{},\"packages\":[{}],\"installed\":{},\"fully_installed\":{},\"module_disabled\":{}}}",
+                i,quote(p.category),quote(p.name),quote(p.description),quote(p.module),packages_json(p.packages),any_package_installed,all_packages_installed,module_disabled)
         }).collect();
     format!("[{}]",rows.join(","))
 }
