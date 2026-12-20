@@ -370,3 +370,9 @@ msgstr "ماژول کرنل غیرفعال و مسدود شد"
 msgid "Kernel module enabled and blacklist removed"
 msgstr "ماژول کرنل فعال و از فهرست مسدودسازی حذف شد"
 
+msgid "Unavailable in configured repositories"
+msgstr "در مخازن تنظیم‌شده موجود نیست"
+
+msgid "Some required packages are not present in configured repositories."
+msgstr "برخی بسته‌های موردنیاز در مخازن تنظیم‌شده وجود ندارند."
+
