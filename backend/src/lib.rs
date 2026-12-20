@@ -391,7 +391,7 @@ fn matching_kernel_headers()->Result<Vec<String>,String>{
         ("arch","linux","linux-headers"),
     ];
     let lower=kernel.to_ascii_lowercase();
-    let selected=mappings.iter().find(|(token,package,_)|lower.contains(token)&&installed.contains(*package));
+    let selected=mappings.iter().find(|(token,package,_)|lower.contains(*token)&&installed.contains(*package));
     if let Some((_,_,header))=selected{return Ok(vec![(*header).to_string()]);}
     if lower.contains("arch")&&!lower.contains("parch")&&!lower.contains("cachyos")&&!lower.contains("xanmod")&&!lower.contains("hardened")&&!lower.contains("zen")&&!lower.contains("lts")&&installed.contains("linux"){
         return Ok(vec!["linux-headers".into()]);
