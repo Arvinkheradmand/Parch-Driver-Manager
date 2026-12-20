@@ -768,6 +768,15 @@ void profile_page(const char* category,const char* title,const char* description
                     g_signal_connect_data(toggle,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){auto* selected=static_cast<Profile*>(data);const bool disabled=selected->module_disabled;confirm_action(GTK_WINDOW(state.window),disabled?_("Enable kernel module?"):_("Disable kernel module?"),disabled?_("The module blacklist entry will be removed and the module loaded."):_("The module will be blacklisted and unloaded."),disabled?"enable":"disable",selected->id);}),new Profile(profile),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);
                     gtk_flow_box_append(GTK_FLOW_BOX(actions),toggle);
                 }
+                if(profile.service_managed) {
+                    GtkWidget* service=gtk_button_new_with_label(profile.service_active?_("Disable services"):_("Enable services"));
+                    gtk_widget_add_css_class(service,"pill");
+                    g_signal_connect_data(service,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){
+                        auto* selected=static_cast<Profile*>(data);
+                        confirm_profile_service_action(*selected,!selected->service_active);
+                    }),new Profile(profile),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);
+                    gtk_flow_box_append(GTK_FLOW_BOX(actions),service);
+                }
                 GtkWidget* remove=gtk_button_new_with_label(_("Remove"));
                 gtk_widget_add_css_class(remove,"destructive-action");
                 gtk_widget_add_css_class(remove,"pill");
@@ -787,6 +796,15 @@ void profile_page(const char* category,const char* title,const char* description
                     GtkWidget* partial=themed_icon("dialog-warning-symbolic");
                     gtk_widget_add_css_class(partial,"warning-icon");
                     gtk_flow_box_append(GTK_FLOW_BOX(actions),partial);
+                    if(profile.service_managed) {
+                        GtkWidget* service=gtk_button_new_with_label(profile.service_active?_("Disable services"):_("Enable services"));
+                        gtk_widget_add_css_class(service,"pill");
+                        g_signal_connect_data(service,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){
+                            auto* selected=static_cast<Profile*>(data);
+                            confirm_profile_service_action(*selected,!selected->service_active);
+                        }),new Profile(profile),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);
+                        gtk_flow_box_append(GTK_FLOW_BOX(actions),service);
+                    }
                     GtkWidget* remove=gtk_button_new_with_label(_("Remove installed packages"));
                     gtk_widget_add_css_class(remove,"destructive-action");
                     gtk_widget_add_css_class(remove,"pill");
