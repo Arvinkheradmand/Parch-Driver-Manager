@@ -294,13 +294,16 @@ fn kernel_json() -> String {
     )
 }
 
-fn snapshot()->String { let raw=get_lspci();let devices=hardware_json_from(&raw);let gpu=gpu_json_from(&raw);let sys=system_json_from(&raw);let kernel=kernel_json();let profiles=profiles_json_from(&raw,"ALL");format!("{{\"devices\":{},\"gpu\":{},\"system\":{},\"kernel\":{},\"profiles\":{}}}",devices,gpu,sys,kernel,profiles) }
-fn profiles_json_from(raw_text:&str,category:&str)->String {
+fn snapshot()->String { let raw=get_lspci();let devices=hardware_json_from(&raw);let gpu=gpu_json_from(&raw);let sys=system_json_from(&raw);let kernel=kernel_json();let profiles=profiles_json_from(&raw,"ALL",&devices);format!("{{\"devices\":{},\"gpu\":{},\"system\":{},\"kernel\":{},\"profiles\":{}}}",devices,gpu,sys,kernel,profiles) }
+fn profiles_json_from(raw_text:&str,category:&str,devices_json:&str)->String {
     let raw=raw_text.to_ascii_lowercase();
     let installed=installed_packages();
     let modules=command_text("lsmod",&[]);
+    let nvidia_detected=raw.contains("nvidia")||raw.contains("[10de:")||devices_json.contains("\"vendor_id\":\"10de\"");
+    let amd_detected=raw.contains("amd")||raw.contains("ati")||raw.contains("[1002:")||devices_json.contains("\"vendor_id\":\"1002\"");
+    let intel_detected=raw.contains("intel")||raw.contains("[8086:")||devices_json.contains("\"vendor_id\":\"8086\"");
     let rows:Vec<String>=PROFILES.iter().enumerate()
-        .filter(|(_,p)|(category=="ALL" || p.category==category) && (p.category!="GPU" || (p.name.starts_with("NVIDIA")&&(raw.contains("nvidia")||raw.contains("[10de:"))) || (p.name.starts_with("AMD")&&(raw.contains("amd")||raw.contains("ati")||raw.contains("[1002:"))) || (p.name.starts_with("Intel")&&(raw.contains("intel")||raw.contains("[8086:")))))
+        .filter(|(_,p)|(category=="ALL" || p.category==category) && (p.category!="GPU" || (p.name.starts_with("NVIDIA")&&nvidia_detected) || (p.name.starts_with("AMD")&&amd_detected) || (p.name.starts_with("Intel")&&intel_detected)))
         .map(|(i,p)|{
             // A profile is removable only when its complete declared package set
             // is installed. Runtime services and loaded modules are not proof
@@ -318,7 +321,7 @@ fn profiles_json_from(raw_text:&str,category:&str)->String {
         }).collect();
     format!("[{}]",rows.join(","))
 }
-fn profiles_json(category:&str)->String { profiles_json_from(&get_lspci(),category) }
+fn profiles_json(category:&str)->String { let raw=get_lspci();let devices=hardware_json_from(&raw);profiles_json_from(&raw,category,&devices) }
 fn privileged(args:&[&str],input:Option<&str>)->Result<String,String>{
     let mut cmd=if std::env::var_os("FLATPAK_ID").is_some(){let mut c=Command::new("flatpak-spawn");c.args(["--host","pkexec"]);c.args(args);c}else{let mut c=Command::new("pkexec");c.args(args);c};
     if input.is_some(){cmd.stdin(Stdio::piped());}cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
