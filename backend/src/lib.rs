@@ -1023,7 +1023,11 @@ fn verify_backup(candidate: &Path) -> Result<Vec<String>, String> {
     if packages.iter().any(|name| !valid_package_name(name)) {
         return Err("Backup contains an invalid package name".into());
     }
+    let installed = installed_packages();
     for package in &packages {
+        if installed.contains(package) {
+            continue;
+        }
         let info = host_command("pacman", &["-Si", package]);
         if !info.status.success() {
             return Err(format!("Package {package} is unavailable in the configured repositories; no packages were restored"));
