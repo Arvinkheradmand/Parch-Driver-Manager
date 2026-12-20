@@ -1,51 +1,60 @@
 # Parch Driver Manager 2
 
-Native driver-management application for Parch Linux and compatible Arch-based systems. The interface is C++20/GTK4/Libadwaita; hardware discovery, package operations and backup handling live in a small Rust static library. The application has no Python runtime dependency and the Rust core has no third-party crate dependencies.
+Native driver-management application for Parch Linux and compatible Arch-based systems. The desktop interface is C++20 with GTK4/Libadwaita; hardware discovery, package operations, module management and backup handling live in a Rust static library. The native source contains no Python runtime or Python implementation.
 
-## Preserved application areas
+## Application areas
 
 - GPU, Network, Audio and Bluetooth hardware discovery and driver profiles
-- Install/remove driver profiles, enable/disable kernel modules and confirmation prompts
-- Hardware and operating-system information
-- Driver package backups, restore and delete
-- Activity log, progress feedback and background execution for privileged operations
+- Install/remove driver profiles and enable/disable kernel modules
+- Hardware, operating-system, kernel, session, CPU, memory and architecture information
+- Driver package backups, restore and guarded deletion
+- Persistent activity log, progress feedback and background execution
 - English/Persian interface direction and persistent language preference
 - Light, dark and system theme preferences
-- Responsive Libadwaita split view and the existing Adwaita visual language
+- Responsive Libadwaita split view and Adwaita visual language
+
+## NVIDIA support
+
+The NVIDIA profiles cover:
+
+- Prebuilt proprietary module for the standard \`linux\` kernel
+- Prebuilt open module for supported GPUs on the standard \`linux\` kernel
+- Prebuilt proprietary module for \`linux-lts\`
+- Proprietary DKMS
+- Open DKMS for supported Turing-generation and newer GPUs
+- Legacy 390xx DKMS where the configured repositories/AUR helper provide it
+
+Before installing an NVIDIA profile, the backend verifies that an NVIDIA GPU is detected and that Secure Boot is verifiably disabled. An enabled or unreadable Secure Boot state is treated as unsafe; module signing and key enrollment are not automated. Prebuilt profiles are restricted to their matching running kernel. DKMS profiles require headers matching the active kernel; unknown/custom kernel layouts are not guessed.
+
+On hybrid Intel/AMD + NVIDIA systems, the PRIME helper is added. NVIDIA configuration stages a Nouveau blacklist and \`nvidia_drm modeset=1\`, then regenerates the initramfs. The recovery action checks the installed branch, rebuilds DKMS modules, refreshes \`depmod\`, regenerates the initramfs and attempts to load NVIDIA modules. It does not forcibly unload Nouveau or reboot the machine.
+
+## Privilege and package handling
+
+- Privileged operations use fixed executable paths and argument arrays; no user-supplied shell command is evaluated.
+- \`PARCH_DM_BACKEND\` accepts \`pkexec\` (default), \`sudo\`, \`doas\`, or \`none\`. The \`none\` mode is accepted only when the process is already root.
+- Packages in configured pacman repositories are installed through pacman. AUR-only packages require \`paru\` or \`yay\` on the host.
+- Driver backups are canonicalized against the configured backup directory, package names are validated against known profiles, and symbolic links are not followed when calculating backup size.
+- Long-running operations use a managed worker thread; application shutdown joins the worker instead of leaving a detached thread accessing application state.
 
 ## Runtime and packaging
 
-For users, prefer the Flatpak or AppImage release. Flatpak supplies the GTK4/Libadwaita runtime; AppImage bundles the GTK dependency closure. Neither requires the user to install a compiler, Rust, Python, GTK development headers or JSON-GLib development files. Driver changes still require the host's `pacman`, kernel tools and PolicyKit authentication, because those are host-system operations rather than application libraries.
+The application targets Arch-based systems using pacman. Host package databases, kernel modules, initramfs tools and PolicyKit remain host responsibilities. Flatpak host integration uses \`flatpak-spawn --host\`; a sandbox cannot independently manage the host kernel.
 
-Flatpak's host integration is intentionally narrow at the command layer: the Rust core invokes fixed host commands and never evaluates user-provided shell strings. The application requests host read access for hardware discovery and delegates package/module changes to `pkexec`.
+### Native development build
 
-### Flatpak
+Requirements: Rust/Cargo, CMake, a C++20 compiler, GTK4, Libadwaita and JSON-GLib development files.
 
-```bash
-flatpak install flathub org.gnome.Platform//48 org.gnome.Sdk//48 org.freedesktop.Sdk.Extension.rust-stable//24.08
-flatpak-builder --user --install --force-clean --repo=/tmp/pdm-repo /tmp/pdm-build packaging/com.parchlinux.DriverManager.yml
-```
-
-### Native development build (Arch-based)
-
-```bash
-sudo pacman -S --needed base-devel cmake cargo gtk4 libadwaita json-glib
+\`\`\`sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
 sudo cmake --install build
-```
+\`\`\`
 
-### Tests
+The installed application does not require Python, Rust/Cargo or development headers at runtime.
 
-```bash
-cargo test --manifest-path backend/Cargo.toml --offline
-```
+## Verification status
 
-## Notes
-
-- The app uses `pkexec` for privileged changes. It does not silently fall back to passwordless `sudo` or run package operations as root without an authorization prompt.
-- Package profiles are for Arch-based distributions using pacman. Other distributions are detected for display where possible, but their package-management commands are not interchangeable.
-- Driver installation can change kernel modules and initramfs. Review the confirmation prompt and keep a working recovery path before changing graphics drivers.
+This branch is being updated in source-authoring mode. No tests, build, package build, or GitHub Actions workflow have been run as part of these changes. Runtime performance and resource usage have not been benchmarked yet; native implementation alone is not a substitute for measurement.
 
 ## License
 
