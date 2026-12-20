@@ -40,6 +40,7 @@ struct AppState {
     std::deque<PackageTask> package_queue;
     bool database_update_running{};
     bool refresh_running{};
+    bool refresh_pending{};
     guint pulse_id{};
     std::string logs;
 };
@@ -1010,8 +1011,10 @@ void refresh_all_with(char* snapshot_raw) {
     }
 }
 void refresh_all() {
-    if(state.refresh_running || !state.stack || !state.window) return;
+    if(!state.stack || !state.window) return;
+    if(state.refresh_running) { state.refresh_pending=true; return; }
     state.refresh_running=true;
+    state.refresh_pending=false;
     set_busy(true);
     g_application_hold(G_APPLICATION(state.app));
     std::thread([]() {
@@ -1026,8 +1029,11 @@ void refresh_all() {
             } else {
                 if(result->snapshot) pdm_free_string(result->snapshot);
             }
+            const bool refresh_again=state.refresh_pending;
+            state.refresh_pending=false;
             delete result;
             set_busy(false);
+            if(refresh_again && state.window && state.stack) refresh_all();
             g_application_release(G_APPLICATION(state.app));
             return G_SOURCE_REMOVE;
         },result);
