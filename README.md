@@ -15,7 +15,7 @@ Native driver-management application for Parch Linux and compatible Arch-based s
 
 ## Runtime and packaging
 
-For users, prefer the Flatpak or AppImage release. Flatpak supplies the GTK4/Libadwaita runtime; AppImage bundles the GTK dependency closure. Neither requires the user to install a compiler, Rust, Python, GTK development headers or JSON-GLib development files. Driver changes still require the host's `pacman`, kernel tools and PolicyKit authentication, because those are host-system operations rather than application libraries.
+For users, prefer the Flatpak or AppImage release. Flatpak supplies the GTK4/Libadwaita runtime; AppImage bundles the GTK dependency closure. Neither requires the user to install a compiler, Rust, Python, GTK development headers or JSON-GLib development files. Driver changes still require the host's `pacman`, kernel tools and PolicyKit authentication, because those are host-system operations rather than application libraries. Hardware discovery also uses host `pciutils` (`lspci`) and `usbutils` (`lsusb`); `rfkill` is optional and adds radio-block status.
 
 Flatpak's host integration is intentionally narrow at the command layer: the Rust core invokes fixed host commands and never evaluates user-provided shell strings. The application requests host read access for hardware discovery and delegates package/module changes to `pkexec`.
 
