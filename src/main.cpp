@@ -518,6 +518,18 @@ void all_devices_page(JsonObject* root) {
     gtk_stack_add_named(state.stack,scroll,"All Devices");
 }
 
+void confirm_dkms_rebuild() {
+    if(state.busy || !state.window) return;
+    GtkWidget* dialog=gtk_message_dialog_new(GTK_WINDOW(state.window),GTK_DIALOG_MODAL,GTK_MESSAGE_WARNING,GTK_BUTTONS_NONE,"%s",_("Rebuild DKMS modules?"));
+    gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),"%s",_("DKMS will rebuild registered third-party kernel modules for the currently running kernel. Matching kernel headers are required."));
+    gtk_dialog_add_buttons(GTK_DIALOG(dialog),_("Cancel"),GTK_RESPONSE_CANCEL,_("Rebuild"),GTK_RESPONSE_ACCEPT,nullptr);
+    g_signal_connect(dialog,"response",G_CALLBACK(+[](GtkDialog* dialog,int response,gpointer){
+        if(response==GTK_RESPONSE_ACCEPT) run_async([](){return pdm_dkms_rebuild_json();},_("DKMS: "),true);
+        gtk_window_destroy(GTK_WINDOW(dialog));
+    }),nullptr);
+    gtk_window_present(GTK_WINDOW(dialog));
+}
+
 void kernel_page(JsonObject* root) {
     GtkWidget* scroll=page_shell();
     GtkWidget* box=GTK_WIDGET(g_object_get_data(G_OBJECT(scroll),"page-box"));
@@ -536,6 +548,30 @@ void kernel_page(JsonObject* root) {
         member(kernel,"dkms_installed","false")=="true");
     const std::string dkms=member(kernel,"dkms_status","");
     if(!dkms.empty()) add_info_row(runtime,_("DKMS Status"),dkms);
+    GtkWidget* actions=gtk_flow_box_new();
+    gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(actions),GTK_SELECTION_NONE);
+    gtk_flow_box_set_min_children_per_line(GTK_FLOW_BOX(actions),1);
+    gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(actions),2);
+    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(actions),8);
+    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(actions),8);
+    if(member(kernel,"headers_available","false")!="true") {
+        const std::string headers=member(kernel,"headers_package","linux-headers");
+        GtkWidget* install_headers=gtk_button_new_with_label(_("Install matching kernel headers"));
+        g_signal_connect(install_headers,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){confirm_package_action(static_cast<const char*>(data));}),g_strdup(headers.c_str()));
+        g_object_set_data_full(G_OBJECT(install_headers),"package-name",g_strdup(headers.c_str()),g_free);
+        gtk_flow_box_append(GTK_FLOW_BOX(actions),install_headers);
+    }
+    if(member(kernel,"dkms_installed","false")!="true") {
+        GtkWidget* install_dkms=gtk_button_new_with_label(_("Install DKMS"));
+        g_signal_connect(install_dkms,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){confirm_package_action("dkms");}),nullptr);
+        gtk_flow_box_append(GTK_FLOW_BOX(actions),install_dkms);
+    } else if(member(kernel,"headers_available","false")=="true") {
+        GtkWidget* rebuild=gtk_button_new_with_label(_("Rebuild DKMS modules"));
+        gtk_widget_add_css_class(rebuild,"suggested-action");
+        g_signal_connect(rebuild,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){confirm_dkms_rebuild();}),nullptr);
+        gtk_flow_box_append(GTK_FLOW_BOX(actions),rebuild);
+    }
+    if(gtk_widget_get_first_child(actions)) gtk_box_append(GTK_BOX(box),actions);
     gtk_box_append(GTK_BOX(box),runtime);
 
     auto add_package_group=[&](const char* title,const char* key,const char* empty_text) {
