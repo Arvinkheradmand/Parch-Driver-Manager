@@ -1071,7 +1071,8 @@ void info_page(JsonObject* root){
         GtkWidget* features=adw_preferences_group_new();
         adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(features),_("Platform Features"));
         add_info_row(features,_("Hybrid Graphics"),member(sys,"hybrid_graphics")=="true"?_("Enabled"):_("Disabled"));
-        add_info_row(features,_("Secure Boot"),member(sys,"secure_boot")=="true"?_("Enabled"):_("Disabled"));
+        const bool secure_boot_available=member(sys,"secure_boot_available","false")=="true";
+        add_info_row(features,_("Secure Boot"),!secure_boot_available?_("Unknown / not supported"):(member(sys,"secure_boot")=="true"?_("Enabled"):_("Disabled")));
         gtk_box_append(GTK_BOX(box),features);
     }
     gtk_stack_add_named(state.stack,scroll,"System Info");
