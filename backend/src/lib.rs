@@ -971,6 +971,10 @@ fn resolve_backup_packages(packages: &[String]) -> Result<Vec<String>, String> {
     if packages.is_empty() {
         return Ok(Vec::new());
     }
+    let installed = installed_packages();
+    if packages.iter().all(|package| installed.contains(package)) {
+        return Ok(Vec::new());
+    }
     let mut args = vec!["-Sp", "--needed", "--print-format", "%n"];
     args.extend(packages.iter().map(String::as_str));
     let output = host_command("pacman", &args);
@@ -991,7 +995,7 @@ fn resolve_backup_packages(packages: &[String]) -> Result<Vec<String>, String> {
     resolved.sort();
     resolved.dedup();
     if resolved.is_empty() {
-        return Err("The package manager returned an empty backup restore plan".into());
+        return Err("The package manager returned an empty backup restore plan although some backup packages are missing".into());
     }
     Ok(resolved)
 }
@@ -1069,6 +1073,9 @@ fn backup_restore_commit(path: &str, token: &str) -> String {
     };
     if packages != plan.targets || resolved != plan.resolved {
         return result(false, "The backup restore transaction changed after review. Nothing was changed; review the new plan");
+    }
+    if packages.iter().all(|package| installed_packages().contains(package)) {
+        return result(true, "All driver packages from this backup are already installed; no changes were needed");
     }
     let mut args = vec!["/usr/bin/pacman", "-S", "--needed", "--noconfirm"];
     args.extend(packages.iter().map(String::as_str));
