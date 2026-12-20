@@ -23,7 +23,7 @@ const PROFILES: &[Profile] = &[
     Profile{name:"NVIDIA Proprietary DKMS",description:"Proprietary NVIDIA kernel driver for supported GPUs; requires matching kernel headers",category:"GPU",packages:&["nvidia-dkms","nvidia-utils","nvidia-settings"],module:"nvidia"},
     Profile{name:"NVIDIA Legacy 390xx",description:"Legacy driver branch for older NVIDIA GPUs; compatibility depends on the kernel and repositories",category:"GPU",packages:&["nvidia-390xx-dkms","nvidia-390xx-utils"],module:"nvidia"},
     Profile{name:"NVIDIA Legacy 470xx",description:"Legacy driver branch for Kepler-generation NVIDIA GPUs; package availability depends on the configured AUR helper",category:"GPU",packages:&["nvidia-470xx-dkms","nvidia-470xx-utils"],module:"nvidia"},
-    Profile{name:"AMD Open Source",description:"Kernel AMDGPU driver with Mesa and Vulkan userspace support; legacy Radeon adapters are detected separately",category:"GPU",packages:&["mesa","vulkan-radeon"],module:"amdgpu"},
+    Profile{name:"AMD Open Source",description:"Kernel AMDGPU driver with Mesa and Vulkan userspace support; legacy Radeon adapters are detected separately",category:"GPU",packages:&["mesa","vulkan-radeon"],module:""},
     Profile{name:"Intel Open Source",description:"Kernel i915 or xe driver with Mesa and Vulkan userspace support; the active module is detected at runtime",category:"GPU",packages:&["mesa","vulkan-intel"],module:""},
     Profile{name:"NetworkManager + WPA supplicant",description:"NetworkManager, WPA supplicant Wi-Fi authentication and connection editor",category:"Network",packages:&["networkmanager","wpa_supplicant","nm-connection-editor"],module:""},
     Profile{name:"iwd + NetworkManager",description:"NetworkManager with iwd backend for Wi-Fi",category:"Network",packages:&["networkmanager","iwd"],module:""},
@@ -452,6 +452,27 @@ fn hardware_json()->String{hardware_json_from(&get_lspci())}
 fn gpu_json()->String{gpu_json_from(&get_lspci())}
 fn system_json()->String{system_json_from(&get_lspci())}
 fn snapshot()->String { let raw=cached_lspci();let devices=hardware_json_from(&raw);let gpu=gpu_json_from(&raw);let sys=system_json_from(&raw);let nvidia=nvidia_json_from(&raw);let services=services_json();let usb_count=devices.matches("\"category\":\"USB\"").count();format!("{{\"devices\":{},\"gpu\":{},\"system\":{},\"nvidia\":{},\"services\":{},\"usb\":{{\"count\":{}}}}}",devices,gpu,sys,nvidia,services,usb_count) }
+fn active_gpu_module(raw:&str,vendor:&str)->String{
+    let lines:Vec<&str>=raw.lines().collect();
+    for (index,line) in lines.iter().enumerate(){
+        let lower=line.to_ascii_lowercase();
+        let is_gpu=lower.contains("vga compatible controller")||lower.contains("3d controller")||lower.contains("display controller");
+        if !is_gpu{continue;}
+        let matches_vendor=match vendor{
+            "AMD"=>lower.contains("[1002:")||lower.contains("advanced micro devices")||lower.contains("radeon")||lower.contains("amd"),
+            "Intel"=>lower.contains("[8086:")||lower.contains("intel"),
+            _=>false,
+        };
+        if !matches_vendor{continue;}
+        let end=((index+1)..lines.len()).find(|next|!lines[*next].starts_with(' ')&&!lines[*next].starts_with('\t')).unwrap_or(lines.len());
+        for entry in &lines[index+1..end]{
+            if let Some(module)=entry.trim().strip_prefix("Kernel driver in use:"){
+                return module.trim().to_string();
+            }
+        }
+    }
+    String::new()
+}
 fn profiles_json(category:&str)->String {
     let raw=cached_lspci().to_ascii_lowercase();
     let installed=installed_packages();
@@ -488,12 +509,13 @@ fn profiles_json(category:&str)->String {
             } else { false };
             // Installation state is based on package ownership, never on a running service or attached hardware.
             let is_installed=all_packages_installed||key_installed;
-            let module_disabled=if p.module.is_empty(){false}else{
-                blacklist.lines().any(|line|line.trim()==format!("blacklist {}",p.module))
+            let module=if p.name.starts_with("AMD"){active_gpu_module(&raw,"AMD")}else if p.name.starts_with("Intel"){active_gpu_module(&raw,"Intel")}else{p.module.to_string()};
+            let module_disabled=if module.is_empty(){false}else{
+                blacklist.lines().any(|line|line.trim()==format!("blacklist {}",module))
             };
             let update_available=p.packages.iter().any(|package|updates.lines().any(|line|line.split_whitespace().next()==Some(*package)));
             format!("{{\"id\":{},\"category\":{},\"name\":{},\"description\":{},\"module\":{},\"packages\":[{}],\"installed\":{},\"module_disabled\":{},\"update_available\":{}}}",
-                i,quote(p.category),quote(p.name),quote(p.description),quote(p.module),packages_json(p.packages),is_installed,module_disabled,update_available)
+                i,quote(p.category),quote(p.name),quote(p.description),quote(&module),packages_json(p.packages),is_installed,module_disabled,update_available)
         }).collect();
     format!("[{}]",rows.join(","))
 }
@@ -680,11 +702,15 @@ fn operate(action:&str,id:usize)->String {
                 if let Err(error)=privileged(&args,None){return result(false,&error);}
             }
             if profile.name.starts_with("NVIDIA"){
-                if let Err(error)=remove_nvidia_configuration(){
-                    let suffix=if packages.is_empty(){" No driver packages had to be restored."}else if install_packages(&packages).is_ok(){" Driver packages were restored."}else{" WARNING: package rollback also failed; do not reboot until the NVIDIA configuration is repaired."};
-                    return result(false,&format!("NVIDIA boot configuration cleanup failed: {error}.{suffix}"));
+                let remaining=installed_packages();
+                let another_nvidia_profile=PROFILES.iter().enumerate().any(|(other_id,other)|other_id!=id&&other.category=="GPU"&&other.name.starts_with("NVIDIA")&&other.packages.iter().any(|package|remaining.contains(*package)));
+                if !another_nvidia_profile{
+                    if let Err(error)=remove_nvidia_configuration(){
+                        let suffix=if packages.is_empty(){" No driver packages had to be restored."}else if install_packages(&packages).is_ok(){" Driver packages were restored."}else{" WARNING: package rollback also failed; do not reboot until the NVIDIA configuration is repaired."};
+                        return result(false,&format!("NVIDIA boot configuration cleanup failed: {error}.{suffix}"));
+                    }
+                    if nvidia_prime_is_managed(){clear_nvidia_prime_managed();}
                 }
-                if nvidia_prime_is_managed(){clear_nvidia_prime_managed();}
             }
         }
         if profile.category=="Bluetooth"{
