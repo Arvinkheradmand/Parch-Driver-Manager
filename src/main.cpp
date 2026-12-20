@@ -10,7 +10,9 @@
 #include <string>
 #include <vector>
 #include <thread>
-#include <functional>\n#include <iomanip>\n#include <sstream>
+#include <functional>
+#include <iomanip>
+#include <sstream>
 
 namespace {
 constexpr const char* APP_ID = "com.parchlinux.DriverManager";
