@@ -817,11 +817,15 @@ fn operate(action:&str,id:usize)->String {
                 }
             }
         }
-        if profile.category=="Audio"&&profile.name=="PipeWire Audio"&&action!="remove"{
-            let output=host_command("systemctl",&["--user","enable","--now","pipewire.socket","pipewire-pulse.socket","wireplumber.service"]);
-            if !output.status.success(){
-                let message=String::from_utf8_lossy(&output.stderr).trim().to_string();
-                return result(false,&format!("PipeWire packages were installed, but the user audio services could not be enabled: {}",if message.is_empty(){"systemd user session is unavailable"}else{&message}));
+        if profile.category=="Audio"&&profile.name=="PipeWire Audio"{
+            if action!="remove"{
+                let output=host_command("systemctl",&["--user","enable","--now","pipewire.socket","pipewire-pulse.socket","wireplumber.service"]);
+                if !output.status.success(){
+                    let message=String::from_utf8_lossy(&output.stderr).trim().to_string();
+                    return result(false,&format!("PipeWire packages were installed, but the user audio services could not be enabled: {}",if message.is_empty(){"systemd user session is unavailable"}else{&message}));
+                }
+            }else if !installed_packages().contains("pipewire"){
+                let _=host_command("systemctl",&["--user","stop","wireplumber.service","pipewire-pulse.socket","pipewire.socket","pipewire-pulse.service","pipewire.service"]);
             }
         }
         if profile.category=="Bluetooth"{
