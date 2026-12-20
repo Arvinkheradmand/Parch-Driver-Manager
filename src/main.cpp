@@ -712,6 +712,7 @@ void profile_page(const char* category,const char* title,const char* description
             GtkWidget* row=adw_action_row_new();
             adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row),profile.name.c_str());
             std::string subtitle=profile.description+(profile.installed?std::string(" • ")+_("Installed"):"");
+            if(profile.source=="aur-review") subtitle+=" • "+std::string(_("AUR • manual PKGBUILD review required"));
             adw_action_row_set_subtitle(ADW_ACTION_ROW(row),subtitle.c_str());
             GtkWidget* actions=gtk_flow_box_new();
             gtk_widget_add_css_class(actions,"driver-actions");
@@ -739,6 +740,22 @@ void profile_page(const char* category,const char* title,const char* description
                 gtk_widget_add_css_class(remove,"pill");
                 g_signal_connect_data(remove,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){auto* selected=static_cast<Profile*>(data);confirm_action(GTK_WINDOW(state.window),_("Remove driver?"),_("This will remove the selected driver packages."),"remove",selected->id);}),new Profile(profile),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);
                 gtk_flow_box_append(GTK_FLOW_BOX(actions),remove);
+            }else if(profile.source=="aur-review"){
+                GtkWidget* review=gtk_button_new_with_label(_("Review AUR PKGBUILD"));
+                gtk_widget_add_css_class(review,"pill");
+                g_signal_connect_data(review,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){
+                    auto* selected=static_cast<Profile*>(data);
+                    if(selected->aur_package.empty()) return;
+                    gchar* escaped=g_uri_escape_string(selected->aur_package.c_str(),nullptr,TRUE);
+                    const std::string url="https://aur.archlinux.org/packages/"+(escaped?escaped:"");
+                    GError* error=nullptr;
+                    if(!g_app_info_launch_default_for_uri(url.c_str(),nullptr,&error)){
+                        toast(error?error->message:_("Unable to open the AUR package page."));
+                        if(error) g_error_free(error);
+                    }
+                    g_free(escaped);
+                }),new Profile(profile),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);
+                gtk_flow_box_append(GTK_FLOW_BOX(actions),review);
             }else{
                 GtkWidget* install=gtk_button_new_with_label(_("Install"));
                 gtk_widget_add_css_class(install,"suggested-action");
