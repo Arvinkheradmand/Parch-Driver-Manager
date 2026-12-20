@@ -415,7 +415,7 @@ mod tests {
 }
 
 #[cfg(test)]
-mod tests {
+mod validation_tests {
     use super::*;
 
     fn synthetic_database(entries: usize) -> String {
