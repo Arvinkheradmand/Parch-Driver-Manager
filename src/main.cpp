@@ -55,6 +55,8 @@ const char* resolve_icon_name(const char* requested,const char* fallback="image-
     if(!display) return nullptr;
     GtkIconTheme* theme=gtk_icon_theme_get_for_display(display);
     if(requested && gtk_icon_theme_has_icon(theme,requested)) return requested;
+    if(requested && g_str_equal(requested,"preferences-system-bluetooth-symbolic") &&
+       gtk_icon_theme_has_icon(theme,"bluetooth-symbolic")) return "bluetooth-symbolic";
     if(requested) g_warning("Parch Driver Manager: icon '%s' is not present in the active icon theme",requested);
     if(fallback && gtk_icon_theme_has_icon(theme,fallback)) return fallback;
     if(gtk_icon_theme_has_icon(theme,"image-missing-symbolic")) return "image-missing-symbolic";
@@ -228,8 +230,7 @@ void run_profile(const char* action,guint id,const std::string& token) {
 }
 void confirm_action(GtkWindow* parent,const char* title,const char* body,const char* action,guint id) {
     (void)parent;
-    if(state.package_transaction_running) { toast(_("Another package transaction is already running. Other parts of the application remain available.")); return; }
-    if(state.operation_planning) { toast(_("Another package plan is being prepared.")); return; }
+    if(state.operation_planning) { toast(_("A package plan is already being prepared. Other parts of the application remain available.")); return; }
     state.operation_planning=true;
     const std::string op=action;
     const std::string dialog_title=title;
@@ -295,8 +296,7 @@ void run_package_install(const std::string& package,const std::string& token) {
 }
 void confirm_package_action(const std::string& package) {
     if(!state.window) return;
-    if(state.package_transaction_running) { toast(_("Another package transaction is already running. Other parts of the application remain available.")); return; }
-    if(state.operation_planning) { toast(_("Another package plan is being prepared.")); return; }
+    if(state.operation_planning) { toast(_("A package plan is already being prepared. Other parts of the application remain available.")); return; }
     state.operation_planning=true;
     std::thread([package]() {
         char* raw=pdm_package_plan_json(package.c_str());
