@@ -191,7 +191,7 @@ fn nvidia_json_from(raw:&str)->String{
     let smi=host_command_timeout("nvidia-smi",&["--query-gpu=name,driver_version,pci.bus_id","--format=csv,noheader"],8);
     let smi_ok=smi.status.success();
     let smi_text=if smi_ok{output_text(&smi)}else{String::new()};
-    let smi_error=if smi_ok{String::new()}else{String::from_utf8_lossy(&smi.stderr).trim().to_owned()};
+    let smi_error=if smi_ok{String::new()}else{let value=String::from_utf8_lossy(&smi.stderr).trim().to_owned();if value.is_empty(){"nvidia-smi failed or timed out".into()}else{value}};
     let kernel=kernel_release();
     let headers=!kernel.is_empty()&&Path::new("/usr/lib/modules").join(&kernel).join("build").exists();
     let mode=fs::read_to_string("/sys/module/nvidia_drm/parameters/modeset").unwrap_or_default().trim().to_string();
@@ -438,6 +438,7 @@ fn nvidia_repair()->String{
     let smi=host_command_timeout("nvidia-smi",&[],8);
     if !smi.status.success(){
         let error=String::from_utf8_lossy(&smi.stderr).trim().to_string();
+        let error=if error.is_empty(){"nvidia-smi failed or timed out".to_string()}else{error};
         return result(false,&format!("Kernel modules were rebuilt and loaded, but nvidia-smi failed: {error}"));
     }
     result(true,"NVIDIA modules were rebuilt, the initramfs was updated, and nvidia-smi responded. Reboot if the desktop still uses the previous graphics stack.")
