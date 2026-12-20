@@ -194,6 +194,21 @@ void profile_page(const char* category,const char* title,const char* description
             gtk_box_append(GTK_BOX(box),status);
         }
     }
+    if(root&&std::string(category)=="GPU"){
+        JsonObject* gpu=json_object_get_object_member(root,"gpu");
+        const std::string vendor=member(gpu,"vendor","");
+        if(vendor.find("NVIDIA")!=std::string::npos){
+            GtkWidget* repair_group=adw_preferences_group_new();
+            adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(repair_group),_("NVIDIA Driver Recovery"));
+            adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(repair_group),_("Diagnose and repair DKMS, module dependencies, Nouveau conflicts and NVIDIA DRM modeset configuration."));
+            GtkWidget* repair=gtk_button_new_with_label(_("Repair NVIDIA driver"));
+            gtk_widget_add_css_class(repair,"suggested-action");
+            gtk_widget_add_css_class(repair,"pill");
+            g_signal_connect(repair,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){confirm_nvidia_repair();}),nullptr);
+            adw_preferences_group_add(ADW_PREFERENCES_GROUP(repair_group),repair);
+            gtk_box_append(GTK_BOX(box),repair_group);
+        }
+    }
     const auto count=std::count_if(state.profiles.begin(),state.profiles.end(),[&](const Profile& p){return p.category==category;});
     if(!count){
         GtkWidget* status=adw_status_page_new();
