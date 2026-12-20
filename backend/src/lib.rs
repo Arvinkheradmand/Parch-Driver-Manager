@@ -118,7 +118,7 @@ fn profiles_json(category:&str)->String {
             } else { package_installed };
             let module_active=!p.module.is_empty() && (
                 modules.lines().any(|line|line.split_whitespace().next()==Some(p.module))
-                || raw.contains(&format!("kernel driver in use: {}",p.module))
+                || raw.contains(format!("kernel driver in use: {}",p.module).as_str())
             );
             let service_active=(p.category=="Network"&&network_active)||(p.category=="Bluetooth"&&bluetooth_active);
             let adapter_active=p.category=="Bluetooth"&&bluetooth_adapter;
