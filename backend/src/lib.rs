@@ -506,9 +506,12 @@ fn active_gpu_module(raw:&str,vendor:&str,blacklist:&str)->String{
             return (*blocked).to_string();
         }
         if candidates.len()==1{fallback=candidates[0].to_string();}
-        else if vendor=="Intel"{
-            let preferred=if ["arc","dg1","dg2","meteor lake","alchemist","battlemage"].iter().any(|token|lower.contains(token)){"xe"}else{"i915"};
+        else if vendor=="AMD"{
+            if let Some(preferred)=candidates.first(){fallback=(*preferred).to_string();}
+        }else if vendor=="Intel"{
+            let preferred=if ["arc","dg1","dg2","meteor lake","lunar lake","panther lake","alchemist","battlemage"].iter().any(|token|lower.contains(token)){"xe"}else{"i915"};
             if candidates.contains(&preferred){fallback=preferred.to_string();}
+            else if let Some(available)=candidates.first(){fallback=(*available).to_string();}
         }
     }
     fallback
@@ -1000,26 +1003,18 @@ fn gpu_repair()->String{
             let active=block.lines().find_map(|entry|entry.trim().strip_prefix("Kernel driver in use:").map(str::trim)).unwrap_or("");
             let advertised=block.lines().find_map(|entry|entry.trim().strip_prefix("Kernel modules:").map(str::trim)).unwrap_or("");
             let chosen=if active=="amdgpu"||active=="radeon"{active}else{
-                let has_amdgpu=advertised.split(',').any(|module|module.trim()=="amdgpu");
-                let has_radeon=advertised.split(',').any(|module|module.trim()=="radeon");
-                if has_amdgpu&&!has_radeon{"amdgpu"}
-                else if has_radeon&&!has_amdgpu{"radeon"}
-                else{return result(false,"The AMD adapter does not report one unambiguous supported kernel module. No module was loaded.");}
+                let candidates:Vec<&str>=advertised.split(',').map(str::trim).filter(|module|*module=="amdgpu"||*module=="radeon").collect();
+                if let Some(candidate)=candidates.first(){*candidate}
+                else{return result(false,"The AMD adapter did not advertise a supported amdgpu or radeon kernel module. No module was loaded.");}
             };
             if !modules.contains(&chosen){modules.push(chosen);}
         }else if lower.contains("[8086:")||lower.contains("intel"){
             let active=block.lines().find_map(|entry|entry.trim().strip_prefix("Kernel driver in use:").map(str::trim)).unwrap_or("");
             let advertised=block.lines().find_map(|entry|entry.trim().strip_prefix("Kernel modules:").map(str::trim)).unwrap_or("");
-            let has_i915=advertised.split(',').any(|module|module.trim()=="i915");
-            let has_xe=advertised.split(',').any(|module|module.trim()=="xe");
-            let preferred=if active=="xe"||active=="i915"{active}
-                else if has_xe&&!has_i915{"xe"}
-                else if has_i915&&!has_xe{"i915"}
-                else if ["arc","dg1","dg2","meteor lake","lunar lake","panther lake","alchemist","battlemage"].iter().any(|token|lower.contains(token)){"xe"}
-                else{"i915"};
-            let fallback=if preferred=="xe"{"i915"}else{"xe"};
-            let chosen=if host_command("modinfo",&[preferred]).status.success(){preferred}else{fallback};
-            if !host_command("modinfo",&[chosen]).status.success(){return result(false,&format!("Neither supported Intel graphics module is available for this kernel (tried {preferred} and {fallback})."));}
+            let candidates:Vec<&str>=advertised.split(',').map(str::trim).filter(|module|*module=="i915"||*module=="xe").collect();
+            let preferred=if ["arc","dg1","dg2","meteor lake","lunar lake","panther lake","alchemist","battlemage"].iter().any(|token|lower.contains(token)){"xe"}else{"i915"};
+            let chosen=if active=="xe"||active=="i915"{active}else if candidates.contains(&preferred){preferred}else if let Some(candidate)=candidates.first(){*candidate}else{return result(false,"The Intel adapter did not advertise a supported i915 or xe kernel module. No module was loaded.");};
+            if !host_command("modinfo",&[chosen]).status.success(){return result(false,&format!("The selected Intel graphics module {chosen} is unavailable for this kernel."));}
             if !modules.contains(&chosen){modules.push(chosen);}
         }
     }
