@@ -1022,8 +1022,8 @@ fn gpu_repair()->String{
         if let Err(error)=privileged(&["/usr/bin/depmod","-a",&kernel],None){return result(false,&format!("Kernel module dependency refresh failed: {error}"));}
         for module in &modules{
             if !host_path_exists(&format!("/sys/module/{module}")){
-                if !host_command("modinfo",&[module]).status.success(){return result(false,&format!("The {module} kernel module is unavailable for the running kernel."));}
-                if let Err(error)=privileged(&["/usr/bin/modprobe",module],None){return result(false,&format!("Unable to load the {module} graphics module: {error}"));}
+                if !host_command("modinfo",&[module.as_str()]).status.success(){return result(false,&format!("The {module} kernel module is unavailable for the running kernel."));}
+                if let Err(error)=privileged(&["/usr/bin/modprobe",module.as_str()],None){return result(false,&format!("Unable to load the {module} graphics module: {error}"));}
             }
         }
     }
