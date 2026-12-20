@@ -9,6 +9,8 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+mod hardware;
+
 const BACKUP_PREFIX: &str = "parch-driver-backup-";
 
 #[derive(Clone)]
@@ -45,7 +47,7 @@ fn installed_packages()->HashSet<String> { let out=host_command("pacman", &["-Qq
 fn packages_json(pkgs:&[&str])->String { pkgs.iter().map(|p|quote(p)).collect::<Vec<_>>().join(",") }
 fn get_lspci()->String { command_text("lspci", &["-nnk"]) }
 fn device_category(line:&str)->&'static str { let s=line.to_ascii_lowercase(); if s.contains("vga compatible controller")||s.contains("3d controller")||s.contains("display controller"){"GPU"}else if s.contains("audio device")||s.contains("audio controller")||s.contains("multimedia audio"){"Audio"}else if s.contains("network controller")||s.contains("ethernet controller")||s.contains("wireless"){"Network"}else if s.contains("bluetooth"){"Bluetooth"}else{"Other"} }
-fn hardware_json_from(raw:&str)->String { let mut devices=Vec::new();let bt_service=host_command("systemctl", &["is-active","bluetooth"]).status.success();let rfkill=command_text("rfkill", &["list"]).to_ascii_lowercase();let bt_rfkill=if rfkill.contains("hard blocked: yes"){"hard-blocked"}else if rfkill.contains("soft blocked: yes"){"soft-blocked"}else{"unblocked"}; let mut current:Option<(String,String,String,String)>=None;
+fn legacy_hardware_json_from(raw:&str)->String { let mut devices=Vec::new();let bt_service=host_command("systemctl", &["is-active","bluetooth"]).status.success();let rfkill=command_text("rfkill", &["list"]).to_ascii_lowercase();let bt_rfkill=if rfkill.contains("hard blocked: yes"){"hard-blocked"}else if rfkill.contains("soft blocked: yes"){"soft-blocked"}else{"unblocked"}; let mut current:Option<(String,String,String,String)>=None;
     for line in raw.lines(){
         if !line.starts_with(' ') && !line.starts_with('\t') && !line.trim().is_empty(){
             if let Some((pci,name,cat,driver))=current.take(){devices.push(format!("{{\"pci\":{},\"name\":{},\"category\":{},\"driver\":{}{} }}",quote(&pci),quote(&name),quote(&cat),if driver.is_empty(){"null".into()}else{quote(&driver)},if cat=="Bluetooth"{format!(",\"service_active\":{},\"rfkill_status\":{}",bt_service,quote(bt_rfkill))}else{String::new()}));}
@@ -57,6 +59,12 @@ fn hardware_json_from(raw:&str)->String { let mut devices=Vec::new();let bt_serv
     let usb=command_text("lsusb", &[]); for line in usb.lines(){let l=line.to_ascii_lowercase();let cat=if l.contains("bluetooth"){"Bluetooth"}else if l.contains("wireless")||l.contains("wifi")||l.contains("wlan"){"Network"}else{continue};devices.push(format!("{{\"pci\":\"\",\"name\":{},\"category\":{},\"driver\":null{}}}",quote(line),quote(cat),if cat=="Bluetooth"{format!(",\"service_active\":{},\"rfkill_status\":{}",bt_service,quote(bt_rfkill))}else{String::new()}));}
     if !devices.iter().any(|d|d.contains("Bluetooth")) && fs::read_dir("/sys/class/bluetooth").map(|mut x|x.next().is_some()).unwrap_or(false){devices.push(format!("{{\"pci\":\"\",\"name\":{},\"category\":\"Bluetooth\",\"driver\":null,\"service_active\":{},\"rfkill_status\":{}}}",quote("Bluetooth Adapter"),bt_service,quote(bt_rfkill)));}
     format!("[{}]",devices.join(","))
+}
+fn hardware_json_from(raw:&str)->String {
+    if let Some(devices)=hardware::devices_json() {
+        if devices != "[]" { return devices; }
+    }
+    legacy_hardware_json_from(raw)
 }
 fn gpu_json_from(raw:&str)->String { let mut vendors=Vec::new();let mut models=Vec::new();
     for line in raw.lines(){let l=line.to_ascii_lowercase();if !(l.contains("vga compatible controller")||l.contains("3d controller")||l.contains("display controller")){continue;}
