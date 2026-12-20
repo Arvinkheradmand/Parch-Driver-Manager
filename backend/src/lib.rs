@@ -452,8 +452,9 @@ fn hardware_json()->String{hardware_json_from(&get_lspci())}
 fn gpu_json()->String{gpu_json_from(&get_lspci())}
 fn system_json()->String{system_json_from(&get_lspci())}
 fn snapshot()->String { let raw=cached_lspci();let devices=hardware_json_from(&raw);let gpu=gpu_json_from(&raw);let sys=system_json_from(&raw);let nvidia=nvidia_json_from(&raw);let services=services_json();let usb_count=devices.matches("\"category\":\"USB\"").count();format!("{{\"devices\":{},\"gpu\":{},\"system\":{},\"nvidia\":{},\"services\":{},\"usb\":{{\"count\":{}}}}}",devices,gpu,sys,nvidia,services,usb_count) }
-fn active_gpu_module(raw:&str,vendor:&str)->String{
+fn active_gpu_module(raw:&str,vendor:&str,blacklist:&str)->String{
     let lines:Vec<&str>=raw.lines().collect();
+    let mut fallback=String::new();
     for (index,line) in lines.iter().enumerate(){
         let lower=line.to_ascii_lowercase();
         let is_gpu=lower.contains("vga compatible controller")||lower.contains("3d controller")||lower.contains("display controller");
@@ -465,13 +466,22 @@ fn active_gpu_module(raw:&str,vendor:&str)->String{
         };
         if !matches_vendor{continue;}
         let end=((index+1)..lines.len()).find(|next|!lines[*next].starts_with(' ')&&!lines[*next].starts_with('\t')).unwrap_or(lines.len());
-        for entry in &lines[index+1..end]{
-            if let Some(module)=entry.trim().strip_prefix("Kernel driver in use:"){
-                return module.trim().to_string();
-            }
+        let block=&lines[index+1..end];
+        if let Some(module)=block.iter().find_map(|entry|entry.trim().strip_prefix("Kernel driver in use:").map(str::trim)){
+            return module.to_string();
+        }
+        let advertised=block.iter().find_map(|entry|entry.trim().strip_prefix("Kernel modules:").map(str::trim)).unwrap_or("");
+        let candidates:Vec<&str>=advertised.split(',').map(str::trim).filter(|module|match vendor{"AMD"=>*module=="amdgpu"||*module=="radeon","Intel"=>*module=="i915"||*module=="xe",_=>false}).collect();
+        if let Some(blocked)=candidates.iter().find(|module|blacklist.lines().any(|entry|entry.trim()==format!("blacklist {}",module))){
+            return (*blocked).to_string();
+        }
+        if candidates.len()==1{fallback=candidates[0].to_string();}
+        else if vendor=="Intel"{
+            let preferred=if ["arc","dg1","dg2","meteor lake","alchemist","battlemage"].iter().any(|token|lower.contains(token)){"xe"}else{"i915"};
+            if candidates.contains(&preferred){fallback=preferred.to_string();}
         }
     }
-    String::new()
+    fallback
 }
 fn profiles_json(category:&str)->String {
     let raw=cached_lspci().to_ascii_lowercase();
@@ -509,7 +519,7 @@ fn profiles_json(category:&str)->String {
             } else { false };
             // Installation state is based on package ownership, never on a running service or attached hardware.
             let is_installed=all_packages_installed||key_installed;
-            let module=if p.name.starts_with("AMD"){active_gpu_module(&raw,"AMD")}else if p.name.starts_with("Intel"){active_gpu_module(&raw,"Intel")}else{p.module.to_string()};
+            let module=if p.name.starts_with("AMD"){active_gpu_module(&raw,"AMD",&blacklist)}else if p.name.starts_with("Intel"){active_gpu_module(&raw,"Intel",&blacklist)}else{p.module.to_string()};
             let module_disabled=if module.is_empty(){false}else{
                 blacklist.lines().any(|line|line.trim()==format!("blacklist {}",module))
             };
