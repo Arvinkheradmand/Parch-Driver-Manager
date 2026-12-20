@@ -754,7 +754,7 @@ void profile_page(const char* category,const char* title,const char* description
                     auto* selected=static_cast<Profile*>(data);
                     if(selected->aur_package.empty()) return;
                     gchar* escaped=g_uri_escape_string(selected->aur_package.c_str(),nullptr,TRUE);
-                    const std::string url="https://aur.archlinux.org/packages/"+(escaped?escaped:"");
+                    const std::string url=std::string("https://aur.archlinux.org/packages/")+(escaped?escaped:"");
                     GError* error=nullptr;
                     if(!g_app_info_launch_default_for_uri(url.c_str(),nullptr,&error)){
                         toast(error?error->message:_("Unable to open the AUR package page."));
