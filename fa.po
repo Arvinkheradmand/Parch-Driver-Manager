@@ -1052,3 +1052,27 @@ msgstr "عملیات بسته در صف لغو شد"
 
 msgid "queued package operations cancelled"
 msgstr "عملیات‌های بسته در صف لغو شدند"
+
+msgid "Firmware package lookup"
+msgstr "جست‌وجوی بسته‌های میان‌افزار"
+
+msgid "The pacman file database identifies which repository packages provide missing firmware files."
+msgstr "پایگاه داده فایل‌های پکمن مشخص می‌کند کدام بسته‌های مخازن، فایل‌های میان‌افزارِ موجودنبودن را فراهم می‌کنند."
+
+msgid "Pacman file database"
+msgstr "پایگاه داده فایل‌های پکمن"
+
+msgid "Sync repository file lists without upgrading or installing packages."
+msgstr "فهرست فایل‌های مخازن را بدون ارتقا یا نصب بسته همگام‌سازی می‌کند."
+
+msgid "Sync pacman file databases?"
+msgstr "پایگاه داده فایل‌های پکمن همگام‌سازی شود؟"
+
+msgid "Only repository file lists are downloaded. No packages will be installed, upgraded or removed."
+msgstr "فقط فهرست فایل‌های مخازن دریافت می‌شود. هیچ بسته‌ای نصب، ارتقا یا حذف نخواهد شد."
+
+msgid "Sync file lists"
+msgstr "همگام‌سازی فهرست فایل‌ها"
+
+msgid "Synchronized: "
+msgstr "همگام‌سازی شد: "
