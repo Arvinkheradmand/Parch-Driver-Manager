@@ -745,11 +745,14 @@ fn operate(action:&str,id:usize)->String {
                 }
             }
         }else{
-            let mut packages:Vec<String>=profile.packages.iter().filter(|p|installed.contains(**p)).map(|p|(*p).to_string()).collect();
-            let remove_prime=profile.name.starts_with("NVIDIA")&&nvidia_prime_is_managed()&&installed.contains("nvidia-prime");
+            let owned=profile_owned_packages(id);
+            let mut packages:Vec<String>=profile.packages.iter().filter(|package|installed.contains(**package)&&owned.contains(**package)).map(|package|(*package).to_string()).collect();
+            let another_nvidia_profile_before=profile.name.starts_with("NVIDIA")&&PROFILES.iter().enumerate().any(|(other_id,other)|other_id!=id&&other.category=="GPU"&&other.name.starts_with("NVIDIA")&&other.packages.first().map(|driver_package|installed.contains(*driver_package)).unwrap_or(false));
+            let driver_package_owned=profile.packages.first().map(|driver_package|owned.contains(*driver_package)).unwrap_or(false);
+            let remove_prime=profile.name.starts_with("NVIDIA")&&driver_package_owned&&!another_nvidia_profile_before&&nvidia_prime_is_managed()&&installed.contains("nvidia-prime");
             if remove_prime{packages.push("nvidia-prime".into());}
             packages.sort_unstable();packages.dedup();
-            if profile.name.starts_with("NVIDIA")&&!executable_exists("mkinitcpio")&&!executable_exists("dracut"){
+            if profile.name.starts_with("NVIDIA")&&packages.iter().any(|package|profile.packages.first().map(|driver|package.as_str()==*driver).unwrap_or(false))&&!executable_exists("mkinitcpio")&&!executable_exists("dracut"){
                 return result(false,"Neither mkinitcpio nor dracut is available. NVIDIA packages were not removed because the initramfs cannot be updated safely.");
             }
             // Never remove packages still required by another declared profile.
@@ -757,12 +760,13 @@ fn operate(action:&str,id:usize)->String {
             packages.retain(|package|{
                 !PROFILES.iter().enumerate().any(|(other_id,other)|other_id!=id&&other.packages.contains(&package.as_str())&&other.packages.iter().any(|required|*required!=package.as_str()&&installed.contains(*required)))
             });
+            let driver_package_removed=profile.packages.first().map(|driver|packages.iter().any(|package|package.as_str()==*driver)).unwrap_or(false);
             if !packages.is_empty(){
                 let mut args=vec!["/usr/bin/pacman","-R","--noconfirm"];
-                args.extend(packages.iter().map(|p|p.as_str()));
+                args.extend(packages.iter().map(|package|package.as_str()));
                 if let Err(error)=privileged(&args,None){return result(false,&error);}
             }
-            if profile.name.starts_with("NVIDIA"){
+            if profile.name.starts_with("NVIDIA")&&driver_package_removed{
                 let remaining=installed_packages();
                 let another_nvidia_profile=PROFILES.iter().enumerate().any(|(other_id,other)|other_id!=id&&other.category=="GPU"&&other.name.starts_with("NVIDIA")&&other.packages.first().map(|driver_package|remaining.contains(*driver_package)).unwrap_or(false));
                 if !another_nvidia_profile{
@@ -772,6 +776,10 @@ fn operate(action:&str,id:usize)->String {
                     }
                     if nvidia_prime_is_managed(){clear_nvidia_prime_managed();}
                 }
+            }
+            let removed_profile_packages:Vec<String>=packages.iter().filter(|package|profile.packages.contains(&package.as_str())).cloned().collect();
+            if let Err(error)=remove_profile_owned_packages(id,&removed_profile_packages){
+                return result(false,&format!("Packages were removed, but the profile ownership record could not be updated: {error}"));
             }
         }
         if profile.category=="Network"&&action!="remove"{
