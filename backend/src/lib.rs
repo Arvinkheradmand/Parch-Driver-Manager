@@ -626,6 +626,16 @@ fn resolve_package_plan(action: &str, profile: &Profile) -> Result<(Vec<String>,
     if profile.name.starts_with("NVIDIA") && (action == "install" || action == "remove") {
         validate_nvidia_post_transaction(action)?;
     }
+    if action == "install" && profile.name.starts_with("NVIDIA") {
+        let alternatives = ["nvidia-dkms", "nvidia-open-dkms", "nvidia"];
+        let conflicting = alternatives.iter()
+            .filter(|package| !profile.packages.contains(*package) && installed.contains(**package))
+            .copied()
+            .collect::<Vec<_>>();
+        if !conflicting.is_empty() {
+            return Err(format!("Another NVIDIA kernel driver is already installed: {}. Remove or resolve the existing driver manually before installing this variant. No packages were changed.", conflicting.join(", ")));
+        }
+    }
     if action == "install" {
         ensure_no_pending_system_upgrade()?;
         let mut targets = profile.packages.iter().map(|package| (*package).to_owned()).collect::<Vec<_>>();
