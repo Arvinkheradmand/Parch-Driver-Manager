@@ -1074,7 +1074,8 @@ fn backup_restore_commit(path: &str, token: &str) -> String {
     if packages != plan.targets || resolved != plan.resolved {
         return result(false, "The backup restore transaction changed after review. Nothing was changed; review the new plan");
     }
-    if packages.iter().all(|package| installed_packages().contains(package)) {
+    let installed_before = installed_packages();
+    if packages.iter().all(|package| installed_before.contains(package)) {
         return result(true, "All driver packages from this backup are already installed; no changes were needed");
     }
     let mut args = vec!["/usr/bin/pacman", "-S", "--needed", "--noconfirm"];
