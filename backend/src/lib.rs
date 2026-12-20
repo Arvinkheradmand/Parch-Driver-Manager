@@ -159,23 +159,35 @@ fn hardware_json_from(raw:&str)->String {
     // a phone, storage device and keyboard can all be connected at once.
     let usb=command_text("lsusb",&[]);
     let usb_details=command_text("usb-devices",&[]);
-    let mut usb_drivers:HashMap<String,String>=HashMap::new();
+    let mut usb_metadata:HashMap<String,(Vec<String>,Vec<String>)>=HashMap::new();
     for block in usb_details.split("\n\n"){
         let mut vendor=String::new();
         let mut product=String::new();
-        let mut driver=String::new();
+        let mut drivers:Vec<String>=Vec::new();
+        let mut classes:Vec<String>=Vec::new();
         for line in block.lines(){
-            if let Some(value)=line.trim().strip_prefix("P:"){
+            let trimmed=line.trim();
+            if let Some(value)=trimmed.strip_prefix("P:"){
                 for field in value.split_whitespace(){
-                    if let Some(v)=field.strip_prefix("Vendor="){vendor=v.to_string();}
-                    if let Some(v)=field.strip_prefix("ProdID="){product=v.to_string();}
+                    if let Some(v)=field.strip_prefix("Vendor="){vendor=v.to_ascii_lowercase();}
+                    if let Some(v)=field.strip_prefix("ProdID="){product=v.to_ascii_lowercase();}
                 }
             }
-            if let Some(value)=line.split("Driver=").nth(1){driver=value.split_whitespace().next().unwrap_or("").to_string();}
+            if let Some(value)=trimmed.strip_prefix("I:"){
+                for field in value.split_whitespace(){
+                    if let Some(class)=field.strip_prefix("Cls="){
+                        let code=class.split('(').next().unwrap_or("").to_ascii_lowercase();
+                        if !code.is_empty()&&!classes.contains(&code){classes.push(code);}
+                    }
+                }
+            }
+            if let Some(value)=line.split("Driver=").nth(1){
+                let driver=value.split_whitespace().next().unwrap_or("").to_ascii_lowercase();
+                if !driver.is_empty()&&driver!="(none)"&&!drivers.contains(&driver){drivers.push(driver);}
+            }
         }
-        if !vendor.is_empty()&&!product.is_empty()&&!driver.is_empty(){usb_drivers.insert(format!("{}:{}",vendor,product),driver);}
+        if !vendor.is_empty()&&!product.is_empty(){usb_metadata.insert(format!("{}:{}",vendor,product),(drivers,classes));}
     }
-    let mut usb_seen=HashSet::new();
     for line in usb.lines(){
         let Some(id_pos)=line.find("ID ") else{continue;};
         let tail=&line[id_pos+3..];
@@ -184,22 +196,24 @@ fn hardware_json_from(raw:&str)->String {
         if !id.contains(':'){continue;}
         let product=fields.collect::<Vec<_>>().join(" ");
         let lower=product.to_ascii_lowercase();
-        let driver=usb_drivers.get(&id).cloned().unwrap_or_default();
+        let (drivers,classes)=usb_metadata.get(&id).cloned().unwrap_or_default();
+        let driver=drivers.join(", ");
         let driver_lower=driver.to_ascii_lowercase();
+        let has_class=|code:&str|classes.iter().any(|class|class==code);
         if lower.contains("root hub"){continue;}
         let (kind,icon)=if ["android","iphone","ipad","smartphone","mobile","mtp","ptp","galaxy","redmi","poco","oneplus","huawei mobile","honor","oppo","vivo","realme","pixel","xperia","nokia mobile","motorola mobile"].iter().any(|v|lower.contains(v))||driver_lower.contains("mtp"){
             ("Phone","phone-symbolic")
-        }else if ["mass storage","flash disk","usb drive","thumb drive","storage"].iter().any(|v|lower.contains(v))||driver_lower=="usb-storage"||driver_lower=="uas"{
+        }else if ["mass storage","flash disk","usb drive","thumb drive","storage"].iter().any(|v|lower.contains(v))||has_class("08")||driver_lower.contains("usb-storage")||driver_lower.contains("uas"){
             ("Storage","drive-removable-media-symbolic")
-        }else if lower.contains("keyboard")||lower.contains("mouse")||lower.contains("hid")||driver_lower=="usbhid"{
+        }else if lower.contains("keyboard")||lower.contains("mouse")||lower.contains("hid")||has_class("03")||driver_lower.contains("usbhid"){
             ("Input","input-keyboard-symbolic")
-        }else if lower.contains("webcam")||lower.contains("camera")||driver_lower=="uvcvideo"{
+        }else if lower.contains("webcam")||lower.contains("camera")||has_class("0e")||has_class("06")||driver_lower.contains("uvcvideo"){
             ("Camera","camera-web-symbolic")
-        }else if lower.contains("audio")||lower.contains("headset")||lower.contains("sound")||driver_lower=="snd-usb-audio"{
+        }else if lower.contains("audio")||lower.contains("headset")||lower.contains("sound")||has_class("01")||driver_lower.contains("snd-usb-audio"){
             ("Audio","audio-card-symbolic")
-        }else if lower.contains("bluetooth")||lower.contains("bt adapter")||driver_lower=="btusb"{
+        }else if lower.contains("bluetooth")||lower.contains("bt adapter")||has_class("e0")||driver_lower.contains("btusb"){
             ("Bluetooth","bluetooth-symbolic")
-        }else if lower.contains("wireless")||lower.contains("wifi")||lower.contains("wlan")||lower.contains("ethernet")||["r8152","rtl8xxxu","cdc_ether","rndis_host","asix","ax88179_178a"].iter().any(|v|driver_lower.contains(v)){
+        }else if lower.contains("wireless")||lower.contains("wifi")||lower.contains("wlan")||lower.contains("ethernet")||has_class("02")||has_class("0a")||["r8152","rtl8xxxu","cdc_ether","rndis_host","asix","ax88179_178a"].iter().any(|v|driver_lower.contains(v)){
             ("Network","network-wireless-symbolic")
         }else if lower.contains("printer"){
             ("Printer","printer-symbolic")
@@ -210,14 +224,12 @@ fn hardware_json_from(raw:&str)->String {
         }else{
             ("USB Device","drive-removable-media-symbolic")
         };
-        let key=format!("{}:{}",id,product);
-        if !usb_seen.insert(key){continue;}
         let parts:Vec<&str>=line.split_whitespace().collect();
         let bus=parts.get(1).copied().unwrap_or("");
         let device=parts.get(3).copied().unwrap_or("");
         let location=format!("Bus {} Device {}",bus.trim_end_matches(','),device.trim_end_matches(':'));
-        let modules=if driver.is_empty(){String::new()}else{format!("[{}]",quote(&driver))};
-        devices.push(format!("{{\"pci\":null,\"name\":{},\"category\":\"USB\",\"function_category\":{},\"driver\":{},\"modules\":{},\"bus\":\"usb\",\"device_type\":{},\"icon\":{},\"usb_id\":{},\"location\":{}}}",
+        let modules=drivers.iter().map(|module|quote(module)).collect::<Vec<_>>().join(",");
+        devices.push(format!("{{\"pci\":null,\"name\":{},\"category\":\"USB\",\"function_category\":{},\"driver\":{},\"modules\":[{}],\"bus\":\"usb\",\"device_type\":{},\"icon\":{},\"usb_id\":{},\"location\":{}}}",
             quote(if product.is_empty(){"USB device"}else{&product}),quote(match kind{"Bluetooth"=>"Bluetooth","Network"=>"Network","Audio"=>"Audio",_=>"USB"}),if driver.is_empty(){"null".into()}else{quote(&driver)},modules,
             quote(kind),quote(icon),quote(&id),quote(&location)));
         if kind=="Bluetooth"{existing_categories.insert("Bluetooth".into());}
