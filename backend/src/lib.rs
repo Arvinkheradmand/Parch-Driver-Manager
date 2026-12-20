@@ -848,28 +848,20 @@ fn operate(action: &str, id: usize, token: &str) -> String {
         }
         args.push("--noconfirm");
         args.extend(targets.iter().map(String::as_str));
-        let bluetooth_was_enabled = profile.category == "Bluetooth"
-            && host_command("systemctl", &["is-enabled", "bluetooth.service"]).status.success();
-        let bluetooth_was_active = profile.category == "Bluetooth"
-            && host_command("systemctl", &["is-active", "bluetooth.service"]).status.success();
-        if action == "remove" && profile.category == "Bluetooth" && (bluetooth_was_enabled || bluetooth_was_active) {
-            if let Err(error) = privileged(&["/usr/bin/systemctl", "disable", "--now", "bluetooth.service"], None) {
-                return result(false, &format!("Could not stop Bluetooth before package removal; no packages were removed: {error}"));
+        let service_states = if action == "remove" {
+            snapshot_profile_services(profile)
+        } else {
+            Vec::new()
+        };
+        if action == "remove" {
+            if let Err(error) = stop_profile_services(&service_states) {
+                return result(false, &format!("Could not stop profile services before package removal; no packages were removed: {error}"));
             }
         }
         if let Err(error) = privileged(&args, None) {
-            if action == "remove" && profile.category == "Bluetooth" {
-                let restore = if bluetooth_was_enabled && bluetooth_was_active {
-                    privileged(&["/usr/bin/systemctl", "enable", "--now", "bluetooth.service"], None)
-                } else if bluetooth_was_enabled {
-                    privileged(&["/usr/bin/systemctl", "enable", "bluetooth.service"], None)
-                } else if bluetooth_was_active {
-                    privileged(&["/usr/bin/systemctl", "start", "bluetooth.service"], None)
-                } else {
-                    Ok(String::new())
-                };
-                if let Err(restore_error) = restore {
-                    return result(false, &format!("Package removal failed: {error}. Restoring the previous Bluetooth service state also failed: {restore_error}"));
+            if action == "remove" {
+                if let Err(restore_error) = restore_profile_services(&service_states) {
+                    return result(false, &format!("Package removal failed: {error}. Restoring the previous service states also failed: {restore_error}"));
                 }
             }
             return result(false, &error);
@@ -883,9 +875,9 @@ fn operate(action: &str, id: usize, token: &str) -> String {
             return result(false, "Some selected packages are still installed; removal could not be verified.");
         }
 
-        if profile.category == "Bluetooth" && action == "install" {
-            if let Err(error) = privileged(&["/usr/bin/systemctl", "enable", "--now", "bluetooth.service"], None) {
-                return result(false, &format!("Packages were installed, but enabling bluetooth.service failed: {error}"));
+        if action == "install" {
+            if let Err(error) = activate_profile_services(profile) {
+                return result(false, &format!("Packages were installed and verified, but one or more profile services could not be activated: {error}"));
             }
         }
         if profile.name.starts_with("NVIDIA") {
