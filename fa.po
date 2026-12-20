@@ -707,3 +707,72 @@ msgstr "عملیات شروع شد."
 
 msgid "Ctrl + R  Refresh hardware\nCtrl + Q  Quit application\nF1 / Ctrl + ?  Show keyboard shortcuts"
 msgstr "Ctrl + R  تازه‌سازی سخت‌افزار\nCtrl + Q  خروج از برنامه\nF1 / Ctrl + ?  نمایش میانبرهای صفحه‌کلید"
+
+msgid "Graphics Stack Maintenance"
+msgstr "نگه‌داری پشتهٔ گرافیکی"
+
+msgid "Check and refresh the graphics driver stack for detected Intel, AMD and NVIDIA adapters. NVIDIA-specific checks are included when relevant."
+msgstr "بررسی و تازه‌سازی درایورهای گرافیکی Intel، AMD و NVIDIA؛ بررسی‌های ویژهٔ NVIDIA فقط در صورت وجود آن انجام می‌شوند."
+
+msgid "Diagnose and repair graphics stack"
+msgstr "عیب‌یابی و تعمیر پشتهٔ گرافیکی"
+
+msgid "Repair graphics stack?"
+msgstr "پشتهٔ گرافیکی تعمیر شود؟"
+
+msgid "This checks the detected GPU drivers and refreshes the relevant kernel modules. NVIDIA-specific DKMS, Secure Boot and PRIME checks are applied only when an NVIDIA adapter is present. A reboot is never triggered automatically."
+msgstr "این عملیات درایورهای گرافیک شناسایی‌شده را بررسی و ماژول‌های مرتبط کرنل را تازه‌سازی می‌کند. بررسی‌های DKMS، بوت امن و PRIME فقط هنگام وجود کارت NVIDIA انجام می‌شوند. سیستم به‌صورت خودکار راه‌اندازی مجدد نمی‌شود."
+
+msgid "Graphics repair: "
+msgstr "تعمیر گرافیک: "
+
+msgid "GPU Diagnostics"
+msgstr "عیب‌یابی GPU"
+
+msgid "Detected adapters"
+msgstr "آداپتورهای شناسایی‌شده"
+
+msgid "Kernel headers"
+msgstr "هدرهای کرنل"
+
+msgid "OpenGL"
+msgstr "OpenGL"
+
+msgid "Vulkan"
+msgstr "Vulkan"
+
+msgid "NVIDIA management status"
+msgstr "وضعیت مدیریت NVIDIA"
+
+msgid "NVIDIA module"
+msgstr "ماژول NVIDIA"
+
+msgid "Nouveau conflict"
+msgstr "تداخل Nouveau"
+
+msgid "DRM modeset"
+msgstr "تنظیم DRM modeset"
+
+msgid "Copy diagnostic report"
+msgstr "کپی گزارش عیب‌یابی"
+
+msgid "Copy Logs"
+msgstr "کپی گزارش‌ها"
+
+msgid "Logs copied to clipboard"
+msgstr "گزارش‌ها در کلیپ‌بورد کپی شدند"
+
+msgid "Connected USB Devices"
+msgstr "دستگاه‌های USB متصل‌شده"
+
+msgid "Phones, storage, input devices, cameras, audio devices, network adapters and other USB hardware."
+msgstr "گوشی‌ها، حافظه‌ها، دستگاه‌های ورودی، دوربین‌ها، دستگاه‌های صوتی، آداپتورهای شبکه و دیگر سخت‌افزارهای USB."
+
+msgid "No USB devices detected"
+msgstr "هیچ دستگاه USB شناسایی نشد"
+
+msgid "Connect a USB device and refresh hardware detection."
+msgstr "یک دستگاه USB وصل کنید و شناسایی سخت‌افزار را تازه‌سازی کنید."
+
+msgid "Packages: "
+msgstr "بسته‌ها: "
