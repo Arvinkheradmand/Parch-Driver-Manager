@@ -986,3 +986,21 @@ msgstr "درایورهای بلوتوث"
 
 msgid "Connected USB devices, phone file-transfer support and adapter driver management"
 msgstr "دستگاه‌های USB متصل، پشتیبانی انتقال فایل گوشی و مدیریت درایور آداپتورها."
+
+msgid "Install NetworkManager and iwd; existing Wi-Fi backend configuration is not overwritten"
+msgstr "NetworkManager و iwd را نصب می‌کند؛ پیکربندی فعلی Backend وای‌فای را تغییر نمی‌دهد."
+
+msgid "The AMD adapter does not report one unambiguous supported kernel module. No module was loaded."
+msgstr "ماژول کرنل مناسب برای این کارت AMD با اطمینان مشخص نشد؛ هیچ ماژولی بارگذاری نشد."
+
+msgid "Neither supported Intel graphics module is available for this kernel (tried xe and i915)."
+msgstr "هیچ‌کدام از ماژول‌های گرافیکی xe و i915 برای این کرنل در دسترس نیستند."
+
+msgid "PipeWire packages were installed, but the user audio services could not be enabled: systemd user session is unavailable"
+msgstr "بسته‌های PipeWire نصب شدند، اما سرویس‌های صوتی نشست کاربر فعال نشدند؛ نشست systemd کاربر در دسترس نیست."
+
+msgid "Network packages were installed, but NetworkManager could not be enabled"
+msgstr "بسته‌های شبکه نصب شدند، اما فعال‌سازی NetworkManager ممکن نشد."
+
+msgid "Network packages were installed, but iwd could not be enabled"
+msgstr "بسته‌های شبکه نصب شدند، اما فعال‌سازی iwd ممکن نشد."
