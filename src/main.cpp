@@ -540,6 +540,21 @@ void confirm_profile_service_action(const Profile& profile,bool enable) {
     gtk_window_present(GTK_WINDOW(dialog));
 }
 
+void confirm_file_database_sync() {
+    if(!state.window) return;
+    GtkWidget* dialog=gtk_message_dialog_new(GTK_WINDOW(state.window),GTK_DIALOG_DESTROY_WITH_PARENT,GTK_MESSAGE_QUESTION,GTK_BUTTONS_NONE,"%s",_("Sync pacman file databases?"));
+    gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),"%s",_("Only repository file lists are downloaded. No packages will be installed, upgraded or removed."));
+    gtk_dialog_add_buttons(GTK_DIALOG(dialog),_("Cancel"),GTK_RESPONSE_CANCEL,_("Sync file lists"),GTK_RESPONSE_ACCEPT,nullptr);
+    g_signal_connect(dialog,"response",G_CALLBACK(+[](GtkDialog* dialog,int response,gpointer){
+        if(response==GTK_RESPONSE_ACCEPT) {
+            run_async([](){return pdm_file_database_sync_json();},_("Synchronized: "),true,true);
+        }
+        gtk_window_destroy(GTK_WINDOW(dialog));
+    }),nullptr);
+    connect_cancel_on_close(dialog);
+    gtk_window_present(GTK_WINDOW(dialog));
+}
+
 void confirm_backup_restore(const std::string& path) {
     if(!state.window) return;
     if(state.operation_planning) {
@@ -1135,6 +1150,19 @@ void database_page() {
     adw_action_row_add_suffix(ADW_ACTION_ROW(update_row),update);
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(update_group),update_row);
     gtk_box_append(GTK_BOX(box),update_group);
+
+    GtkWidget* file_group=adw_preferences_group_new();
+    adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(file_group),_("Firmware package lookup"));
+    adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(file_group),_("The pacman file database identifies which repository packages provide missing firmware files."));
+    GtkWidget* file_row=adw_action_row_new();
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(file_row),_("Pacman file database"));
+    adw_action_row_set_subtitle(ADW_ACTION_ROW(file_row),_("Sync repository file lists without upgrading or installing packages."));
+    GtkWidget* sync_files=gtk_button_new_with_label(_("Sync file lists"));
+    gtk_widget_add_css_class(sync_files,"suggested-action");
+    g_signal_connect(sync_files,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){confirm_file_database_sync();}),nullptr);
+    adw_action_row_add_suffix(ADW_ACTION_ROW(file_row),sync_files);
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(file_group),file_row);
+    gtk_box_append(GTK_BOX(box),file_group);
 
     JsonNode* node=parse_json(pdm_database_status_json());
     JsonObject* root=node && JSON_NODE_HOLDS_OBJECT(node)?json_node_get_object(node):nullptr;
