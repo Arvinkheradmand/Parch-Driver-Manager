@@ -408,7 +408,7 @@ void show_device_details_async(std::string device_name,std::string modalias) {
                 GtkWidget* actions=gtk_flow_box_new();
                 gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(actions),GTK_SELECTION_NONE);
                 gtk_flow_box_set_min_children_per_line(GTK_FLOW_BOX(actions),1);
-                gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(actions),2);
+                gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(actions),3);
                 gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(actions),8);
                 gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(actions),8);
                 gtk_widget_set_margin_start(actions,12);
@@ -436,7 +436,7 @@ void confirm_backup(const char* action,const std::string& path){const bool resto
 GtkWidget* page_shell() {
     GtkWidget* scroll=gtk_scrolled_window_new();gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),GTK_POLICY_NEVER,GTK_POLICY_AUTOMATIC);
     GtkWidget* clamp=adw_clamp_new();adw_clamp_set_maximum_size(ADW_CLAMP(clamp),840);gtk_widget_set_margin_top(clamp,16);gtk_widget_set_margin_bottom(clamp,16);gtk_widget_set_margin_start(clamp,12);gtk_widget_set_margin_end(clamp,12);gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll),clamp);
-    GtkWidget* box=gtk_box_new(GTK_ORIENTATION_VERTICAL,18);gtk_widget_set_vexpand(box,FALSE);adw_clamp_set_child(ADW_CLAMP(clamp),box);g_object_set_data(G_OBJECT(scroll),"page-box",box);return scroll;
+    GtkWidget* box=gtk_box_new(GTK_ORIENTATION_VERTICAL,20);gtk_widget_set_vexpand(box,FALSE);adw_clamp_set_child(ADW_CLAMP(clamp),box);g_object_set_data(G_OBJECT(scroll),"page-box",box);return scroll;
 }
 GtkWidget* device_status_row(const std::string& title,const std::string& subtitle,bool ok=true,const std::string& modalias={}) {
     GtkWidget* row=adw_action_row_new();adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row),title.c_str());adw_action_row_set_subtitle(ADW_ACTION_ROW(row),subtitle.c_str());
@@ -531,17 +531,21 @@ void profile_page(const char* category,const char* title,const char* description
             gtk_widget_set_halign(actions,GTK_ALIGN_END);
             gtk_widget_set_valign(actions,GTK_ALIGN_CENTER);
             if(profile.installed){
-                GtkWidget* remove=gtk_button_new_with_label(_("Remove"));
-                gtk_widget_add_css_class(remove,"destructive-action");
-                gtk_widget_add_css_class(remove,"pill");
-                g_signal_connect_data(remove,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){auto* selected=static_cast<Profile*>(data);confirm_action(GTK_WINDOW(state.window),_("Remove driver?"),_("This will remove the selected driver packages."),"remove",selected->id);}),new Profile(profile),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);
-                gtk_flow_box_append(GTK_FLOW_BOX(actions),remove);
+                GtkWidget* installed_icon=themed_icon("emblem-ok-symbolic");
+                gtk_widget_add_css_class(installed_icon,"success-icon");
+                gtk_widget_set_valign(installed_icon,GTK_ALIGN_CENTER);
+                gtk_flow_box_append(GTK_FLOW_BOX(actions),installed_icon);
                 if(!profile.module.empty()){
                     GtkWidget* toggle=gtk_button_new_with_label(profile.module_disabled?_("Enable"):_("Disable"));
                     gtk_widget_add_css_class(toggle,"pill");
                     g_signal_connect_data(toggle,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){auto* selected=static_cast<Profile*>(data);const bool disabled=selected->module_disabled;confirm_action(GTK_WINDOW(state.window),disabled?_("Enable kernel module?"):_("Disable kernel module?"),disabled?_("The module blacklist entry will be removed and the module loaded."):_("The module will be blacklisted and unloaded."),disabled?"enable":"disable",selected->id);}),new Profile(profile),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);
                     gtk_flow_box_append(GTK_FLOW_BOX(actions),toggle);
                 }
+                GtkWidget* remove=gtk_button_new_with_label(_("Remove"));
+                gtk_widget_add_css_class(remove,"destructive-action");
+                gtk_widget_add_css_class(remove,"pill");
+                g_signal_connect_data(remove,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){auto* selected=static_cast<Profile*>(data);confirm_action(GTK_WINDOW(state.window),_("Remove driver?"),_("This will remove the selected driver packages."),"remove",selected->id);}),new Profile(profile),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);
+                gtk_flow_box_append(GTK_FLOW_BOX(actions),remove);
             }else{
                 GtkWidget* install=gtk_button_new_with_label(_("Install"));
                 gtk_widget_add_css_class(install,"suggested-action");
