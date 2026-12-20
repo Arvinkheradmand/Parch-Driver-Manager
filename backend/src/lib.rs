@@ -151,7 +151,13 @@ fn configure_nvidia()->Result<(),String>{
     let path="/etc/modprobe.d/parch-dm-nvidia.conf";
     let previous=fs::read_to_string(path).ok();
     let content="# Managed by Parch Driver Manager.\nblacklist nouveau\noptions nouveau modeset=0\noptions nvidia_drm modeset=1\n";
-    privileged(&["/usr/bin/tee",path],Some(content))?;
+    if let Err(error)=privileged(&["/usr/bin/tee",path],Some(content)){
+        match previous{
+            Some(old)=>{let _=privileged(&["/usr/bin/tee",path],Some(&old));}
+            None=>{let _=privileged(&["/usr/bin/rm","-f",path],None);}
+        }
+        return Err(error);
+    }
     if let Err(error)=rebuild_initramfs(){
         match previous{
             Some(old)=>{let _=privileged(&["/usr/bin/tee",path],Some(&old));}
