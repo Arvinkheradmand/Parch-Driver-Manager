@@ -180,8 +180,8 @@ fn hardware_json_from(raw:&str)->String {
         let bus=parts.get(1).copied().unwrap_or("");
         let device=parts.get(3).copied().unwrap_or("");
         let location=format!("Bus {} Device {}",bus.trim_end_matches(','),device.trim_end_matches(':'));
-        devices.push(format!("{{\"pci\":null,\"name\":{},\"category\":\"USB\",\"driver\":null,\"modules\":[],\"bus\":\"usb\",\"device_type\":{},\"icon\":{},\"usb_id\":{},\"location\":{}}}",
-            quote(if product.is_empty(){"USB device"}else{&product}),quote(kind),quote(icon),quote(id),quote(&location)));
+        devices.push(format!("{{\"pci\":null,\"name\":{},\"category\":\"USB\",\"function_category\":{},\"driver\":null,\"modules\":[],\"bus\":\"usb\",\"device_type\":{},\"icon\":{},\"usb_id\":{},\"location\":{}}}",
+            quote(if product.is_empty(){"USB device"}else{&product}),quote(match kind{"Bluetooth"=>"Bluetooth","Network"=>"Network","Audio"=>"Audio",_=>"USB"}),quote(kind),quote(icon),quote(id),quote(&location)));
     }
     if !existing_categories.contains("Bluetooth")&&fs::read_dir("/sys/class/bluetooth").map(|mut entries|entries.next().is_some()).unwrap_or(false){
         let modules=if bt_module{vec!["btusb".to_string()]}else{Vec::new()};
