@@ -1839,9 +1839,21 @@ fn verify_backup(candidate: &Path) -> Result<Vec<String>, String> {
 }
 
 fn backup_candidate_path(path: &str) -> Result<PathBuf, String> {
-    let root = backup_dir().canonicalize()
+    let root_path = backup_dir();
+    let root_metadata = fs::symlink_metadata(&root_path)
         .map_err(|error| format!("Backup directory is unavailable: {error}"))?;
-    let candidate = Path::new(path).canonicalize()
+    if !root_metadata.is_dir() || root_metadata.file_type().is_symlink() {
+        return Err("The backup root must be a real directory, not a symbolic link".into());
+    }
+    let supplied_path = Path::new(path);
+    let supplied_metadata = fs::symlink_metadata(supplied_path)
+        .map_err(|error| format!("Backup path is unavailable: {error}"))?;
+    if supplied_metadata.file_type().is_symlink() {
+        return Err("Symbolic links cannot be used as backup snapshots".into());
+    }
+    let root = root_path.canonicalize()
+        .map_err(|error| format!("Backup directory is unavailable: {error}"))?;
+    let candidate = supplied_path.canonicalize()
         .map_err(|error| format!("Backup path is unavailable: {error}"))?;
     if !candidate.starts_with(&root)
         || candidate.parent() != Some(root.as_path())
