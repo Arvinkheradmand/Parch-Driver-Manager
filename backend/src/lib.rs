@@ -316,7 +316,7 @@ fn nvidia_json_from(raw:&str)->String{
     let modinfo=command_text("modinfo",&["nvidia"]);
     let secure=secure_boot_state().map(|v|v.to_string()).unwrap_or_else(||"null".into());
     format!("{{\"detected\":{},\"nvidia_smi_available\":{},\"nvidia_smi\":{},\"nvidia_smi_error\":{},\"nvidia_module_loaded\":{},\"nouveau_module_loaded\":{},\"nvidia_drm_module_loaded\":{},\"nvidia_drm_modeset\":{},\"kernel\":{},\"kernel_headers_available\":{},\"secure_boot\":{},\"dkms_status\":{},\"modinfo\":{},\"prime_run_available\":{}}}",
-        detected,smi_ok,quote(&smi_text),quote(&smi_error),Path::new("/sys/module/nvidia").exists(),host_path_exists("/sys/module/nouveau"),host_path_exists("/sys/module/nvidia_drm"),quote(&mode),quote(&kernel),headers,secure,quote(&dkms),quote(&modinfo),executable_exists("prime-run"))
+        detected,smi_ok,quote(&smi_text),quote(&smi_error),host_path_exists("/sys/module/nvidia"),host_path_exists("/sys/module/nouveau"),host_path_exists("/sys/module/nvidia_drm"),quote(&mode),quote(&kernel),headers,secure,quote(&dkms),quote(&modinfo),executable_exists("prime-run"))
 }
 fn hardware_json()->String{hardware_json_from(&get_lspci())}
 fn gpu_json()->String{gpu_json_from(&get_lspci())}
@@ -550,11 +550,11 @@ fn nvidia_repair()->String{
     }
     if let Err(e)=privileged(&["/usr/bin/depmod","-a",&kernel],None){return result(false,&format!("depmod failed: {e}"));}
     if let Err(e)=configure_nvidia(){return result(false,&format!("NVIDIA boot configuration failed: {e}"));}
-    if Path::new("/sys/module/nouveau").exists(){
+    if host_path_exists("/sys/module/nouveau"){
         return result(true,"NVIDIA configuration and initramfs were updated. Nouveau is still loaded; reboot before checking NVIDIA.");
     }
     let drm_mode=host_read_text("/sys/module/nvidia_drm/parameters/modeset");
-    if Path::new("/sys/module/nvidia_drm").exists()&&!matches!(drm_mode.trim(),"Y"|"1"){
+    if host_path_exists("/sys/module/nvidia_drm")&&!matches!(drm_mode.trim(),"Y"|"1"){
         return result(true,"NVIDIA modules are loaded, but DRM modeset is still disabled in this session. Reboot to apply the new setting.");
     }
     if let Err(error)=privileged(&["/usr/bin/modprobe","-a","nvidia","nvidia_modeset","nvidia_uvm","nvidia_drm"],None){
