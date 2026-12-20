@@ -533,6 +533,12 @@ fn install_packages(packages:&[String])->Result<(),String>{
     Ok(())
 }
 
+fn rollback_new_packages(packages:&[String])->Result<(),String>{
+    if packages.is_empty(){return Ok(());}
+    let mut args=vec!["/usr/bin/pacman","-R","--noconfirm"];
+    args.extend(packages.iter().map(|package|package.as_str()));
+    privileged(&args,None).map(|_|())
+}
 fn result(ok:bool,message:&str)->String{format!("{{\"ok\":{},\"message\":{}}}",ok,quote(message))}
 fn operate(action:&str,id:usize)->String {
     if !matches!(action,"install"|"update"|"remove"|"disable"|"enable"){return result(false,"Unsupported driver operation.");}
@@ -562,6 +568,7 @@ fn operate(action:&str,id:usize)->String {
             }
             if action=="update"{packages.retain(|package|installed.contains(package));}
             else{packages.retain(|package|!installed.contains(package));}
+            let newly_installed=if action=="install"{packages.clone()}else{Vec::new()};
             if let Err(error)=install_packages(&packages){return result(false,&error);}
             if install_prime{let _=mark_nvidia_prime_managed();}
             if profile.name.starts_with("NVIDIA"){
@@ -572,11 +579,17 @@ fn operate(action:&str,id:usize)->String {
                     }
                     if !executable_exists("dkms"){return result(false,"The DKMS profile was installed, but the dkms command is unavailable.");}
                     if let Err(error)=privileged(&["/usr/bin/dkms","autoinstall","-k",&kernel],None){
-                        return result(false,&format!("Packages were installed, but the DKMS build failed: {error}"));
+                        let rollback=if action=="install"{rollback_new_packages(&newly_installed)}else{Ok(())};
+                        if install_prime{clear_nvidia_prime_managed();}
+                        let suffix=if action=="install"&&rollback.is_ok(){" Newly installed packages were rolled back."}else if action=="install"{" WARNING: automatic package rollback failed."}else{" Existing packages were retained."};
+                        return result(false,&format!("DKMS build failed: {error}.{suffix}"));
                     }
                 }
                 if let Err(error)=configure_nvidia(){
-                    return result(false,&format!("Packages were installed, but NVIDIA boot configuration failed: {error}"));
+                    let rollback=if action=="install"{rollback_new_packages(&newly_installed)}else{Ok(())};
+                    if install_prime{clear_nvidia_prime_managed();}
+                    let suffix=if action=="install"&&rollback.is_ok(){" Newly installed packages were rolled back."}else if action=="install"{" WARNING: automatic package rollback failed."}else{" Existing packages were retained."};
+                    return result(false,&format!("Graphics boot configuration failed: {error}.{suffix}"));
                 }
             }
         }else{
