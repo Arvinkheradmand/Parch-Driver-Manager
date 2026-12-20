@@ -116,27 +116,45 @@ fn profile_service_units(profile: &Profile, package_scope: &[String]) -> Vec<(&'
     units
 }
 
-fn service_is_enabled(unit: &str, user: bool) -> bool {
+fn query_service_state(unit: &str, user: bool, verb: &str) -> Result<String, String> {
     let output = if user {
-        host_command("systemctl", &["--user", "is-enabled", unit])
+        host_command("systemctl", &["--user", verb, unit])
     } else {
-        host_command("systemctl", &["is-enabled", unit])
+        host_command("systemctl", &[verb, unit])
     };
-    if !output.status.success() {
-        return false;
+    let state = output_text(&output);
+    let detail = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+    if detail.contains("Failed to connect to bus")
+        || detail.contains("System has not been booted with systemd")
+        || detail.contains("Access denied")
+        || detail.contains("Permission denied")
+    {
+        return Err(format!("Cannot inspect {} state for {}: {}", verb, unit, detail));
     }
-    matches!(
-        output_text(&output).as_str(),
-        "enabled" | "enabled-runtime" | "linked" | "linked-runtime" | "alias"
-    )
+    if state.is_empty() && !output.status.success() {
+        if detail.contains("could not be found") || detail.contains("not loaded") {
+            return Ok("not-found".into());
+        }
+        return Err(if detail.is_empty() {
+            format!("Cannot inspect {} state for {}", verb, unit)
+        } else {
+            format!("Cannot inspect {} state for {}: {}", verb, unit, detail)
+        });
+    }
+    Ok(state)
 }
 
-fn service_is_active(unit: &str, user: bool) -> bool {
-    if user {
-        host_command("systemctl", &["--user", "is-active", unit]).status.success()
-    } else {
-        host_command("systemctl", &["is-active", unit]).status.success()
-    }
+fn service_is_enabled(unit: &str, user: bool) -> Result<bool, String> {
+    let state = query_service_state(unit, user, "is-enabled")?;
+    Ok(matches!(
+        state.as_str(),
+        "enabled" | "enabled-runtime" | "linked" | "linked-runtime" | "alias"
+    ))
+}
+
+fn service_is_active(unit: &str, user: bool) -> Result<bool, String> {
+    let state = query_service_state(unit, user, "is-active")?;
+    Ok(matches!(state.as_str(), "active" | "activating" | "reloading"))
 }
 
 fn set_service_state(unit: &str, user: bool, action: &str, now: bool) -> Result<(), String> {
@@ -157,12 +175,14 @@ fn set_service_state(unit: &str, user: bool, action: &str, now: bool) -> Result<
     }
 }
 
-fn snapshot_profile_services(profile: &Profile, package_scope: &[String]) -> Vec<ServiceState> {
-    profile_service_units(profile, package_scope).into_iter().map(|(unit, user)| ServiceState {
-        unit,
-        user,
-        enabled: service_is_enabled(unit, user),
-        active: service_is_active(unit, user),
+fn snapshot_profile_services(profile: &Profile, package_scope: &[String]) -> Result<Vec<ServiceState>, String> {
+    profile_service_units(profile, package_scope).into_iter().map(|(unit, user)| {
+        Ok(ServiceState {
+            unit,
+            user,
+            enabled: service_is_enabled(unit, user)?,
+            active: service_is_active(unit, user)?,
+        })
     }).collect()
 }
 
@@ -940,7 +960,10 @@ fn operate(action: &str, id: usize, token: &str) -> String {
         }
         args.push("--noconfirm");
         args.extend(targets.iter().map(String::as_str));
-        let service_states = snapshot_profile_services(profile, &targets);
+        let service_states = match snapshot_profile_services(profile, &targets) {
+            Ok(states) => states,
+            Err(error) => return result(false, &format!("Could not safely inspect related service states; no package changes were made: {error}")),
+        };
         if action == "remove" {
             if let Err(error) = stop_profile_services(&service_states) {
                 return result(false, &format!("Could not stop profile services before package removal; no packages were removed: {error}"));
