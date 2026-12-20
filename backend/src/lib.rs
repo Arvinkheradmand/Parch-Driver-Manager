@@ -182,7 +182,7 @@ fn hardware_json_from(raw:&str)->String {
         let product=fields.collect::<Vec<_>>().join(" ");
         let lower=product.to_ascii_lowercase();
         if lower.contains("root hub"){continue;}
-        let (kind,icon)=if ["android","iphone","ipad","smartphone","mobile","mtp","ptp"].iter().any(|v|lower.contains(v)){
+        let (kind,icon)=if ["android","iphone","ipad","smartphone","mobile","mtp","ptp","galaxy","redmi","poco","oneplus","huawei mobile","honor","oppo","vivo","realme","pixel","xperia","nokia mobile","motorola mobile"].iter().any(|v|lower.contains(v)){
             ("Phone","phone-symbolic")
         }else if ["mass storage","flash disk","usb drive","thumb drive","storage"].iter().any(|v|lower.contains(v)){
             ("Storage","drive-removable-media-symbolic")
@@ -265,8 +265,9 @@ fn gpu_json_from(raw:&str)->String {
     let kernel=kernel_release();
     let headers=!kernel.is_empty()&&host_path_exists(&format!("/usr/lib/modules/{kernel}/build"));
     let secure=secure_boot_state().map(|v|v.to_string()).unwrap_or_else(||"null".into());
-    let opengl=if executable_exists("glxinfo"){output_text(&host_command_timeout("glxinfo",&["-B"],8))}else{String::new()};
-    let vulkan=if executable_exists("vulkaninfo"){output_text(&host_command_timeout("vulkaninfo",&["--summary"],8))}else{String::new()};
+    let has_display=std::env::var_os("DISPLAY").is_some()||std::env::var_os("WAYLAND_DISPLAY").is_some();
+    let opengl=if has_display&&executable_exists("glxinfo"){output_text(&host_command_timeout("glxinfo",&["-B"],3))}else{String::new()};
+    let vulkan=if executable_exists("vulkaninfo"){output_text(&host_command_timeout("vulkaninfo",&["--summary"],4))}else{String::new()};
     format!("{{\"vendor\":{},\"model\":{},\"vendors\":[{}],\"adapters\":[{}],\"kernel_headers_available\":{},\"secure_boot\":{},\"opengl\":{},\"vulkan\":{}}}",
         quote(&if vendors.is_empty(){"Unknown".into()}else{vendors.join(", ")}),quote(&models.join(", ")),
         vendors.iter().map(|v|quote(v)).collect::<Vec<_>>().join(","),adapters.join(","),headers,secure,quote(&opengl),quote(&vulkan))
@@ -451,10 +452,6 @@ fn profiles_json(category:&str)->String {
     let raw=cached_lspci().to_ascii_lowercase();
     let installed=installed_packages();
     let updates=command_text("pacman",&["-Qu"]);
-    let modules=command_text("lsmod",&[]);
-    let network_active=host_command("systemctl",&["is-active","NetworkManager"]).status.success();
-    let bluetooth_active=host_command("systemctl",&["is-active","bluetooth"]).status.success();
-    let bluetooth_adapter=fs::read_dir("/sys/class/bluetooth").map(|mut x|x.next().is_some()).unwrap_or(false);
     let blacklist=host_read_text("/etc/modprobe.d/parch-dm-blacklist.conf");
     let rows:Vec<String>=PROFILES.iter().enumerate()
         .filter(|(_,p)|(category=="ALL" || p.category==category) && (p.category!="GPU" || (p.name.starts_with("NVIDIA")&&(raw.contains("nvidia")||raw.contains("[10de:"))) || (p.name.starts_with("AMD")&&(raw.contains("amd")||raw.contains("ati")||raw.contains("radeon")||raw.contains("advanced micro devices")||raw.contains("[1002:"))) || (p.name.starts_with("Intel")&&(raw.contains("intel")||raw.contains("[8086:")))))
@@ -483,15 +480,7 @@ fn profiles_json(category:&str)->String {
             } else if p.name.starts_with("Intel") {
                 ["xf86-video-intel","vulkan-intel"].iter().any(|x|installed.contains(*x))
             } else { false };
-            let module_active=!p.module.is_empty() && (
-                modules.lines().any(|line|line.split_whitespace().next()==Some(p.module))
-                || raw.contains(format!("kernel driver in use: {}",p.module).as_str())
-            );
-            // Installation state must reflect package ownership, not hardware presence,
-            // a running service or a loaded kernel module. Shared Mesa is not an
-            // ownership marker for either vendor-specific graphics profile.
-            let _service_active=(p.category=="Network"&&network_active)||(p.category=="Bluetooth"&&bluetooth_active);
-            let _adapter_active=p.category=="Bluetooth"&&bluetooth_adapter;
+            // Installation state is based on package ownership, never on a running service or attached hardware.
             let is_installed=all_packages_installed||key_installed;
             let module_disabled=if p.module.is_empty(){false}else{
                 blacklist.lines().any(|line|line.trim()==format!("blacklist {}",p.module))
