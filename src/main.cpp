@@ -50,7 +50,61 @@ AppState state;
 GKeyFile* preferences=nullptr;
 std::string preference_path;
 std::string pref(const char* key,const char* fallback){GError* e=nullptr;gchar* v=preferences?g_key_file_get_string(preferences,"General",key,&e):nullptr;if(e)g_error_free(e);if(!v)return fallback;std::string out=v;g_free(v);return out;}
-void save_pref(const char* key,const char* value){if(!preferences)return;g_key_file_set_string(preferences,"General",key,value);gsize n=0;gchar* data=g_key_file_to_data(preferences,&n,nullptr);gchar* dir=g_path_get_dirname(preference_path.c_str());g_mkdir_with_parents(dir,0700);g_file_set_contents(preference_path.c_str(),data,static_cast<gssize>(n),nullptr);g_free(dir);g_free(data);}
+void persist_preferences() {
+    if(!preferences) return;
+    gsize length=0;
+    gchar* data=g_key_file_to_data(preferences,&length,nullptr);
+    gchar* directory=g_path_get_dirname(preference_path.c_str());
+    g_mkdir_with_parents(directory,0700);
+    g_file_set_contents(preference_path.c_str(),data,static_cast<gssize>(length),nullptr);
+    g_free(directory);
+    g_free(data);
+}
+void save_pref(const char* key,const char* value) {
+    if(!preferences) return;
+    g_key_file_set_string(preferences,"General",key,value);
+    persist_preferences();
+}
+void migrate_legacy_gsettings() {
+    if(!preferences) return;
+    GSettingsSchemaSource* source=g_settings_schema_source_get_default();
+    if(!source) return;
+    GSettingsSchema* schema=g_settings_schema_source_lookup(source,"com.parchlinux.driver-manager",TRUE);
+    if(!schema) return;
+    GSettings* settings=g_settings_new_full(schema,nullptr,nullptr);
+    bool changed=false;
+    const auto import_string=[&](const char* old_key,const char* new_key) {
+        if(g_key_file_has_key(preferences,"General",new_key,nullptr)) return;
+        GVariant* value=g_settings_get_user_value(settings,old_key);
+        if(!value) return;
+        g_key_file_set_string(preferences,"General",new_key,g_variant_get_string(value,nullptr));
+        g_variant_unref(value);
+        changed=true;
+    };
+    import_string("theme","theme");
+    import_string("language","language");
+    const auto import_integer=[&](const char* old_key,const char* new_key) {
+        if(g_key_file_has_key(preferences,"Window",new_key,nullptr)) return;
+        GVariant* value=g_settings_get_user_value(settings,old_key);
+        if(!value) return;
+        g_key_file_set_integer(preferences,"Window",new_key,g_variant_get_int32(value));
+        g_variant_unref(value);
+        changed=true;
+    };
+    import_integer("window-width","width");
+    import_integer("window-height","height");
+    if(!g_key_file_has_key(preferences,"Window","maximized",nullptr)) {
+        GVariant* value=g_settings_get_user_value(settings,"window-maximized");
+        if(value) {
+            g_key_file_set_boolean(preferences,"Window","maximized",g_variant_get_boolean(value));
+            g_variant_unref(value);
+            changed=true;
+        }
+    }
+    if(changed) persist_preferences();
+    g_object_unref(settings);
+    g_settings_schema_unref(schema);
+}
 void apply_theme(){const auto theme=pref("theme","auto");auto* manager=adw_style_manager_get_default();adw_style_manager_set_color_scheme(manager,theme=="dark"?ADW_COLOR_SCHEME_FORCE_DARK:theme=="light"?ADW_COLOR_SCHEME_FORCE_LIGHT:ADW_COLOR_SCHEME_DEFAULT);}
 void align_label_to_start(GtkWidget* widget){gtk_label_set_xalign(GTK_LABEL(widget),gtk_widget_get_direction(widget)==GTK_TEXT_DIR_RTL?1.0f:0.0f);}
 const char* resolve_icon_name(const char* requested,const char* fallback="image-missing-symbolic") {
@@ -1525,4 +1579,4 @@ void activate(GApplication* app,gpointer){if(state.window){gtk_window_present(GT
 }
 void apply_css(){GtkCssProvider* css=gtk_css_provider_new();gtk_css_provider_load_from_data(css,".navigation-sidebar row { min-height:48px; padding:6px 12px; border-radius:8px; margin:2px 6px; } .navigation-sidebar row label.title { font-weight:600; font-size:0.95em; } .navigation-sidebar row label.subtitle { font-size:0.8em; opacity:0.7; } .navigation-sidebar row image { opacity:0.85; } .success-icon { color:@success_color; } .warning-icon { color:@warning_color; } .error-icon { color:@error_color; } .card { background:@card_bg_color; border-radius:12px; padding:4px; border:1px solid @card_shade_color; } .status-badge { padding:2px 8px; border-radius:12px; font-size:0.8em; font-weight:600; } .pill { border-radius:9999px; padding:4px 16px; font-weight:600; } .driver-actions { min-width:0; } .driver-actions > flowboxchild { padding:0; }",-1);gtk_style_context_add_provider_for_display(gdk_display_get_default(),GTK_STYLE_PROVIDER(css),GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);g_object_unref(css);}
 }
-int main(int argc,char** argv){preferences=g_key_file_new();gchar* config=g_build_filename(g_get_user_config_dir(),"parch-driver-manager","settings.ini",nullptr);preference_path=config;g_free(config);g_key_file_load_from_file(preferences,preference_path.c_str(),G_KEY_FILE_KEEP_COMMENTS,nullptr);load_logs();const char* language_override=g_getenv("PARCH_DM_LANG");std::string language=language_override?std::string(language_override):pref("language","");if(language.empty()){const char* system_locale=g_getenv("LC_MESSAGES");if(!system_locale||!*system_locale)system_locale=g_getenv("LANG");language=system_locale?system_locale:"en";}if(language.rfind("fa",0)==0)language="fa";else if(language.rfind("ar",0)==0)language="ar";else if(language.rfind("he",0)==0)language="he";else if(language.rfind("ur",0)==0)language="ur";else language="en";g_setenv("LANGUAGE",language.c_str(),TRUE);const bool rtl=language=="fa"||language=="ar"||language=="he"||language=="ur";gtk_widget_set_default_direction(rtl?GTK_TEXT_DIR_RTL:GTK_TEXT_DIR_LTR);setlocale(LC_ALL,"");const char* locale_dir="/usr/share/locale";if(g_getenv("FLATPAK_ID"))locale_dir="/app/share/locale";else if(g_getenv("APPDIR")){static std::string path=std::string(g_getenv("APPDIR"))+"/usr/share/locale";locale_dir=path.c_str();}bindtextdomain("parch-driver-manager",locale_dir);bind_textdomain_codeset("parch-driver-manager","UTF-8");textdomain("parch-driver-manager");AdwApplication* app=ADW_APPLICATION(adw_application_new(APP_ID,G_APPLICATION_DEFAULT_FLAGS));state.app=GTK_APPLICATION(app);install_menu_actions(GTK_APPLICATION(app));static const char* quit_accels[]={"<primary>q",nullptr};gtk_application_set_accels_for_action(GTK_APPLICATION(app),"app.quit",quit_accels);static const char* shortcuts_accels[]={"<primary>question","F1",nullptr};gtk_application_set_accels_for_action(GTK_APPLICATION(app),"app.shortcuts",shortcuts_accels);g_signal_connect(app,"activate",G_CALLBACK(activate),nullptr);int status=g_application_run(G_APPLICATION(app),argc,argv);g_object_unref(app);g_key_file_unref(preferences);return status;}
+int main(int argc,char** argv){preferences=g_key_file_new();gchar* config=g_build_filename(g_get_user_config_dir(),"parch-driver-manager","settings.ini",nullptr);preference_path=config;g_free(config);g_key_file_load_from_file(preferences,preference_path.c_str(),G_KEY_FILE_KEEP_COMMENTS,nullptr);migrate_legacy_gsettings();load_logs();const char* language_override=g_getenv("PARCH_DM_LANG");std::string language=language_override?std::string(language_override):pref("language","");if(language.empty()){const char* system_locale=g_getenv("LC_MESSAGES");if(!system_locale||!*system_locale)system_locale=g_getenv("LANG");language=system_locale?system_locale:"en";}if(language.rfind("fa",0)==0)language="fa";else if(language.rfind("ar",0)==0)language="ar";else if(language.rfind("he",0)==0)language="he";else if(language.rfind("ur",0)==0)language="ur";else language="en";g_setenv("LANGUAGE",language.c_str(),TRUE);const bool rtl=language=="fa"||language=="ar"||language=="he"||language=="ur";gtk_widget_set_default_direction(rtl?GTK_TEXT_DIR_RTL:GTK_TEXT_DIR_LTR);setlocale(LC_ALL,"");const char* locale_dir="/usr/share/locale";if(g_getenv("FLATPAK_ID"))locale_dir="/app/share/locale";else if(g_getenv("APPDIR")){static std::string path=std::string(g_getenv("APPDIR"))+"/usr/share/locale";locale_dir=path.c_str();}bindtextdomain("parch-driver-manager",locale_dir);bind_textdomain_codeset("parch-driver-manager","UTF-8");textdomain("parch-driver-manager");AdwApplication* app=ADW_APPLICATION(adw_application_new(APP_ID,G_APPLICATION_DEFAULT_FLAGS));state.app=GTK_APPLICATION(app);install_menu_actions(GTK_APPLICATION(app));static const char* quit_accels[]={"<primary>q",nullptr};gtk_application_set_accels_for_action(GTK_APPLICATION(app),"app.quit",quit_accels);static const char* shortcuts_accels[]={"<primary>question","F1",nullptr};gtk_application_set_accels_for_action(GTK_APPLICATION(app),"app.shortcuts",shortcuts_accels);g_signal_connect(app,"activate",G_CALLBACK(activate),nullptr);int status=g_application_run(G_APPLICATION(app),argc,argv);g_object_unref(app);g_key_file_unref(preferences);return status;}
