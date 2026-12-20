@@ -413,7 +413,7 @@ fn privileged(args:&[&str],input:Option<&str>)->Result<String,String>{
     if output.status.success(){Ok(output_text(&output))}
     else{
         let message=String::from_utf8_lossy(&output.stderr).trim().to_string();
-        Err(if message.is_empty(){"Authentication cancelled or command failed".into()}else{message})
+        Err(if message.is_empty(){format!("{} exited with status {}",args[0],output.status)}else{message})
     }
 }
 fn install_packages(packages:&[String])->Result<(),String>{
