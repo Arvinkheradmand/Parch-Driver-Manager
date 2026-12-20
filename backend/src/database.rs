@@ -421,7 +421,8 @@ mod validation_tests {
     fn synthetic_database(entries: usize) -> String {
         (0..entries)
             .map(|index| format!("{index:04x}  Synthetic hardware entry with enough descriptive text to resemble an ID database record\\n"))
-            .collect()
+            .collect::<Vec<_>>()
+            .join("")
     }
 
     #[test]
