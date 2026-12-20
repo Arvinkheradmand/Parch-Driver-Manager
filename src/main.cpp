@@ -259,6 +259,7 @@ void confirm_action(GtkWindow* parent,const char* title,const char* body,const c
     (void)parent;
     if(state.operation_planning) { toast(_("A package plan is already being prepared. Other parts of the application remain available.")); return; }
     state.operation_planning=true;
+    g_application_hold(G_APPLICATION(state.app));
     const std::string op=action;
     const std::string dialog_title=title;
     const std::string dialog_body=body;
@@ -274,6 +275,7 @@ void confirm_action(GtkWindow* parent,const char* title,const char* body,const c
                 if(state.window && state.split) toast(_("Unable to prepare a safe package transaction."));
                 if(node) json_node_unref(node);
                 delete result;
+                g_application_release(G_APPLICATION(state.app));
                 return G_SOURCE_REMOVE;
             }
             JsonObject* object=json_node_get_object(node);
@@ -285,6 +287,7 @@ void confirm_action(GtkWindow* parent,const char* title,const char* body,const c
                 toast(std::string(_("Cannot continue: "))+message);
                 json_node_unref(node);
                 delete result;
+                g_application_release(G_APPLICATION(state.app));
                 return G_SOURCE_REMOVE;
             }
             std::string details;
@@ -314,6 +317,7 @@ void confirm_action(GtkWindow* parent,const char* title,const char* body,const c
             gtk_window_present(GTK_WINDOW(dialog));
             json_node_unref(node);
             delete result;
+            g_application_release(G_APPLICATION(state.app));
             return G_SOURCE_REMOVE;
         },result);
     }).detach();
@@ -325,6 +329,7 @@ void confirm_package_action(const std::string& package) {
     if(!state.window) return;
     if(state.operation_planning) { toast(_("A package plan is already being prepared. Other parts of the application remain available.")); return; }
     state.operation_planning=true;
+    g_application_hold(G_APPLICATION(state.app));
     std::thread([package]() {
         char* raw=pdm_package_plan_json(package.c_str());
         struct PackagePlanResult { char* raw; std::string package; };
@@ -337,6 +342,7 @@ void confirm_package_action(const std::string& package) {
                 if(state.window && state.split) toast(_("Unable to prepare a safe package transaction."));
                 if(node) json_node_unref(node);
                 delete result;
+                g_application_release(G_APPLICATION(state.app));
                 return G_SOURCE_REMOVE;
             }
             JsonObject* object=json_node_get_object(node);
@@ -348,6 +354,7 @@ void confirm_package_action(const std::string& package) {
                 toast(std::string(_("Cannot continue: "))+message);
                 json_node_unref(node);
                 delete result;
+                g_application_release(G_APPLICATION(state.app));
                 return G_SOURCE_REMOVE;
             }
             std::string details=std::string(_("The following packages will be installed:"));
@@ -371,6 +378,7 @@ void confirm_package_action(const std::string& package) {
             gtk_window_present(GTK_WINDOW(dialog));
             json_node_unref(node);
             delete result;
+            g_application_release(G_APPLICATION(state.app));
             return G_SOURCE_REMOVE;
         },result);
     }).detach();
@@ -378,6 +386,7 @@ void confirm_package_action(const std::string& package) {
 
 void show_device_details_async(std::string device_name,std::string modalias) {
     if(modalias.empty() || !state.window) return;
+    g_application_hold(G_APPLICATION(state.app));
     std::thread([device_name=std::move(device_name),modalias=std::move(modalias)]() {
         char* raw=pdm_device_details_json(modalias.c_str());
         struct DetailsResult { char* raw; std::string name,modalias; };
@@ -389,6 +398,7 @@ void show_device_details_async(std::string device_name,std::string modalias) {
                 if(state.window && state.split) toast(_("Unable to read device details."));
                 if(node) json_node_unref(node);
                 delete result;
+                g_application_release(G_APPLICATION(state.app));
                 return G_SOURCE_REMOVE;
             }
             JsonObject* object=json_node_get_object(node);
@@ -480,6 +490,7 @@ void show_device_details_async(std::string device_name,std::string modalias) {
             gtk_window_present(GTK_WINDOW(dialog));
             json_node_unref(node);
             delete result;
+            g_application_release(G_APPLICATION(state.app));
             return G_SOURCE_REMOVE;
         },result);
     }).detach();
