@@ -243,7 +243,9 @@ fn profiles_json(category:&str)->String {
                 installed.contains("nvidia-lts")
             } else if p.name.starts_with("NVIDIA Proprietary") {
                 installed.contains("nvidia-dkms")
-            } else if p.name.starts_with("NVIDIA Legacy") {
+            } else if p.name.starts_with("NVIDIA Legacy 470") {
+                installed.contains("nvidia-470xx-dkms")
+            } else if p.name.starts_with("NVIDIA Legacy 390") {
                 installed.contains("nvidia-390xx-dkms")
             } else if p.name.starts_with("AMD") {
                 ["xf86-video-amdgpu","vulkan-radeon","mesa"].iter().any(|x|installed.contains(*x))
