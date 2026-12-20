@@ -16,7 +16,7 @@
 
 namespace {
 constexpr const char* APP_ID = "com.parchlinux.DriverManager";
-struct Profile { guint id{}; std::string category, name, description, module, packages; bool installed{}, fully_installed{}, module_disabled{}; };
+struct Profile { guint id{}; std::string category, name, description, module, packages; bool installed{}, fully_installed{}, installable{}, module_disabled{}; };
 struct AppState {
     GtkApplication* app{};
     AdwApplicationWindow* window{};
@@ -99,7 +99,7 @@ void add_status_row(GtkWidget* group,const std::string& title,const std::string&
 }
 std::vector<Profile> load_profiles(const char* category) {
     std::vector<Profile> out;JsonNode* root=parse_json(pdm_profiles_json(category));if(!root||!JSON_NODE_HOLDS_ARRAY(root)){if(root)json_node_unref(root);return out;}
-    JsonArray* arr=json_node_get_array(root);for(guint i=0;i<json_array_get_length(arr);++i){JsonObject* o=json_array_get_object_element(arr,i);Profile p;p.id=static_cast<guint>(json_object_get_int_member(o,"id"));p.category=member(o,"category");p.name=member(o,"name");p.description=member(o,"description");p.module=member(o,"module","");p.installed=json_object_get_boolean_member(o,"installed");p.fully_installed=json_object_get_boolean_member(o,"fully_installed");p.module_disabled=json_object_get_boolean_member(o,"module_disabled");if(json_object_has_member(o,"packages")){JsonArray* a=json_object_get_array_member(o,"packages");for(guint j=0;j<json_array_get_length(a);++j){if(j)p.packages+=" ";p.packages+=json_array_get_string_element(a,j);}}out.push_back(std::move(p));}json_node_unref(root);return out;
+    JsonArray* arr=json_node_get_array(root);for(guint i=0;i<json_array_get_length(arr);++i){JsonObject* o=json_array_get_object_element(arr,i);Profile p;p.id=static_cast<guint>(json_object_get_int_member(o,"id"));p.category=member(o,"category");p.name=member(o,"name");p.description=member(o,"description");p.module=member(o,"module","");p.installed=json_object_get_boolean_member(o,"installed");p.fully_installed=json_object_get_boolean_member(o,"fully_installed");p.installable=json_object_get_boolean_member(o,"installable");p.module_disabled=json_object_get_boolean_member(o,"module_disabled");if(json_object_has_member(o,"packages")){JsonArray* a=json_object_get_array_member(o,"packages");for(guint j=0;j<json_array_get_length(a);++j){if(j)p.packages+=" ";p.packages+=json_array_get_string_element(a,j);}}out.push_back(std::move(p));}json_node_unref(root);return out;
 }
 void profile_page(const char* category,const char* title,const char* description,JsonObject* root) {
     GtkWidget* scroll=page_shell();
@@ -173,12 +173,18 @@ void profile_page(const char* category,const char* title,const char* description
                     gtk_box_append(GTK_BOX(actions),toggle);
                 }
             }
-            if(!profile.fully_installed){
+            if(!profile.fully_installed&&profile.installable){
                 GtkWidget* install=gtk_button_new_with_label(profile.installed?_("Complete install"):_("Install"));
                 gtk_widget_add_css_class(install,"suggested-action");
                 gtk_widget_add_css_class(install,"pill");
                 g_signal_connect_data(install,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){auto* selected=static_cast<Profile*>(data);confirm_action(GTK_WINDOW(state.window),_("Install driver?"),_("Required packages will be installed using the system package manager."),"install",selected->id);}),new Profile(profile),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);
                 gtk_box_append(GTK_BOX(actions),install);
+            }else if(!profile.fully_installed&&!profile.installable){
+                GtkWidget* unavailable=gtk_label_new(_("Unavailable in configured repositories"));
+                gtk_widget_add_css_class(unavailable,"dim-label");
+                gtk_widget_set_valign(unavailable,GTK_ALIGN_CENTER);
+                gtk_widget_set_tooltip_text(unavailable,_("Some required packages are not present in configured repositories."));
+                gtk_box_append(GTK_BOX(actions),unavailable);
             }
             adw_action_row_add_suffix(ADW_ACTION_ROW(row),actions);
             gtk_list_box_append(GTK_LIST_BOX(list),row);
