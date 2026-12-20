@@ -155,6 +155,7 @@ fn result(ok:bool,message:&str)->String{format!("{{\"ok\":{},\"message\":{}}}",o
 fn operate(action:&str,id:usize)->String {
     let Some(p)=PROFILES.get(id) else{return result(false,"Unknown driver profile")};
     let installed=installed_packages();
+    let shared_retained=if action=="remove" {p.packages.iter().filter(|pkg|installed.contains(**pkg)&&package_shared_with_installed_profile(id,pkg,&installed)).count()} else {0};
     let pkgs:Vec<&str>=if action=="install" {
         p.packages.iter().copied().filter(|pkg|!installed.contains(*pkg)).collect()
     } else {
@@ -175,7 +176,7 @@ fn operate(action:&str,id:usize)->String {
         if p.category=="Network" && p.packages.contains(&"networkmanager") && action=="install" {
             if let Err(e)=privileged(&["/usr/bin/systemctl","enable","--now","NetworkManager.service"],None){return result(false,&format!("Packages installed, but NetworkManager service could not be enabled: {e}"))}
         }
-        return result(true,if action=="install"{"Driver profile installed"}else{"Driver profile removed"});
+        return if action=="install" {result(true,"Driver profile installed")} else if shared_retained>0 {result(true,&format!("Driver profile packages removed; {shared_retained} shared package(s) retained for other installed profiles"))} else {result(true,"Driver profile removed")};
     }
     if action=="enable"||action=="disable"{
         if p.category=="GPU"{return result(false,"GPU kernel modules cannot be toggled from a running desktop session")};
@@ -281,7 +282,10 @@ fn backup_action(action:&str,path:&str)->String{
     }
     if action=="delete"{return match fs::remove_dir_all(&canonical){Ok(_)=>result(true,"Backup deleted"),Err(e)=>result(false,&e.to_string())};}
     if action=="restore"{
-        let data=match fs::read_to_string(canonical.join("pkglist.txt")){Ok(v)=>v,Err(e)=>return result(false,&e.to_string())};
+        let manifest=canonical.join("pkglist.txt");
+        let manifest_meta=match fs::symlink_metadata(&manifest){Ok(m)=>m,Err(e)=>return result(false,&e.to_string())};
+        if manifest_meta.file_type().is_symlink()||!manifest_meta.is_file()||manifest_meta.len()>1024*1024{return result(false,"Invalid or oversized backup package manifest")};
+        let data=match fs::read_to_string(&manifest){Ok(v)=>v,Err(e)=>return result(false,&e.to_string())};
         let mut args=vec!["/usr/bin/pacman","-S","--needed","--noconfirm"];
         let mut unique=HashSet::new();
         let mut pkgs=Vec::new();
