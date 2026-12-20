@@ -103,7 +103,7 @@ jobs:
             bash -s <<'ARCH'
           set -euo pipefail
           pacman -Syu --noconfirm --needed \
-            cmake ninja cargo rust gtk4 libadwaita json-glib gettext pkgconf \
+            cmake ninja cargo rust gtk4 libadwaita json-glib gettext pkgconf git \
             xorg-server-xvfb xorg-xauth dbus
           cargo test --manifest-path backend/Cargo.toml --offline --all-targets
           useradd --create-home builder
