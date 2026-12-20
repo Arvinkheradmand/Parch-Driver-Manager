@@ -233,7 +233,54 @@ fn device_details_json(modalias: &str) -> String {
 fn hardware_json()->String{hardware_json_from(&get_lspci())}
 fn gpu_json()->String{gpu_json_from(&get_lspci())}
 fn system_json()->String{system_json_from(&get_lspci())}
-fn snapshot()->String { let raw=get_lspci();let devices=hardware_json_from(&raw);let gpu=gpu_json_from(&raw);let sys=system_json_from(&raw);format!("{{\"devices\":{},\"gpu\":{},\"system\":{}}}",devices,gpu,sys) }
+fn kernel_json() -> String {
+    let current = host_file_text("/proc/sys/kernel/osrelease").trim().to_owned();
+    let packages = host_command("pacman", &["-Q"]);
+    let mut kernel_packages = Vec::new();
+    let mut firmware_packages = Vec::new();
+    let mut headers_available = false;
+    if packages.status.success() {
+        for line in String::from_utf8_lossy(&packages.stdout).lines() {
+            let name = line.split_whitespace().next().unwrap_or("");
+            if name.starts_with("linux-firmware") {
+                firmware_packages.push(line.to_owned());
+            } else if name.starts_with("linux") {
+                if name.ends_with("-headers") { headers_available = true; }
+                kernel_packages.push(line.to_owned());
+            }
+        }
+    }
+    let dkms_status = command_text("dkms", &["status"]);
+    let dkms_installed = installed_packages().contains("dkms");
+    let modules_path = if std::env::var_os("FLATPAK_ID").is_some() {
+        PathBuf::from("/run/host/usr/lib/modules").join(&current)
+    } else {
+        PathBuf::from("/usr/lib/modules").join(&current)
+    };
+    let boot_path = if std::env::var_os("FLATPAK_ID").is_some() && Path::new("/run/host/boot").is_dir() {
+        PathBuf::from("/run/host/boot")
+    } else {
+        PathBuf::from("/boot")
+    };
+    let mut boot_images = Vec::new();
+    if let Ok(entries) = fs::read_dir(&boot_path) {
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with("initramfs-") || name.starts_with("vmlinuz-") || name == "initramfs-linux.img" || name == "vmlinuz-linux" {
+                boot_images.push(name);
+            }
+        }
+    }
+    boot_images.sort();
+    let list = |items: &[String]| items.iter().map(|item| quote(item)).collect::<Vec<_>>().join(",");
+    format!(
+        "{{\"running_kernel\":{},\"kernel_modules_directory\":{},\"headers_available\":{},\"dkms_installed\":{},\"dkms_status\":{},\"kernel_packages\":[{}],\"firmware_packages\":[{}],\"boot_images\":[{}]}}",
+        quote(&current), modules_path.is_dir(), headers_available, dkms_installed,
+        quote(&dkms_status), list(&kernel_packages), list(&firmware_packages), list(&boot_images)
+    )
+}
+
+fn snapshot()->String { let raw=get_lspci();let devices=hardware_json_from(&raw);let gpu=gpu_json_from(&raw);let sys=system_json_from(&raw);let kernel=kernel_json();format!("{{\"devices\":{},\"gpu\":{},\"system\":{},\"kernel\":{}}}",devices,gpu,sys,kernel) }
 fn profiles_json(category:&str)->String {
     let raw=get_lspci().to_ascii_lowercase();
     let installed=installed_packages();
