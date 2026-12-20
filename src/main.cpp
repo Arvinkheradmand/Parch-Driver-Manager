@@ -153,9 +153,9 @@ void confirm_action(GtkWindow* parent,const char* title,const char* body,const c
         auto* result=new PlanResult{raw,op,dialog_title,dialog_body,id};
         g_main_context_invoke(nullptr,+[](gpointer data)->gboolean {
             auto* result=static_cast<PlanResult*>(data);
-            state.operation_planning=false;
             JsonNode* node=parse_json(result->raw);
             if(!state.window || !node || !JSON_NODE_HOLDS_OBJECT(node)) {
+                state.operation_planning=false;
                 if(state.window && state.split) toast(_("Unable to prepare a safe package transaction."));
                 if(node) json_node_unref(node);
                 delete result;
@@ -166,6 +166,7 @@ void confirm_action(GtkWindow* parent,const char* title,const char* body,const c
             const std::string message=member(object,"message",_("The package manager did not return a transaction plan."));
             const std::string token=member(object,"token","");
             if(!ok || token.empty()) {
+                state.operation_planning=false;
                 toast(std::string(_("Cannot continue: "))+message);
                 json_node_unref(node);
                 delete result;
@@ -190,6 +191,7 @@ void confirm_action(GtkWindow* parent,const char* title,const char* body,const c
             auto* payload=new Payload{result->action,token,result->id};
             g_signal_connect(dialog,"response",G_CALLBACK(+[](GtkDialog* dialog,int response,gpointer data){
                 auto* payload=static_cast<Payload*>(data);
+                state.operation_planning=false;
                 if(response==GTK_RESPONSE_ACCEPT) run_profile(payload->action.c_str(),payload->id,payload->token);
                 delete payload;
                 gtk_window_destroy(GTK_WINDOW(dialog));
@@ -214,9 +216,9 @@ void confirm_package_action(const std::string& package) {
         auto* result=new PackagePlanResult{raw,package};
         g_main_context_invoke(nullptr,+[](gpointer data)->gboolean {
             auto* result=static_cast<PackagePlanResult*>(data);
-            state.operation_planning=false;
             JsonNode* node=parse_json(result->raw);
             if(!state.window || !node || !JSON_NODE_HOLDS_OBJECT(node)) {
+                state.operation_planning=false;
                 if(state.window && state.split) toast(_("Unable to prepare a safe package transaction."));
                 if(node) json_node_unref(node);
                 delete result;
@@ -227,6 +229,7 @@ void confirm_package_action(const std::string& package) {
             const std::string message=member(object,"message",_("The package manager did not return a transaction plan."));
             const std::string token=member(object,"token","");
             if(!ok || token.empty()) {
+                state.operation_planning=false;
                 toast(std::string(_("Cannot continue: "))+message);
                 json_node_unref(node);
                 delete result;
@@ -245,6 +248,7 @@ void confirm_package_action(const std::string& package) {
             auto* payload=new Payload{result->package,token};
             g_signal_connect(dialog,"response",G_CALLBACK(+[](GtkDialog* dialog,int response,gpointer data) {
                 auto* payload=static_cast<Payload*>(data);
+                state.operation_planning=false;
                 if(response==GTK_RESPONSE_ACCEPT) run_package_install(payload->package,payload->token);
                 delete payload;
                 gtk_window_destroy(GTK_WINDOW(dialog));
