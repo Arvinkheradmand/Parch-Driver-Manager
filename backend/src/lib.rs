@@ -21,6 +21,7 @@ struct PendingPlan {
     id: usize,
     targets: Vec<String>,
     resolved: Vec<String>,
+    context: String,
     token: String,
     created_at: u64,
 }
@@ -479,6 +480,7 @@ fn package_plan(package: &str) -> String {
         id: 0,
         targets,
         resolved: resolved.clone(),
+        context: String::new(),
         token: token.clone(),
         created_at: current,
     };
@@ -553,6 +555,7 @@ fn operation_plan(action: &str, id: usize) -> String {
         id,
         targets: targets.clone(),
         resolved: resolved.clone(),
+        context: String::new(),
         token: token.clone(),
         created_at: current,
     };
