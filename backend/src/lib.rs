@@ -1765,8 +1765,8 @@ fn verify_backup(candidate: &Path) -> Result<Vec<String>, String> {
     let package_path = candidate.join("pkglist.txt");
     let package_metadata = fs::symlink_metadata(&package_path)
         .map_err(|error| format!("Driver package list is missing: {error}"))?;
-    if !package_metadata.is_file() || package_metadata.file_type().is_symlink() {
-        return Err("Backup package list is not a regular file".into());
+    if !package_metadata.is_file() || package_metadata.file_type().is_symlink() || package_metadata.len() > 4 * 1024 * 1024 {
+        return Err("Backup package list is not a regular file or exceeds the supported size limit".into());
     }
 
     if legacy {
@@ -1775,8 +1775,8 @@ fn verify_backup(candidate: &Path) -> Result<Vec<String>, String> {
         for optional in ["metadata.json", "modules.txt", "hardware.json"] {
             let path = candidate.join(optional);
             if let Ok(metadata) = fs::symlink_metadata(&path) {
-                if !metadata.is_file() || metadata.file_type().is_symlink() {
-                    return Err(format!("Legacy backup entry {optional} is not a regular file"));
+                if !metadata.is_file() || metadata.file_type().is_symlink() || metadata.len() > 32 * 1024 * 1024 {
+                    return Err(format!("Legacy backup entry {optional} is not a regular file or exceeds the supported size limit"));
                 }
             }
         }
@@ -1784,8 +1784,8 @@ fn verify_backup(candidate: &Path) -> Result<Vec<String>, String> {
         let metadata_path = candidate.join("metadata.json");
         let metadata_file = fs::symlink_metadata(&metadata_path)
             .map_err(|error| format!("Backup metadata is missing: {error}"))?;
-        if !metadata_file.is_file() || metadata_file.file_type().is_symlink() {
-            return Err("Backup metadata is not a regular file".into());
+        if !metadata_file.is_file() || metadata_file.file_type().is_symlink() || metadata_file.len() > 1024 * 1024 {
+            return Err("Backup metadata is not a regular file or exceeds the supported size limit".into());
         }
         let metadata = fs::read_to_string(&metadata_path)
             .map_err(|error| format!("Backup metadata cannot be read: {error}"))?;
@@ -1797,7 +1797,13 @@ fn verify_backup(candidate: &Path) -> Result<Vec<String>, String> {
             return Err(format!("Backup architecture does not match this system (expected {}).", std::env::consts::ARCH));
         }
 
-        let checksum_data = fs::read_to_string(candidate.join("SHA256SUMS"))
+        let checksum_path = candidate.join("SHA256SUMS");
+        let checksum_metadata = fs::symlink_metadata(&checksum_path)
+            .map_err(|error| format!("Backup checksum manifest cannot be read: {error}"))?;
+        if checksum_metadata.len() > 1024 * 1024 {
+            return Err("Backup checksum manifest exceeds the supported size limit".into());
+        }
+        let checksum_data = fs::read_to_string(&checksum_path)
             .map_err(|error| format!("Backup checksum manifest cannot be read: {error}"))?;
         let allowed = ["pkglist.txt", "packages-full.txt", "modules.txt", "hardware.json", "metadata.json"];
         let mut verified = HashSet::new();
@@ -1811,8 +1817,8 @@ fn verify_backup(candidate: &Path) -> Result<Vec<String>, String> {
             let file_path = candidate.join(name);
             let file_metadata = fs::symlink_metadata(&file_path)
                 .map_err(|error| format!("Backup file {name} is unavailable: {error}"))?;
-            if !file_metadata.is_file() || file_metadata.file_type().is_symlink() {
-                return Err(format!("Backup entry {name} is not a regular file"));
+            if !file_metadata.is_file() || file_metadata.file_type().is_symlink() || file_metadata.len() > 32 * 1024 * 1024 {
+                return Err(format!("Backup entry {name} is not a regular file or exceeds the supported size limit"));
             }
             let actual = sha256_file(&file_path)?;
             if actual != expected {
