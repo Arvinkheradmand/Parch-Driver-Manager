@@ -196,10 +196,14 @@ fn device_details_json(modalias: &str) -> String {
     let output = host_command("modprobe", &["-R", modalias]);
     if !output.status.success() {
         let detail = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        let message = if detail.is_empty() {
+            "No installed kernel module alias matched this device"
+        } else {
+            detail.as_str()
+        };
         return format!(
             "{{\"ok\":true,\"modalias\":{},\"kernel\":{},\"candidates\":[],\"message\":{}}}",
-            quote(modalias), quote(&host_file_text("/proc/sys/kernel/osrelease")),
-            quote(if detail.is_empty() { "No installed kernel module alias matched this device" } else { &detail })
+            quote(modalias), quote(host_file_text("/proc/sys/kernel/osrelease").trim()), quote(message)
         );
     }
 
@@ -233,7 +237,7 @@ fn device_details_json(modalias: &str) -> String {
     }
     format!(
         "{{\"ok\":true,\"modalias\":{},\"kernel\":{},\"candidates\":[{}],\"message\":{}}}",
-        quote(modalias), quote(&host_file_text("/proc/sys/kernel/osrelease")),
+        quote(modalias), quote(host_file_text("/proc/sys/kernel/osrelease").trim()),
         candidates.join(","), quote(if candidates.is_empty() { "No installed kernel module alias matched this device" } else { "Candidates are derived from the running kernel's module alias database" })
     )
 }
