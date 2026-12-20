@@ -18,7 +18,7 @@
 
 namespace {
 constexpr const char* APP_ID = "com.parchlinux.DriverManager";
-struct Profile { guint id{}; guint removable_count{}; std::string category, name, description, module, packages, source, aur_package; bool installed{}, module_disabled{}; };
+struct Profile { guint id{}; guint removable_count{}, installed_count{}; std::string category, name, description, module, packages, source, aur_package; bool installed{}, any_installed{}, module_disabled{}; };
 struct PackageTask { std::function<char*()> work; std::string prefix; bool refresh{}; };
 struct AppState {
     GtkApplication* app{};
@@ -643,7 +643,7 @@ void add_info_row(GtkWidget* group,const char* title,const std::string& value) {
 }
 std::vector<Profile> load_profiles_from(JsonArray* arr) {
     std::vector<Profile> out;if(!arr)return out;
-    for(guint i=0;i<json_array_get_length(arr);++i){JsonObject* o=json_array_get_object_element(arr,i);Profile p;p.id=static_cast<guint>(json_object_get_int_member(o,"id"));p.removable_count=static_cast<guint>(json_object_get_int_member(o,"removable_count"));p.category=member(o,"category");p.name=member(o,"name");p.description=member(o,"description");p.module=member(o,"module","");p.source=member(o,"source","official");p.aur_package=member(o,"aur_package","");p.installed=json_object_get_boolean_member(o,"installed");p.module_disabled=json_object_get_boolean_member(o,"module_disabled");if(json_object_has_member(o,"packages")){JsonArray* a=json_object_get_array_member(o,"packages");for(guint j=0;j<json_array_get_length(a);++j){if(j)p.packages+=" ";p.packages+=json_array_get_string_element(a,j);}}out.push_back(std::move(p));}return out;
+    for(guint i=0;i<json_array_get_length(arr);++i){JsonObject* o=json_array_get_object_element(arr,i);Profile p;p.id=static_cast<guint>(json_object_get_int_member(o,"id"));p.removable_count=static_cast<guint>(json_object_get_int_member(o,"removable_count"));p.installed_count=static_cast<guint>(json_object_get_int_member(o,"installed_count"));p.any_installed=json_object_get_boolean_member(o,"any_installed");p.category=member(o,"category");p.name=member(o,"name");p.description=member(o,"description");p.module=member(o,"module","");p.source=member(o,"source","official");p.aur_package=member(o,"aur_package","");p.installed=json_object_get_boolean_member(o,"installed");p.module_disabled=json_object_get_boolean_member(o,"module_disabled");if(json_object_has_member(o,"packages")){JsonArray* a=json_object_get_array_member(o,"packages");for(guint j=0;j<json_array_get_length(a);++j){if(j)p.packages+=" ";p.packages+=json_array_get_string_element(a,j);}}out.push_back(std::move(p));}return out;
 }
 bool device_has_category(JsonObject* device,const std::string& category) {
     if(member(device,"category","")==category) return true;
@@ -712,7 +712,7 @@ void profile_page(const char* category,const char* title,const char* description
             if(profile.category!=category)continue;
             GtkWidget* row=adw_action_row_new();
             adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row),profile.name.c_str());
-            std::string subtitle=profile.description+(profile.installed?std::string(" • ")+_("Installed"):"");
+            std::string subtitle=profile.description+(profile.installed?std::string(" • ")+_("Installed"):profile.any_installed?std::string(" • ")+_("Partially installed"):"");
             if(profile.source=="aur-review") subtitle+=" • "+std::string(_("AUR • manual PKGBUILD review required"));
             adw_action_row_set_subtitle(ADW_ACTION_ROW(row),subtitle.c_str());
             const std::string search_text=profile.name+" "+profile.description+" "+profile.packages+" "+profile.module+" "+profile.aur_package;
@@ -752,8 +752,24 @@ void profile_page(const char* category,const char* title,const char* description
                     confirm_action(GTK_WINDOW(state.window),_("Remove driver?"),warning,"remove",selected->id);
                 }),new Profile(profile),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);
                 gtk_flow_box_append(GTK_FLOW_BOX(actions),remove);
-            }else if(profile.source=="aur-review"){
-                GtkWidget* review=gtk_button_new_with_label(_("Review AUR PKGBUILD"));
+            }else{
+                if(profile.any_installed){
+                    GtkWidget* partial=themed_icon("dialog-warning-symbolic");
+                    gtk_widget_add_css_class(partial,"warning-icon");
+                    gtk_flow_box_append(GTK_FLOW_BOX(actions),partial);
+                    GtkWidget* remove=gtk_button_new_with_label(_("Remove installed packages"));
+                    gtk_widget_add_css_class(remove,"destructive-action");
+                    gtk_widget_add_css_class(remove,"pill");
+                    gtk_widget_set_sensitive(remove,profile.removable_count>0);
+                    if(profile.removable_count==0) gtk_widget_set_tooltip_text(remove,_("All packages are shared with other installed profiles."));
+                    g_signal_connect_data(remove,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){
+                        auto* selected=static_cast<Profile*>(data);
+                        confirm_action(GTK_WINDOW(state.window),_("Remove driver?"),_("This will remove the selected driver packages."),"remove",selected->id);
+                    }),new Profile(profile),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);
+                    gtk_flow_box_append(GTK_FLOW_BOX(actions),remove);
+                }
+                if(profile.source=="aur-review"){
+                    GtkWidget* review=gtk_button_new_with_label(_("Review AUR PKGBUILD"));
                 gtk_widget_add_css_class(review,"pill");
                 g_signal_connect_data(review,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){
                     auto* selected=static_cast<Profile*>(data);
@@ -780,8 +796,8 @@ void profile_page(const char* category,const char* title,const char* description
                     connect_cancel_on_close(dialog);
                     gtk_window_present(GTK_WINDOW(dialog));
                 }),new Profile(profile),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);
-                gtk_flow_box_append(GTK_FLOW_BOX(actions),review);
-            }else{
+                    gtk_flow_box_append(GTK_FLOW_BOX(actions),review);
+                }else{
                 GtkWidget* install=gtk_button_new_with_label(_("Install"));
                 gtk_widget_add_css_class(install,"suggested-action");
                 gtk_widget_add_css_class(install,"pill");
@@ -794,6 +810,7 @@ void profile_page(const char* category,const char* title,const char* description
                     confirm_action(GTK_WINDOW(state.window),_("Install driver?"),details,"install",selected->id);
                 }),new Profile(profile),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);
                 gtk_flow_box_append(GTK_FLOW_BOX(actions),install);
+                }
             }
             adw_action_row_add_suffix(ADW_ACTION_ROW(row),actions);
             gtk_list_box_append(GTK_LIST_BOX(list),row);
