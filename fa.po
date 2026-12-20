@@ -1037,3 +1037,6 @@ msgstr "هیچ دستگاه سخت‌افزاری مطابق جست‌وجو پ�
 
 msgid "No matching backups"
 msgstr "هیچ نسخه پشتیبانی مطابق جست‌وجو پیدا نشد"
+
+msgid "Hardware driver and firmware management for Parch GNU/Linux."
+msgstr "مدیریت درایورهای سخت‌افزار و میان‌افزار در پارچ گنو/لینوکس"
