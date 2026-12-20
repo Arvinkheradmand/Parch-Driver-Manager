@@ -295,7 +295,7 @@ void confirm_action(GtkWindow* parent,const char* title,const char* body,const c
             }
             std::string details;
             if(result->action=="install") details=_("The following packages will be installed:");
-            else if(result->action=="remove") details=_("Only these packages will be removed. Dependencies will be kept:");
+            else if(result->action=="remove") details=_("Only unshared packages will be removed. Dependencies and packages used by other installed profiles will be kept:");
             else if(result->action=="disable") details=_("The kernel module will be unloaded and blacklisted. A reboot may be required.");
             else details=_("The managed blacklist entry will be removed and the kernel module will be loaded.");
             if(json_object_has_member(object,"packages")) {
