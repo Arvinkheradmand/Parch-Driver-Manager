@@ -2117,5 +2117,67 @@ mod tests {
     #[test]
     fn json_quoting_escapes_control_characters() {
         assert_eq!(quote("a\nb\"c"), "\"a\\nb\\\"c\"");
+        assert_eq!(quote("x\\y\r\tz"), "\"x\\\\y\\r\\tz\"");
+    }
+
+    #[test]
+    fn package_names_reject_shell_metacharacters_and_whitespace() {
+        for valid in ["mesa", "nvidia-utils", "lib32-vulkan-intel", "foo_bar", "pkg.name", "pkg+variant"] {
+            assert!(valid_package_name(valid), "expected valid package name: {valid}");
+        }
+        for invalid in ["", "../pkg", "pkg;rm", "pkg name", "$(id)", "pkg/name", "pkg\\name"] {
+            assert!(!valid_package_name(invalid), "expected invalid package name: {invalid}");
+        }
+    }
+
+    #[test]
+    fn service_mapping_contains_only_services_for_declared_packages() {
+        let network = &PROFILES.iter().find(|p| p.name == "NetworkManager").unwrap();
+        let units = profile_service_units(network, &["networkmanager".to_owned()]);
+        assert_eq!(units, vec![("NetworkManager.service", false)]);
+        let audio = &PROFILES.iter().find(|p| p.name == "PipeWire Audio").unwrap();
+        let units = profile_service_units(audio, &["pipewire".to_owned(), "wireplumber".to_owned()]);
+        assert_eq!(units, vec![("pipewire.socket", true), ("wireplumber.service", true)]);
+    }
+
+    #[test]
+    fn profile_operation_rejects_unknown_profile_without_system_changes() {
+        let response = operation_plan("install", usize::MAX);
+        assert!(response.contains("\\"ok\\":false"));
+        assert!(response.contains("Unknown driver profile"));
+    }
+
+    #[test]
+    fn profile_operation_rejects_unknown_action_without_system_changes() {
+        let response = operation_plan("upgrade-everything", 0);
+        assert!(response.contains("\\"ok\\":false"));
+        assert!(response.contains("Unsupported operation"));
+    }
+
+    #[test]
+    fn module_operations_are_rejected_for_userspace_only_profiles() {
+        let index = PROFILES.iter().position(|p| p.name == "NetworkManager").unwrap();
+        let response = operation_plan("enable", index);
+        assert!(response.contains("\\"ok\\":false"));
+        assert!(response.contains("This profile has no kernel module"));
+    }
+
+    #[test]
+    fn backup_listing_ignores_symlinks_and_oversized_files() {
+        use std::{env, fs::File, io::Write as _, os::unix::fs::symlink};
+        let root = env::temp_dir().join(format!("pdm-backup-test-{}-{}", std::process::id(), next_plan_nonce()));
+        fs::create_dir_all(&root).unwrap();
+        let regular = root.join("regular.txt");
+        fs::write(&regular, "ok").unwrap();
+        let link = root.join("link.txt");
+        symlink(&regular, &link).unwrap();
+        let large = root.join("large.txt");
+        let mut file = File::create(&large).unwrap();
+        file.write_all(&vec![b'x'; 32]).unwrap();
+        assert_eq!(read_backup_listing_file(&regular, 8), "ok");
+        assert_eq!(read_backup_listing_file(&regular, 1), "");
+        assert_eq!(read_backup_listing_file(&link, 1024), "");
+        assert_eq!(read_backup_listing_file(&large, 16), "");
+        fs::remove_dir_all(root).unwrap();
     }
 }
