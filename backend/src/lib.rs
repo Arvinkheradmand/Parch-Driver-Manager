@@ -23,13 +23,14 @@ const PROFILES: &[Profile] = &[
     Profile{name:"NVIDIA Proprietary DKMS",description:"Proprietary NVIDIA kernel driver for supported GPUs; requires matching kernel headers",category:"GPU",packages:&["nvidia-dkms","nvidia-utils","nvidia-settings"],module:"nvidia"},
     Profile{name:"NVIDIA Legacy 390xx",description:"Legacy driver branch for older NVIDIA GPUs; compatibility depends on the kernel and repositories",category:"GPU",packages:&["nvidia-390xx-dkms","nvidia-390xx-utils"],module:"nvidia"},
     Profile{name:"NVIDIA Legacy 470xx",description:"Legacy driver branch for Kepler-generation NVIDIA GPUs; package availability depends on the configured AUR helper",category:"GPU",packages:&["nvidia-470xx-dkms","nvidia-470xx-utils"],module:"nvidia"},
-    Profile{name:"AMD Open Source",description:"Open-source AMDGPU stack (Mesa, Xorg and Vulkan)",category:"GPU",packages:&["mesa","xf86-video-amdgpu","vulkan-radeon"],module:"amdgpu"},
-    Profile{name:"Intel Open Source",description:"Open-source Intel graphics stack (Mesa, Xorg and Vulkan)",category:"GPU",packages:&["mesa","xf86-video-intel","vulkan-intel"],module:"i915"},
-    Profile{name:"NetworkManager",description:"NetworkManager, connection editor and basic networking tools",category:"Network",packages:&["networkmanager","nm-connection-editor"],module:""},
+    Profile{name:"AMD Open Source",description:"Kernel AMDGPU driver with Mesa and Vulkan userspace support; legacy Radeon adapters are detected separately",category:"GPU",packages:&["mesa","vulkan-radeon"],module:"amdgpu"},
+    Profile{name:"Intel Open Source",description:"Kernel i915 or xe driver with Mesa and Vulkan userspace support; the active module is detected at runtime",category:"GPU",packages:&["mesa","vulkan-intel"],module:""},
+    Profile{name:"NetworkManager + WPA supplicant",description:"NetworkManager, WPA supplicant Wi-Fi authentication and connection editor",category:"Network",packages:&["networkmanager","wpa_supplicant","nm-connection-editor"],module:""},
     Profile{name:"iwd + NetworkManager",description:"NetworkManager with iwd backend for Wi-Fi",category:"Network",packages:&["networkmanager","iwd"],module:""},
     Profile{name:"Broadcom Wi-Fi (broadcom-wl)",description:"Broadcom proprietary Wi-Fi driver via DKMS",category:"Network",packages:&["broadcom-wl-dkms"],module:"wl"},
     Profile{name:"RTL8821CE Wi-Fi",description:"Realtek RTL8821CE driver",category:"Network",packages:&["rtl8821ce-dkms-git"],module:"8821ce"},
     Profile{name:"PipeWire Audio",description:"PipeWire with ALSA, PulseAudio compatibility and WirePlumber",category:"Audio",packages:&["pipewire","pipewire-alsa","pipewire-pulse","wireplumber"],module:""},
+    Profile{name:"Intel SOF Audio Firmware",description:"Intel Sound Open Firmware and ALSA use-case profiles for supported Intel audio controllers",category:"Audio",packages:&["sof-firmware","alsa-ucm-conf"],module:""},
     Profile{name:"Parch Bluetooth Stack",description:"Parch Bluetooth meta-package with BlueZ and Bluedevil",category:"Bluetooth",packages:&["parch-bluetooth","bluez","bluez-utils","bluedevil"],module:"btusb"},
     Profile{name:"BlueZ + KDE Bluedevil",description:"Standard Bluetooth stack with KDE integration",category:"Bluetooth",packages:&["bluez","bluez-utils","bluedevil"],module:"btusb"},
     Profile{name:"BlueZ + Blueman",description:"Standard Bluetooth stack with GTK Blueman",category:"Bluetooth",packages:&["bluez","bluez-utils","blueman"],module:"btusb"},
@@ -459,7 +460,7 @@ fn profiles_json(category:&str)->String {
     if !aur_updates.is_empty(){updates.push('\n');updates.push_str(&aur_updates);}
     let blacklist=host_read_text("/etc/modprobe.d/parch-dm-blacklist.conf");
     let rows:Vec<String>=PROFILES.iter().enumerate()
-        .filter(|(_,p)|(category=="ALL" || p.category==category) && (p.category!="GPU" || (p.name.starts_with("NVIDIA")&&(raw.contains("nvidia")||raw.contains("[10de:"))) || (p.name.starts_with("AMD")&&(raw.contains("amd")||raw.contains("ati")||raw.contains("radeon")||raw.contains("advanced micro devices")||raw.contains("[1002:"))) || (p.name.starts_with("Intel")&&(raw.contains("intel")||raw.contains("[8086:")))))
+        .filter(|(_,p)|(category=="ALL" || p.category==category) && (p.category!="GPU" || (p.name.starts_with("NVIDIA")&&(raw.contains("nvidia")||raw.contains("[10de:"))) || (p.name.starts_with("AMD")&&(raw.contains("amd")||raw.contains("ati")||raw.contains("radeon")||raw.contains("advanced micro devices")||raw.contains("[1002:")) || (p.name.starts_with("Intel")&&(raw.contains("intel")||raw.contains("[8086:")))) && (p.name!="Intel SOF Audio Firmware" || raw.contains("intel")))
         .map(|(i,p)|{
             let all_packages_installed=p.packages.iter().all(|pkg|installed.contains(*pkg));
             let key_installed=if p.category=="Bluetooth" {
