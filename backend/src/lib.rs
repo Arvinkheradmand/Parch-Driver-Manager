@@ -3,11 +3,11 @@ use std::{
     fs, io::Write,
     os::raw::c_char,
     path::{Path, PathBuf},
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     process::{Command, Output, Stdio},
     ptr,
     time::{SystemTime, UNIX_EPOCH},
-    sync::Mutex,
+    sync::{Mutex, atomic::{AtomicU64, Ordering}},
     hash::{Hash, Hasher},
     collections::hash_map::DefaultHasher,
 };
@@ -24,7 +24,33 @@ struct PendingPlan {
     token: String,
     created_at: u64,
 }
-static PENDING_PLAN: Mutex<Option<PendingPlan>> = Mutex::new(None);
+static PENDING_PLANS: Mutex<HashMap<String, PendingPlan>> = Mutex::new(HashMap::new());
+static PLAN_NONCE: AtomicU64 = AtomicU64::new(0);
+
+fn store_pending_plan(plan: PendingPlan) -> Result<(), String> {
+    let mut pending = PENDING_PLANS.lock().map_err(|_| "Unable to lock the operation planner".to_owned())?;
+    let current = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+    pending.retain(|_, entry| current.saturating_sub(entry.created_at) <= 300);
+    if pending.len() >= 64 {
+        if let Some(oldest) = pending.iter().min_by_key(|(_, entry)| entry.created_at).map(|(token, _)| token.clone()) {
+            pending.remove(&oldest);
+        }
+    }
+    pending.insert(plan.token.clone(), plan);
+    Ok(())
+}
+
+fn take_pending_plan(token: &str) -> Result<PendingPlan, String> {
+    PENDING_PLANS.lock()
+        .map_err(|_| "Unable to lock the operation planner".to_owned())?
+        .remove(token)
+        .ok_or_else(|| "The operation plan is missing or expired. Review it again.".to_owned())
+}
+
+fn next_plan_nonce() -> u64 {
+    PLAN_NONCE.fetch_add(1, Ordering::Relaxed)
+}
+
 
 
 #[derive(Clone)]
@@ -445,6 +471,8 @@ fn package_plan(package: &str) -> String {
     targets.hash(&mut hasher);
     resolved.hash(&mut hasher);
     current.hash(&mut hasher);
+    std::process::id().hash(&mut hasher);
+    next_plan_nonce().hash(&mut hasher);
     let token = format!("{:016x}", hasher.finish());
     let plan = PendingPlan {
         action: "package".to_owned(),
@@ -454,10 +482,8 @@ fn package_plan(package: &str) -> String {
         token: token.clone(),
         created_at: current,
     };
-    if let Ok(mut pending) = PENDING_PLAN.lock() {
-        *pending = Some(plan);
-    } else {
-        return format!("{{\"ok\":false,\"message\":{}}}", quote("Unable to lock the package planner"));
+    if let Err(error) = store_pending_plan(plan) {
+        return format!("{{\"ok\":false,\"message\":{}}}", quote(&error));
     }
     format!(
         "{{\"ok\":true,\"token\":{},\"message\":{},\"packages\":[{}]}}",
@@ -467,12 +493,10 @@ fn package_plan(package: &str) -> String {
 }
 
 fn package_commit(package: &str, token: &str) -> String {
-    let plan = match PENDING_PLAN.lock() {
-        Ok(mut pending) => match pending.take() {
-            Some(plan) if plan.token == token && plan.action == "package" && plan.id == 0 => plan,
-            _ => return result(false, "The package plan is missing or expired. Review it again."),
-        },
-        Err(_) => return result(false, "Unable to lock the package planner"),
+    let plan = match take_pending_plan(token) {
+        Ok(plan) if plan.action == "package" && plan.id == 0 => plan,
+        Ok(_) => return result(false, "The package plan token does not match this transaction."),
+        Err(error) => return result(false, &error),
     };
     let current = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
     if current.saturating_sub(plan.created_at) > 300 {
@@ -520,6 +544,8 @@ fn operation_plan(action: &str, id: usize) -> String {
     targets.hash(&mut hasher);
     resolved.hash(&mut hasher);
     current.hash(&mut hasher);
+    std::process::id().hash(&mut hasher);
+    next_plan_nonce().hash(&mut hasher);
     let token = format!("{:016x}", hasher.finish());
 
     let plan = PendingPlan {
@@ -530,10 +556,8 @@ fn operation_plan(action: &str, id: usize) -> String {
         token: token.clone(),
         created_at: current,
     };
-    if let Ok(mut pending) = PENDING_PLAN.lock() {
-        *pending = Some(plan);
-    } else {
-        return format!("{{\"ok\":false,\"message\":{}}}", quote("Unable to lock the operation planner"));
+    if let Err(error) = store_pending_plan(plan) {
+        return format!("{{\"ok\":false,\"message\":{}}}", quote(&error));
     }
 
     let summary = if action == "install" {
@@ -552,12 +576,10 @@ fn operation_plan(action: &str, id: usize) -> String {
 }
 
 fn operate(action: &str, id: usize, token: &str) -> String {
-    let plan = match PENDING_PLAN.lock() {
-        Ok(mut pending) => match pending.take() {
-            Some(plan) if plan.token == token && plan.action == action && plan.id == id => plan,
-            _ => return result(false, "The operation plan is missing or expired. Review the package plan again."),
-        },
-        Err(_) => return result(false, "Unable to lock the operation planner"),
+    let plan = match take_pending_plan(token) {
+        Ok(plan) if plan.action == action && plan.id == id => plan,
+        Ok(_) => return result(false, "The operation plan token does not match this action."),
+        Err(error) => return result(false, &error),
     };
     let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
     if now.saturating_sub(plan.created_at) > 300 {
