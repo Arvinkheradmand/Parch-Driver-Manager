@@ -32,7 +32,7 @@ struct AppState {
     std::string selected_backup;
     std::vector<Profile> profiles;
     std::vector<AdwActionRow*> sidebar_rows;
-    std::array<std::string,7> sidebar_subtitles;
+    std::array<std::string,8> sidebar_subtitles;
     bool busy{};
     guint pulse_id{};
     std::string logs;
@@ -219,11 +219,11 @@ void profile_page(const char* category,const char* title,const char* description
     if(root&&std::string(category)=="GPU"){
         JsonObject* gpu=json_object_get_object_member(root,"gpu");
         const std::string vendor=member(gpu,"vendor","");
-        if(vendor.find("NVIDIA")!=std::string::npos){
+        if(vendor!="Unknown"&&!vendor.empty()){
             GtkWidget* repair_group=adw_preferences_group_new();
-            adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(repair_group),_("NVIDIA Driver Recovery"));
-            adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(repair_group),_("Diagnose and repair DKMS, module dependencies, Nouveau conflicts and NVIDIA DRM modeset configuration."));
-            GtkWidget* repair=gtk_button_new_with_label(_("Repair NVIDIA driver"));
+            adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(repair_group),_("Graphics Stack Maintenance"));
+            adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(repair_group),_("Check and refresh the graphics driver stack for detected Intel, AMD and NVIDIA adapters. NVIDIA-specific checks are included when relevant."));
+            GtkWidget* repair=gtk_button_new_with_label(_("Diagnose and repair graphics stack"));
             gtk_widget_add_css_class(repair,"suggested-action");
             gtk_widget_add_css_class(repair,"pill");
             g_signal_connect(repair,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){confirm_nvidia_repair();}),nullptr);
@@ -279,6 +279,42 @@ void profile_page(const char* category,const char* title,const char* description
         gtk_box_append(GTK_BOX(box),group);
     }
     gtk_stack_add_named(state.stack,scroll,title);
+}
+void usb_page(JsonObject* root){
+    GtkWidget* scroll=page_shell();
+    GtkWidget* box=GTK_WIDGET(g_object_get_data(G_OBJECT(scroll),"page-box"));
+    JsonArray* devices=root?json_object_get_array_member(root,"devices"):nullptr;
+    GtkWidget* group=adw_preferences_group_new();
+    adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(group),_("Connected USB Devices"));
+    adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(group),_("Phones, storage, input devices, cameras, audio devices, network adapters and other USB hardware."));
+    guint count=0;
+    if(devices)for(guint i=0;i<json_array_get_length(devices);++i){
+        JsonObject* d=json_array_get_object_element(devices,i);
+        if(member(d,"category","")!="USB")continue;
+        ++count;
+        GtkWidget* row=adw_action_row_new();
+        const std::string name=member(d,"name",_("Unknown USB device"));
+        const std::string type=member(d,"device_type",_("USB Device"));
+        const std::string id=member(d,"usb_id","");
+        const std::string location=member(d,"location","");
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row),name.c_str());
+        std::string subtitle=type;
+        if(!id.empty())subtitle+=" • "+id;
+        if(!location.empty())subtitle+=" • "+location;
+        adw_action_row_set_subtitle(ADW_ACTION_ROW(row),subtitle.c_str());
+        GtkWidget* icon=gtk_image_new_from_icon_name(member(d,"icon","drive-removable-media-symbolic").c_str());
+        adw_action_row_add_prefix(ADW_ACTION_ROW(row),icon);
+        adw_preferences_group_add(ADW_PREFERENCES_GROUP(group),row);
+    }
+    if(count)gtk_box_append(GTK_BOX(box),group);
+    else{
+        GtkWidget* status=adw_status_page_new();
+        adw_status_page_set_title(ADW_STATUS_PAGE(status),_("No USB devices detected"));
+        adw_status_page_set_description(ADW_STATUS_PAGE(status),_("Connect a USB device and refresh hardware detection."));
+        adw_status_page_set_icon_name(ADW_STATUS_PAGE(status),"drive-removable-media-symbolic");
+        gtk_box_append(GTK_BOX(box),status);
+    }
+    gtk_stack_add_named(state.stack,scroll,"USB");
 }
 void info_page(JsonObject* root){
     GtkWidget* scroll=page_shell();
@@ -433,11 +469,14 @@ void render_all(JsonNode* snapshot,const std::string& selected){
         state.sidebar_subtitles[4]=member(sys,"os","Parch GNU/Linux");
         state.sidebar_subtitles[5]=_("Driver backups");
         state.sidebar_subtitles[6]=_("Operation logs");
+        JsonObject* usb=json_object_get_object_member(root,"usb");
+        state.sidebar_subtitles[7]=member(usb,"count","0")+" "+_("device(s)");
     }
     profile_page("GPU",_("GPU"),_("Graphics adapters detected by system prober"),root);
     profile_page("Network",_("Network"),_("Network interfaces detected by system prober"),root);
     profile_page("Audio",_("Audio"),_("Audio cards and controllers detected"),root);
     profile_page("Bluetooth",_("Bluetooth"),_("Bluetooth controllers and USB adapters"),root);
+    usb_page(root);
     info_page(root);
     backup_page();
     logs_page();
@@ -479,14 +518,14 @@ void refresh_all(bool notify){
     }catch(...){set_busy(false);toast(_("Unable to start hardware discovery."));}
 }
 
-void select_page(GtkListBoxRow* row){if(!row)return;GtkWidget* child=gtk_list_box_row_get_child(row);const char* name=adw_preferences_row_get_title(ADW_PREFERENCES_ROW(child));gtk_stack_set_visible_child_name(state.stack,name);const char* subtitle=_("Parch Driver Manager");if(g_str_equal(name,_("GPU")))subtitle=_("Graphics Drivers");else if(g_str_equal(name,_("Network")))subtitle=_("Network Interfaces");else if(g_str_equal(name,_("Audio")))subtitle=_("Audio Stack");else if(g_str_equal(name,_("Bluetooth")))subtitle=_("Bluetooth Services");else if(g_str_equal(name,_("System Info")))subtitle=_("Hardware and OS Details");else if(g_str_equal(name,_("Backup")))subtitle=_("Manage driver backups");else if(g_str_equal(name,_("Logs")))subtitle=_("Activity and Event Logs");adw_window_title_set_title(state.content_title,name);adw_window_title_set_subtitle(state.content_title,subtitle);if(adw_overlay_split_view_get_collapsed(state.split))adw_overlay_split_view_set_show_sidebar(state.split,FALSE);}
+void select_page(GtkListBoxRow* row){if(!row)return;GtkWidget* child=gtk_list_box_row_get_child(row);const char* name=adw_preferences_row_get_title(ADW_PREFERENCES_ROW(child));gtk_stack_set_visible_child_name(state.stack,name);const char* subtitle=_("Parch Driver Manager");if(g_str_equal(name,_("GPU")))subtitle=_("Graphics Drivers");else if(g_str_equal(name,_("Network")))subtitle=_("Network Interfaces");else if(g_str_equal(name,_("Audio")))subtitle=_("Audio Stack");else if(g_str_equal(name,_("Bluetooth")))subtitle=_("Bluetooth Services");else if(g_str_equal(name,_("System Info")))subtitle=_("Hardware and OS Details");else if(g_str_equal(name,_("Backup")))subtitle=_("Manage driver backups");else if(g_str_equal(name,_("Logs")))subtitle=_("Activity and Event Logs");else if(g_str_equal(name,_("USB")))subtitle=_("Connected USB Devices");adw_window_title_set_title(state.content_title,name);adw_window_title_set_subtitle(state.content_title,subtitle);if(adw_overlay_split_view_get_collapsed(state.split))adw_overlay_split_view_set_show_sidebar(state.split,FALSE);}
 void build_sidebar(){
     state.sidebar=GTK_LIST_BOX(gtk_list_box_new());
     gtk_list_box_set_selection_mode(state.sidebar,GTK_SELECTION_SINGLE);
     gtk_widget_add_css_class(GTK_WIDGET(state.sidebar),"navigation-sidebar");
     gtk_widget_add_css_class(GTK_WIDGET(state.sidebar),"boxed-list");
     gtk_widget_set_vexpand(GTK_WIDGET(state.sidebar),TRUE);
-    const std::array<std::array<const char*,3>,7> pages{{{{_("GPU"),"video-display-symbolic",_("Graphics Drivers")}},{{_("Network"),"network-wireless-symbolic",_("Network Interfaces")}},{{_("Audio"),"audio-card-symbolic",_("Audio Stack")}},{{_("Bluetooth"),"bluetooth-symbolic",_("Bluetooth Services")}},{{_("System Info"),"preferences-system-symbolic",_("Hardware and OS Details")}},{{_("Backup"),"drive-harddisk-symbolic",_("Manage driver backups")}},{{_("Logs"),"text-x-generic-symbolic",_("Activity and Event Logs")}}}};
+    const std::array<std::array<const char*,3>,8> pages{{{{_("GPU"),"video-display-symbolic",_("Graphics Drivers")}},{{_("Network"),"network-wireless-symbolic",_("Network Interfaces")}},{{_("Audio"),"audio-card-symbolic",_("Audio Stack")}},{{_("Bluetooth"),"bluetooth-symbolic",_("Bluetooth Services")}},{{_("USB"),"drive-removable-media-symbolic",_("Connected USB Devices")}},{{_("System Info"),"preferences-system-symbolic",_("Hardware and OS Details")}},{{_("Backup"),"drive-harddisk-symbolic",_("Manage driver backups")}},{{_("Logs"),"text-x-generic-symbolic",_("Activity and Event Logs")}}}};
     state.sidebar_rows.clear();
     for(guint i=0;i<pages.size();++i){
         const auto& item=pages[i];
@@ -517,7 +556,7 @@ GtkWidget* settings_menu(){GtkWidget* pop=gtk_popover_new();GtkWidget* box=gtk_b
     const std::array<std::pair<const char*,const char*>,3> themes{{{_("System"),"auto"},{_("Light"),"light"},{_("Dark"),"dark"}}};
     for(auto [label,value]:themes){GtkWidget* b=gtk_button_new_with_label(label);gtk_widget_add_css_class(b,"flat");g_signal_connect(b,"clicked",G_CALLBACK(+[](GtkButton* b,gpointer data){save_pref("theme",static_cast<const char*>(data));apply_theme();gtk_popover_popdown(GTK_POPOVER(gtk_widget_get_ancestor(GTK_WIDGET(b),GTK_TYPE_POPOVER)));}),const_cast<char*>(value));gtk_box_append(GTK_BOX(box),b);}
     GtkWidget* divider=gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);gtk_box_append(GTK_BOX(box),divider);GtkWidget* lang=gtk_label_new(_("Language (restart required)"));gtk_label_set_xalign(GTK_LABEL(lang),0);gtk_box_append(GTK_BOX(box),lang);
-    const std::array<std::pair<const char*,const char*>,5> languages{{{"English","en"},{"فارسی","fa"},{"العربية","ar"},{"עברית","he"},{"اردو","ur"}}};for(auto [label,value]:languages){GtkWidget* b=gtk_button_new_with_label(label);gtk_widget_add_css_class(b,"flat");g_signal_connect(b,"clicked",G_CALLBACK(+[](GtkButton* b,gpointer data){save_pref("language",static_cast<const char*>(data));gtk_popover_popdown(GTK_POPOVER(gtk_widget_get_ancestor(GTK_WIDGET(b),GTK_TYPE_POPOVER)));toast(_("Restart the application to apply the language change."));}),const_cast<char*>(value));gtk_box_append(GTK_BOX(box),b);}
+    const std::array<std::pair<const char*,const char*>,2> languages{{{"English","en"},{"فارسی","fa"}}};for(auto [label,value]:languages){GtkWidget* b=gtk_button_new_with_label(label);gtk_widget_add_css_class(b,"flat");g_signal_connect(b,"clicked",G_CALLBACK(+[](GtkButton* b,gpointer data){save_pref("language",static_cast<const char*>(data));gtk_popover_popdown(GTK_POPOVER(gtk_widget_get_ancestor(GTK_WIDGET(b),GTK_TYPE_POPOVER)));toast(_("Restart the application to apply the language change."));}),const_cast<char*>(value));gtk_box_append(GTK_BOX(box),b);}
     gtk_box_append(GTK_BOX(box),gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));GtkWidget* shortcuts=gtk_button_new_with_label(_("Keyboard Shortcuts"));gtk_widget_add_css_class(shortcuts,"flat");g_signal_connect(shortcuts,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){show_shortcuts();}),nullptr);gtk_box_append(GTK_BOX(box),shortcuts);GtkWidget* about=gtk_button_new_with_label(_("About Parch Driver Manager"));gtk_widget_add_css_class(about,"flat");g_signal_connect(about,"clicked",G_CALLBACK(+[](GtkButton* b,gpointer){AdwAboutWindow* w=ADW_ABOUT_WINDOW(adw_about_window_new());adw_about_window_set_application_name(w,_("Parch Driver Manager"));adw_about_window_set_application_icon(w,APP_ID);adw_about_window_set_version(w,"2.0.0");adw_about_window_set_developer_name(w,"Parch GNU/Linux");adw_about_window_set_website(w,"https://github.com/Arvinkheradmand/Parch-Driver-Manager");adw_about_window_set_issue_url(w,"https://github.com/Arvinkheradmand/Parch-Driver-Manager/issues");adw_about_window_set_license_type(w,GTK_LICENSE_GPL_3_0);gtk_window_set_transient_for(GTK_WINDOW(w),GTK_WINDOW(state.window));gtk_window_present(GTK_WINDOW(w));}),nullptr);gtk_box_append(GTK_BOX(box),about);GtkWidget* quit=gtk_button_new_with_label(_("Quit"));gtk_widget_add_css_class(quit,"flat");g_signal_connect(quit,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){g_application_quit(G_APPLICATION(state.app));}),nullptr);gtk_box_append(GTK_BOX(box),quit);
     gtk_popover_set_child(GTK_POPOVER(pop),box);return pop;
 }
@@ -540,8 +579,8 @@ int main(int argc,char** argv){preferences=g_key_file_new();gchar* config=g_buil
     }
     const auto separator=language.find_first_of("_.@-");
     if(separator!=std::string::npos)language.resize(separator);
-    if(language!="fa"&&language!="en"&&language!="ar"&&language!="he"&&language!="ur")language="en";
+    if(language!="fa"&&language!="en")language="en";
     g_setenv("LANGUAGE",language.c_str(),TRUE);
-    const bool rtl=language=="fa"||language=="ar"||language=="he"||language=="ur";
+    const bool rtl=language=="fa";
     if(!setlocale(LC_MESSAGES,"")||std::string(setlocale(LC_MESSAGES,nullptr))=="C")setlocale(LC_ALL,"C.UTF-8");
     gtk_widget_set_default_direction(rtl?GTK_TEXT_DIR_RTL:GTK_TEXT_DIR_LTR);const char* locale_dir="/usr/share/locale";if(g_getenv("FLATPAK_ID"))locale_dir="/app/share/locale";else if(g_getenv("APPDIR")){static std::string path=std::string(g_getenv("APPDIR"))+"/usr/share/locale";locale_dir=path.c_str();}bindtextdomain("parch-driver-manager",locale_dir);bind_textdomain_codeset("parch-driver-manager","UTF-8");textdomain("parch-driver-manager");AdwApplication* app=ADW_APPLICATION(adw_application_new(APP_ID,G_APPLICATION_DEFAULT_FLAGS));state.app=GTK_APPLICATION(app);GSimpleAction* quit_action=g_simple_action_new("quit",nullptr);g_signal_connect(quit_action,"activate",G_CALLBACK(+[](GSimpleAction*,GVariant*){g_application_quit(G_APPLICATION(state.app));}),nullptr);g_action_map_add_action(G_ACTION_MAP(app),G_ACTION(quit_action));g_object_unref(quit_action);static const char* quit_accels[]={"<primary>q",nullptr};gtk_application_set_accels_for_action(GTK_APPLICATION(app),"app.quit",quit_accels);GSimpleAction* shortcuts_action=g_simple_action_new("shortcuts",nullptr);g_signal_connect(shortcuts_action,"activate",G_CALLBACK(+[](GSimpleAction*,GVariant*){show_shortcuts();}),nullptr);g_action_map_add_action(G_ACTION_MAP(app),G_ACTION(shortcuts_action));g_object_unref(shortcuts_action);static const char* shortcuts_accels[]={"<primary>question","F1",nullptr};gtk_application_set_accels_for_action(GTK_APPLICATION(app),"app.shortcuts",shortcuts_accels);g_signal_connect(app,"activate",G_CALLBACK(activate),nullptr);int status=g_application_run(G_APPLICATION(app),argc,argv);state.shutting_down.store(true);if(state.worker.joinable())state.worker.join();while(g_main_context_pending(nullptr))g_main_context_iteration(nullptr,FALSE);g_object_unref(app);g_key_file_unref(preferences);return status;}
