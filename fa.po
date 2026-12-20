@@ -352,3 +352,21 @@ msgstr "ماژول کرنل کارت گرافیک را نمی‌توان هنگ�
 msgid "An operation is still running. Wait for it to finish before closing."
 msgstr "یک عملیات هنوز در حال اجراست. پیش از بستن برنامه صبر کنید تا پایان یابد."
 
+msgid "Unable to unload module; blacklist was not changed: %s"
+msgstr "امکان خارج‌کردن ماژول وجود ندارد؛ فهرست مسدودسازی تغییر نکرد: %s"
+
+msgid "Unable to update module blacklist: %s"
+msgstr "به‌روزرسانی فهرست مسدودسازی ماژول ممکن نشد: %s"
+
+msgid "Unable to load module; previous blacklist restored: %s"
+msgstr "بارگذاری ماژول ممکن نشد؛ فهرست مسدودسازی قبلی بازیابی شد: %s"
+
+msgid "Unable to load module: %s. Also failed to restore blacklist: %s"
+msgstr "بارگذاری ماژول ممکن نشد: %s. بازیابی فهرست مسدودسازی نیز ناموفق بود: %s"
+
+msgid "Kernel module disabled and blacklisted"
+msgstr "ماژول کرنل غیرفعال و مسدود شد"
+
+msgid "Kernel module enabled and blacklist removed"
+msgstr "ماژول کرنل فعال و از فهرست مسدودسازی حذف شد"
+
