@@ -881,3 +881,12 @@ msgstr "سرویس‌های NetworkManager و iwd؛ انتخاب backend وای�
 
 msgid "Only unshared packages will be removed. Dependencies and packages used by other installed profiles will be kept:"
 msgstr "فقط بسته‌هایی حذف می‌شوند که بین پروفایل‌ها مشترک نیستند. وابستگی‌ها و بسته‌های موردنیاز پروفایل‌های نصب‌شده دیگر حفظ می‌شوند:"
+
+msgid "Review community package source"
+msgstr "بررسی منبع بسته جامعه کاربری"
+
+msgid "This package is from the Arch User Repository. Inspect its PKGBUILD and source files before using it. Parch Driver Manager will not build or install AUR packages."
+msgstr "این بسته از مخزن کاربران آرچ (AUR) است. پیش از استفاده، فایل PKGBUILD و منابع آن را بررسی کنید. مدیریت درایور پارچ بسته‌های AUR را نمی‌سازد یا نصب نمی‌کند."
+
+msgid "Open AUR page"
+msgstr "بازکردن صفحه AUR"
