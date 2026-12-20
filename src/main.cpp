@@ -804,15 +804,20 @@ void all_devices_page(JsonObject* root) {
             if(value && category!=value) subtitle+=" • "+std::string(value);
         }
         JsonArray* interfaces=json_object_get_array_member(device,"interfaces");
+        std::string detail_modalias=member(device,"modalias","");
+        std::string interface_search;
         for(guint item=0;interfaces && item<json_array_get_length(interfaces);++item) {
             JsonObject* interface=json_array_get_object_element(interfaces,item);
             const std::string interface_name=member(interface,"name","");
             const std::string interface_class=member(interface,"class","");
             const std::string interface_driver=member(interface,"driver",_("None"));
+            const std::string interface_modalias=member(interface,"modalias","");
             subtitle+=" • "+interface_name+" ["+interface_class+"] "+interface_driver;
+            interface_search+=" "+interface_modalias;
+            if(detail_modalias.empty() && !interface_modalias.empty()) detail_modalias=interface_modalias;
         }
-        GtkWidget* row=device_status_row(member(device,"name"),subtitle,member(device,"driver_bound","false")=="true",member(device,"modalias",""));
-        const std::string search_text=member(device,"name")+" "+subtitle+" "+member(device,"modalias","");
+        GtkWidget* row=device_status_row(member(device,"name"),subtitle,member(device,"driver_bound","false")=="true",detail_modalias);
+        const std::string search_text=member(device,"name")+" "+subtitle+" "+detail_modalias+" "+interface_search;
         g_object_set_data_full(G_OBJECT(row),"search-text",g_strdup(search_text.c_str()),g_free);
         gtk_list_box_append(GTK_LIST_BOX(list),row);
     }
