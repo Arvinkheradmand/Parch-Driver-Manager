@@ -566,3 +566,24 @@ msgstr "به‌روزرسانی پایگاه داده جزئیاتی برنگر�
 
 msgid "Unable to read the hardware database update result."
 msgstr "خواندن نتیجه به‌روزرسانی پایگاه داده سخت‌افزار ممکن نشد."
+
+msgid "The following packages will be installed:"
+msgstr "بسته‌های زیر نصب خواهند شد:"
+
+msgid "Only these packages will be removed. Dependencies will be kept:"
+msgstr "فقط بسته‌های زیر حذف می‌شوند و وابستگی‌هایشان باقی می‌مانند:"
+
+msgid "The kernel module will be unloaded and blacklisted. A reboot may be required."
+msgstr "ماژول کرنل از حافظه خارج و در فهرست مسدودسازی ثبت می‌شود. ممکن است راه‌اندازی مجدد لازم باشد."
+
+msgid "The managed blacklist entry will be removed and the kernel module will be loaded."
+msgstr "ورودی مسدودسازی برنامه حذف و ماژول کرنل بارگذاری می‌شود."
+
+msgid "The package manager did not return a transaction plan."
+msgstr "مدیر بسته‌ها پیش‌نمایش تراکنش را برنگرداند."
+
+msgid "Cannot continue: "
+msgstr "امکان ادامه وجود ندارد: "
+
+msgid "Unable to prepare a safe package transaction."
+msgstr "آماده‌سازی یک تراکنش امن بسته‌ها ممکن نشد."
