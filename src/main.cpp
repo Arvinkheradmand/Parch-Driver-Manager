@@ -143,8 +143,10 @@ void show_result(char* raw,const std::string& success_prefix) {
 void refresh_all();
 void refresh_backups();
 void update_databases_async(bool force) {
-    if (state.database_update_running) return;
+    if (state.database_update_running || !state.app) return;
     state.database_update_running = true;
+    set_busy(true);
+    g_application_hold(G_APPLICATION(state.app));
     std::thread([force]() {
         char* raw = pdm_database_update_json(force ? 1 : 0);
         struct UpdateResult { char* raw; bool force; };
@@ -169,6 +171,8 @@ void update_databases_async(bool force) {
             }
             if (node) json_node_unref(node);
             delete result;
+            set_busy(false);
+            g_application_release(G_APPLICATION(state.app));
             return G_SOURCE_REMOVE;
         }, result);
     }).detach();
@@ -948,6 +952,8 @@ void refresh_all_with(char* snapshot_raw) {
 void refresh_all() {
     if(state.refresh_running || !state.stack || !state.window) return;
     state.refresh_running=true;
+    set_busy(true);
+    g_application_hold(G_APPLICATION(state.app));
     std::thread([]() {
         char* snapshot_raw=pdm_snapshot_json();
         struct RefreshResult { char* snapshot; };
@@ -961,6 +967,8 @@ void refresh_all() {
                 if(result->snapshot) pdm_free_string(result->snapshot);
             }
             delete result;
+            set_busy(false);
+            g_application_release(G_APPLICATION(state.app));
             return G_SOURCE_REMOVE;
         },result);
     }).detach();
