@@ -558,9 +558,6 @@ msgstr "معماری"
 msgid "Unknown"
 msgstr "نامشخص"
 
-msgid "None"
-msgstr "هیچ‌کدام"
-
 msgid "Not available"
 msgstr "در دسترس نیست"
 
