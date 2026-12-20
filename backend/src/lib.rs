@@ -1215,7 +1215,7 @@ fn module_is_blacklisted(module: &str) -> bool {
     let line = format!("blacklist {module}");
     [LEGACY_MODULE_BLACKLIST_PATH, CURRENT_MODULE_BLACKLIST_PATH]
         .iter()
-        .any(|path| host_file_text(path).lines().any(|entry| entry.trim() == line))
+        .any(|path| host_file_text(path).lines().any(|entry| entry.trim() == line.as_str()))
 }
 
 fn rollback_module_blacklist(changes: &[(String, Option<String>)]) -> Result<(), String> {
@@ -1273,7 +1273,7 @@ fn set_module_blacklist(module: &str, disable: bool) -> Result<Vec<(String, Opti
                 format!("{}{}{}\n", previous, if previous.is_empty() || previous.ends_with('\n') { "" } else { "\n" }, line)
             }
         } else {
-            let lines = previous.lines().filter(|entry| entry.trim() != line).collect::<Vec<_>>();
+            let lines = previous.lines().filter(|entry| entry.trim() != line.as_str()).collect::<Vec<_>>();
             let mut content = lines.join("\n");
             if !lines.is_empty() && previous.ends_with('\n') {
                 content.push('\n');
