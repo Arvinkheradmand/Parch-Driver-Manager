@@ -568,7 +568,6 @@ fn network_device_matches(raw:&str,vendor_tokens:&[&str])->bool{
 }
 fn profiles_json(category:&str)->String {
     let raw=cached_lspci().to_ascii_lowercase();
-    let usb_raw=command_text("lsusb",&[]).to_ascii_lowercase();
     let has_intel_sof_audio=raw.lines().any(|line|{
         let audio=line.contains("audio device")||line.contains("audio controller")||line.contains("multimedia audio");
         let sof_generation=["smart sound technology","cavs","audio dsp","sof","sst","tiger lake","alder lake","raptor lake","meteor lake","lunar lake","panther lake"].iter().any(|token|line.contains(token));
@@ -588,7 +587,7 @@ fn profiles_json(category:&str)->String {
         .filter(|(_,p)|(category=="ALL" || p.category==category)
             && (p.category!="GPU" || (p.name.starts_with("NVIDIA")&&gpu_vendor_detected(&raw,"NVIDIA")) || (p.name.starts_with("AMD")&&gpu_vendor_detected(&raw,"AMD")) || (p.name.starts_with("Intel")&&gpu_vendor_detected(&raw,"Intel")))
             && (p.name!="Intel SOF Audio Firmware" || has_intel_sof_audio)
-            && (p.name!="Broadcom Wi-Fi (broadcom-wl)" || network_device_matches(&raw,&["broadcom","[14e4:"])||usb_raw.contains("broadcom"))
+            && (p.name!="Broadcom Wi-Fi (broadcom-wl)" || network_device_matches(&raw,&["broadcom","[14e4:"]))
             && (p.name!="RTL8821CE Wi-Fi" || network_device_matches(&raw,&["rtl8821ce","8821ce"]))
             && (!p.name.starts_with("NVIDIA Legacy 390") || nvidia_legacy_390(&raw))
             && (!p.name.starts_with("NVIDIA Legacy 470") || nvidia_legacy_470(&raw))
