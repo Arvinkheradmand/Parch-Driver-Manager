@@ -9,4 +9,4 @@ Terminal=false
 Type=Application
 Categories=System;Settings;HardwareSettings;
 StartupNotify=true
-DBusActivatable=true
+DBusActivatable=false
