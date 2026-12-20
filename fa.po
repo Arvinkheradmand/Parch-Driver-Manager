@@ -412,8 +412,8 @@ msgstr "فعال‌سازی سرویس"
 msgid "Packages are already installed. This will enable the system service."
 msgstr "بسته‌ها از قبل نصب شده‌اند. این عملیات سرویس سیستم را فعال می‌کند."
 
-msgid "Open-source Intel graphics stack (Mesa, Xorg and Vulkan)"
-msgstr "مجموعهٔ گرافیکی متن‌باز Intel شامل Mesa و Vulkan"
-
 msgid "NetworkManager and iwd packages; existing Wi-Fi backend configuration is not changed"
 msgstr "بسته‌های NetworkManager و iwd؛ تنظیمات فعلی Backend وای‌فای تغییر نمی‌کند"
+
+msgid "Open-source Intel graphics stack (Mesa and Vulkan)"
+msgstr "مجموعهٔ گرافیکی متن‌باز Intel شامل Mesa و Vulkan"
