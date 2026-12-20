@@ -191,6 +191,7 @@ The UI must not be globally disabled because one task is running.
 The native UI now exposes a dedicated Databases page backed by Rust cache metadata rather than placeholder values.
 
 - The page reports the cached PCI ID and USB ID databases separately.
+- It also reports the system-provided PCI/USB ID fallback files at the same host paths used by hardware discovery, including the host-mounted paths used in Flatpak.
 - Source URLs, local cache validity, file size, last-modified time, and the locally calculated SHA-256 fingerprint are read from the real cache.
 - The fingerprint is a local integrity identifier; it is not represented as an upstream signature or independently published checksum.
 - The manual refresh action uses the same validated HTTPS downloader as startup/periodic refresh.
