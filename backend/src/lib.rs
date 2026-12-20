@@ -400,7 +400,15 @@ fn privileged(args:&[&str],input:Option<&str>)->Result<String,String>{
     if input.is_some(){command.stdin(Stdio::piped());}
     command.stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child=command.spawn().map_err(|e|format!("Unable to start privileged command: {e}"))?;
-    if let Some(data)=input{if let Some(mut stdin)=child.stdin.take(){stdin.write_all(data.as_bytes()).map_err(|e|e.to_string())?;}}
+    if let Some(data)=input{
+        if let Some(mut stdin)=child.stdin.take(){
+            if let Err(error)=stdin.write_all(data.as_bytes()){
+                let _=child.kill();
+                let _=child.wait();
+                return Err(error.to_string());
+            }
+        }
+    }
     let output=child.wait_with_output().map_err(|e|e.to_string())?;
     if output.status.success(){Ok(output_text(&output))}
     else{
