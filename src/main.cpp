@@ -156,7 +156,7 @@ void profile_page(const char* category,const char* title,const char* description
             if(profile.category!=category)continue;
             GtkWidget* row=adw_action_row_new();
             adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row),profile.name.c_str());
-            std::string subtitle=profile.description+(profile.installed?std::string(" • ")+(profile.fully_installed?_("Installed"):_("Partially installed")):"");
+            std::string subtitle=std::string(_(profile.description.c_str()))+(profile.installed?std::string(" • ")+(profile.fully_installed?_("Installed"):_("Partially installed")):"");
             adw_action_row_set_subtitle(ADW_ACTION_ROW(row),subtitle.c_str());
             GtkWidget* actions=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
             gtk_widget_set_valign(actions,GTK_ALIGN_CENTER);
@@ -325,7 +325,8 @@ void refresh_all(){
             if(cat=="Bluetooth"&&(member(d,"service_active","")=="true"||member(d,"driver","")!=""))bluetooth_active=true;
         }
         state.sidebar_subtitles[1]=std::to_string(networks)+" "+_("device(s)");
-        state.sidebar_subtitles[2]="PipeWire / ALSA";
+        const bool audio_installed=std::any_of(state.profiles.begin(),state.profiles.end(),[](const Profile& p){return p.category=="Audio"&&p.fully_installed;});
+        state.sidebar_subtitles[2]=audio_installed?_("Installed"):_("Not installed");
         if(!bluetooth_active)bluetooth_active=std::any_of(state.profiles.begin(),state.profiles.end(),[](const Profile& p){return p.category=="Bluetooth"&&p.fully_installed;});
         state.sidebar_subtitles[3]=bluetooth_active?_("Active"):_("Disabled");
         state.sidebar_subtitles[4]=member(sys,"os","Parch GNU/Linux");
@@ -359,7 +360,6 @@ void build_sidebar(){
         adw_action_row_set_subtitle(ADW_ACTION_ROW(row),item[2]);
         GtkWidget* icon=gtk_image_new_from_icon_name(item[1]);
         adw_action_row_add_prefix(ADW_ACTION_ROW(row),icon);
-        if(i<4){GtkWidget* status=gtk_image_new_from_icon_name("emblem-ok-symbolic");gtk_widget_add_css_class(status,"success-icon");adw_action_row_add_suffix(ADW_ACTION_ROW(row),status);}
         state.sidebar_rows.push_back(ADW_ACTION_ROW(row));
         gtk_list_box_append(state.sidebar,row);
     }
