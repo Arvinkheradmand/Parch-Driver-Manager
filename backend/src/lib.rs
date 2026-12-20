@@ -179,11 +179,15 @@ fn profiles_json(category:&str)->String {
         .map(|(i,p)|{
             let all_packages_installed=p.packages.iter().all(|pkg|installed.contains(*pkg));
             let key_installed=if p.category=="Bluetooth" {
-                ["parch-bluetooth","bluez","bluez-utils","bluedevil","blueman"].iter().any(|x|installed.contains(*x))
+                p.packages.iter().any(|x|installed.contains(*x))
             } else if p.category=="Network" {
-                ["networkmanager","network-manager","nm-connection-editor","iwd","broadcom-wl-dkms"].iter().any(|x|installed.contains(*x))
-            } else if p.name.starts_with("NVIDIA") {
-                ["nvidia-utils","nvidia","nvidia-open","nvidia-open-dkms","nvidia-prime"].iter().any(|x|installed.contains(*x))
+                p.packages.iter().any(|x|installed.contains(*x))
+            } else if p.name.starts_with("NVIDIA Open") {
+                installed.contains("nvidia-open-dkms")
+            } else if p.name.starts_with("NVIDIA Proprietary") {
+                installed.contains("nvidia-dkms")
+            } else if p.name.starts_with("NVIDIA Legacy") {
+                installed.contains("nvidia-390xx-dkms")
             } else if p.name.starts_with("AMD") {
                 ["xf86-video-amdgpu","vulkan-radeon","mesa"].iter().any(|x|installed.contains(*x))
             } else if p.name.starts_with("Intel") {
@@ -195,7 +199,7 @@ fn profiles_json(category:&str)->String {
             );
             let service_active=(p.category=="Network"&&network_active)||(p.category=="Bluetooth"&&bluetooth_active);
             let adapter_active=p.category=="Bluetooth"&&bluetooth_adapter;
-            let is_installed=all_packages_installed||key_installed||module_active||service_active||adapter_active;
+            let is_installed=all_packages_installed||key_installed||(module_active&&!p.name.starts_with("NVIDIA"))||service_active||adapter_active;
             let module_disabled=if p.module.is_empty(){false}else{
                 fs::read_to_string("/etc/modprobe.d/parch-dm-blacklist.conf").unwrap_or_default().lines().any(|line|line.trim()==format!("blacklist {}",p.module))
             };
