@@ -265,7 +265,7 @@ fn kernel_json() -> String {
     };
     let headers_available = installed_names.contains(header_package);
     let dkms_status = command_text("dkms", &["status"]);
-    let dkms_installed = installed_packages().contains("dkms");
+    let dkms_installed = installed_names.contains("dkms");
     let modules_path = if std::env::var_os("FLATPAK_ID").is_some() {
         PathBuf::from("/run/host/usr/lib/modules").join(&current)
     } else {
@@ -294,9 +294,9 @@ fn kernel_json() -> String {
     )
 }
 
-fn snapshot()->String { let raw=get_lspci();let devices=hardware_json_from(&raw);let gpu=gpu_json_from(&raw);let sys=system_json_from(&raw);let kernel=kernel_json();format!("{{\"devices\":{},\"gpu\":{},\"system\":{},\"kernel\":{}}}",devices,gpu,sys,kernel) }
-fn profiles_json(category:&str)->String {
-    let raw=get_lspci().to_ascii_lowercase();
+fn snapshot()->String { let raw=get_lspci();let devices=hardware_json_from(&raw);let gpu=gpu_json_from(&raw);let sys=system_json_from(&raw);let kernel=kernel_json();let profiles=profiles_json_from(&raw,"ALL");format!("{{\"devices\":{},\"gpu\":{},\"system\":{},\"kernel\":{},\"profiles\":{}}}",devices,gpu,sys,kernel,profiles) }
+fn profiles_json_from(raw_text:&str,category:&str)->String {
+    let raw=raw_text.to_ascii_lowercase();
     let installed=installed_packages();
     let modules=command_text("lsmod",&[]);
     let rows:Vec<String>=PROFILES.iter().enumerate()
@@ -318,6 +318,7 @@ fn profiles_json(category:&str)->String {
         }).collect();
     format!("[{}]",rows.join(","))
 }
+fn profiles_json(category:&str)->String { profiles_json_from(&get_lspci(),category) }
 fn privileged(args:&[&str],input:Option<&str>)->Result<String,String>{
     let mut cmd=if std::env::var_os("FLATPAK_ID").is_some(){let mut c=Command::new("flatpak-spawn");c.args(["--host","pkexec"]);c.args(args);c}else{let mut c=Command::new("pkexec");c.args(args);c};
     if input.is_some(){cmd.stdin(Stdio::piped());}cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
