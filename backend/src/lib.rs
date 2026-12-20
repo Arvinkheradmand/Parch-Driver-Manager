@@ -393,13 +393,10 @@ fn matching_kernel_headers()->Result<Vec<String>,String>{
     let lower=kernel.to_ascii_lowercase();
     let selected=mappings.iter().find(|(token,package,_)|lower.contains(token)&&installed.contains(*package));
     if let Some((_,_,header))=selected{return Ok(vec![(*header).to_string()]);}
-    if !lower.contains("cachyos")&&!lower.contains("parch")&&!lower.contains("xanmod")&&!lower.contains("hardened")&&!lower.contains("zen")&&!lower.contains("lts"){
-        if installed.contains("linux"){return Ok(vec!["linux-headers".into()]);}
+    if lower.contains("arch")&&!lower.contains("parch")&&!lower.contains("cachyos")&&!lower.contains("xanmod")&&!lower.contains("hardened")&&!lower.contains("zen")&&!lower.contains("lts")&&installed.contains("linux"){
+        return Ok(vec!["linux-headers".into()]);
     }
-    let candidates:Vec<String>=mappings.iter().filter(|(_,package,_)|installed.contains(*package)).map(|(_,_,header)|(*header).to_string()).collect();
-    if candidates.len()==1{return Ok(candidates);}
-    if candidates.is_empty(){Err(format!("Cannot identify a matching headers package for running kernel {kernel}. Install the exact headers package for this kernel before using a DKMS driver."))}
-    else{Err(format!("Several kernel variants are installed, but the running kernel {kernel} could not be matched to one of them. Install the exact headers package for this kernel before using a DKMS driver."))}
+    Err(format!("Cannot identify a matching headers package for running kernel {kernel}. Install the exact headers package for this kernel before using a DKMS driver."))
 }
 fn rebuild_initramfs()->Result<(),String>{
     if executable_exists("mkinitcpio"){
