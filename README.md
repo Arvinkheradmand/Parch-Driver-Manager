@@ -50,3 +50,13 @@ cargo test --manifest-path backend/Cargo.toml --offline
 ## License
 
 GPL-3.0-only. See [LICENSE](LICENSE).
+
+## Hardware identification databases
+
+PCI and USB vendor/device names are resolved from the upstream PCI ID and USB ID databases:
+- PCI IDs: https://pci-ids.ucw.cz/
+- USB IDs: https://www.linux-usb.org/usb.ids
+
+The application checks the cached database age in the background at startup and periodically while it is running. Successful refreshes are cached under the user's XDG cache directory and are used on the next hardware inventory refresh. The Settings menu also provides a manual refresh action. Downloads are restricted to HTTPS, have connection/total timeouts, are checked for plausible database structure, and replace the previous cache atomically only after validation. If the network is unavailable or a download is invalid, the last known-good cache is retained and the installed system hwdata files remain a fallback.
+
+These ID databases provide names and identifiers, not a guarantee that a compatible driver package exists. Kernel modalias/module data and the host distribution's package repositories must be checked separately before recommending or installing anything. The application does not download executable driver installers from search results.
