@@ -7,6 +7,7 @@ arch=('x86_64' 'aarch64')
 url="https://github.com/Arvinkheradmand/Parch-Driver-Manager"
 license=('GPL-3.0-only')
 depends=('gtk4' 'libadwaita' 'json-glib' 'glib2' 'polkit' 'pciutils' 'usbutils')
+optdepends=('rfkill: detect Bluetooth and wireless radio block state')
 makedepends=('cmake' 'cargo' 'gcc' 'gettext')
 source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")
 sha256sums=('SKIP')
