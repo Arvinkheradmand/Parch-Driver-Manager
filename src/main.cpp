@@ -184,16 +184,112 @@ void profile_page(const char* category,const char* title,const char* description
     }
     gtk_stack_add_named(state.stack,scroll,title);
 }
-void info_page(JsonObject* root){GtkWidget* scroll=page_shell();GtkWidget* box=GTK_WIDGET(g_object_get_data(G_OBJECT(scroll),"page-box"));if(root){JsonObject* gpu=json_object_get_object_member(root,"gpu");JsonObject* sys=json_object_get_object_member(root,"system");GtkWidget* hw=adw_preferences_group_new();adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(hw),_("Hardware Configuration"));const std::string device=member(sys,"vendor","")+" "+member(sys,"model","");if(device!=" ")add_info_row(hw,_("Device"),device);add_info_row(hw,_("Processor"),member(sys,"cpu"));add_info_row(hw,_("GPU"),member(gpu,"vendor")+" ("+member(gpu,"model","")+")");add_info_row(hw,_("Memory"),member(sys,"memory"));gtk_box_append(GTK_BOX(box),hw);
-    GtkWidget* env=adw_preferences_group_new();adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(env),_("System Environment"));add_info_row(env,_("Operating System"),member(sys,"os"));add_info_row(env,_("Kernel"),member(sys,"kernel"));add_info_row(env,_("Hostname"),member(sys,"hostname"));add_info_row(env,_("Display Server"),member(sys,"session"));add_info_row(env,_("Secure Boot"),member(sys,"secure_boot")=="true"?_("Enabled") :_("Disabled"));add_info_row(env,_("Hybrid Graphics"),member(sys,"hybrid_graphics")=="true"?_("Enabled") :_("Disabled"));gtk_box_append(GTK_BOX(box),env);}gtk_stack_add_named(state.stack,scroll,"System Info");}
+void info_page(JsonObject* root){
+    GtkWidget* scroll=page_shell();
+    GtkWidget* box=GTK_WIDGET(g_object_get_data(G_OBJECT(scroll),"page-box"));
+    if(root){
+        JsonObject* gpu=json_object_get_object_member(root,"gpu");
+        JsonObject* sys=json_object_get_object_member(root,"system");
+        GtkWidget* hw=adw_preferences_group_new();
+        adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(hw),_("Hardware Configuration"));
+        const std::string device=member(sys,"vendor","")+" "+member(sys,"model","");
+        if(device!=" ")add_info_row(hw,_("Device"),device);
+        add_info_row(hw,_("Processor"),member(sys,"cpu"));
+        add_info_row(hw,_("GPU"),member(gpu,"vendor")+" ("+member(gpu,"model","")+")");
+        add_info_row(hw,_("Memory"),member(sys,"memory"));
+        gtk_box_append(GTK_BOX(box),hw);
+        GtkWidget* env=adw_preferences_group_new();
+        adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(env),_("System Environment"));
+        add_info_row(env,_("Operating System"),member(sys,"os"));
+        add_info_row(env,_("Kernel"),member(sys,"kernel"));
+        add_info_row(env,_("Kernel Flavor"),member(sys,"kernel_flavor"));
+        add_info_row(env,_("Hostname"),member(sys,"hostname"));
+        add_info_row(env,_("Display Server"),member(sys,"session"));
+        if(member(sys,"chassis","")!="")add_info_row(env,_("Chassis"),member(sys,"chassis"));
+        gtk_box_append(GTK_BOX(box),env);
+        GtkWidget* features=adw_preferences_group_new();
+        adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(features),_("Platform Features"));
+        add_info_row(features,_("Hybrid Graphics"),member(sys,"hybrid_graphics")=="true"?_("Enabled"):_("Disabled"));
+        add_info_row(features,_("Secure Boot"),member(sys,"secure_boot")=="true"?_("Enabled"):_("Disabled"));
+        gtk_box_append(GTK_BOX(box),features);
+    }
+    gtk_stack_add_named(state.stack,scroll,"System Info");
+}
 void refresh_backups();
 void backup_page(){GtkWidget* scroll=page_shell();GtkWidget* box=GTK_WIDGET(g_object_get_data(G_OBJECT(scroll),"page-box"));GtkWidget* actions=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);GtkWidget* create=gtk_button_new_with_label(_("Create Backup"));gtk_widget_add_css_class(create,"suggested-action");g_signal_connect(create,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){run_async([](){return pdm_backup_create_json();},_("Backup created: "),false);}),nullptr);gtk_box_append(GTK_BOX(actions),create);GtkWidget* restore=gtk_button_new_with_label(_("Restore Selected"));g_signal_connect(restore,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){if(state.selected_backup.empty()){toast(_("Select a backup first"));return;}confirm_backup("restore",state.selected_backup);}),nullptr);gtk_box_append(GTK_BOX(actions),restore);GtkWidget* del=gtk_button_new_with_label(_("Delete Selected"));gtk_widget_add_css_class(del,"destructive-action");g_signal_connect(del,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){if(state.selected_backup.empty()){toast(_("Select a backup first"));return;}confirm_backup("delete",state.selected_backup);}),nullptr);gtk_box_append(GTK_BOX(actions),del);gtk_box_append(GTK_BOX(box),actions);
     GtkWidget* group=adw_preferences_group_new();adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(group),_("Driver Backups"));state.backup_list=GTK_LIST_BOX(gtk_list_box_new());gtk_list_box_set_selection_mode(state.backup_list,GTK_SELECTION_SINGLE);gtk_widget_add_css_class(GTK_WIDGET(state.backup_list),"boxed-list");g_signal_connect(state.backup_list,"row-selected",G_CALLBACK(+[](GtkListBox*,GtkListBoxRow* row){state.selected_backup.clear();if(row){const char* path=static_cast<const char*>(g_object_get_data(G_OBJECT(row),"backup-path"));if(path)state.selected_backup=path;}}),nullptr);adw_preferences_group_add(ADW_PREFERENCES_GROUP(group),GTK_WIDGET(state.backup_list));gtk_box_append(GTK_BOX(box),group);gtk_stack_add_named(state.stack,scroll,"Backup");refresh_backups();}
 void refresh_backups(){if(!state.backup_list)return;GtkWidget* child=gtk_widget_get_first_child(GTK_WIDGET(state.backup_list));while(child){GtkWidget* next=gtk_widget_get_next_sibling(child);gtk_list_box_remove(state.backup_list,child);child=next;}JsonNode* n=parse_json(pdm_backup_list_json());if(n&&JSON_NODE_HOLDS_ARRAY(n)){JsonArray* a=json_node_get_array(n);for(guint i=0;i<json_array_get_length(a);++i){JsonObject* o=json_array_get_object_element(a,i);GtkWidget* row=adw_action_row_new();std::string name=member(o,"name"),path=member(o,"path");adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row),name.c_str());adw_action_row_set_subtitle(ADW_ACTION_ROW(row),(std::string(member(o,"driver_count","0"))+" "+_("drivers")+" • "+member(o,"date")+" • "+member(o,"size_bytes","0")+" B").c_str());g_object_set_data_full(G_OBJECT(row),"backup-path",g_strdup(path.c_str()),g_free);gtk_list_box_append(state.backup_list,row);}json_node_unref(n);}if(gtk_widget_get_first_child(GTK_WIDGET(state.backup_list))==nullptr){GtkWidget* row=adw_action_row_new();adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row),_("No backups found"));gtk_list_box_append(state.backup_list,row);}}
 void logs_page(){GtkWidget* scroll=page_shell();GtkWidget* box=GTK_WIDGET(g_object_get_data(G_OBJECT(scroll),"page-box"));GtkWidget* header=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);GtkWidget* label=gtk_label_new(_("Operation Log"));gtk_widget_add_css_class(label,"title-3");gtk_widget_set_hexpand(label,TRUE);gtk_label_set_xalign(GTK_LABEL(label),0);gtk_box_append(GTK_BOX(header),label);GtkWidget* clear=gtk_button_new_with_label(_("Clear Logs"));g_signal_connect(clear,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){state.logs.clear();gtk_text_buffer_set_text(state.log_buffer,"",0);}),nullptr);gtk_box_append(GTK_BOX(header),clear);gtk_box_append(GTK_BOX(box),header);GtkWidget* frame=gtk_scrolled_window_new();gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(frame),360);gtk_widget_add_css_class(frame,"card");GtkWidget* view=gtk_text_view_new();gtk_text_view_set_editable(GTK_TEXT_VIEW(view),FALSE);gtk_text_view_set_monospace(GTK_TEXT_VIEW(view),TRUE);gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(view),GTK_WRAP_WORD_CHAR);gtk_text_view_set_top_margin(GTK_TEXT_VIEW(view),12);gtk_text_view_set_bottom_margin(GTK_TEXT_VIEW(view),12);gtk_text_view_set_left_margin(GTK_TEXT_VIEW(view),12);gtk_text_view_set_right_margin(GTK_TEXT_VIEW(view),12);state.log_buffer=gtk_text_view_get_buffer(GTK_TEXT_VIEW(view));gtk_text_buffer_set_text(state.log_buffer,state.logs.c_str(),-1);gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(frame),view);gtk_box_append(GTK_BOX(box),frame);gtk_stack_add_named(state.stack,scroll,"Logs");}
-void refresh_all(){const char* visible=gtk_stack_get_visible_child_name(state.stack);std::string selected=visible?visible:"GPU";while(GtkWidget* child=gtk_widget_get_first_child(GTK_WIDGET(state.stack)))gtk_stack_remove(state.stack,child);state.backup_list=nullptr;state.profiles=load_profiles("ALL");JsonNode* snapshot=parse_json(pdm_snapshot_json());JsonObject* root=snapshot&&JSON_NODE_HOLDS_OBJECT(snapshot)?json_node_get_object(snapshot):nullptr;profile_page("GPU",_("GPU"),_("Graphics adapters detected by system prober"),root);profile_page("Network",_("Network"),_("Network interfaces detected by system prober"),root);profile_page("Audio",_("Audio"),_("Audio cards and controllers detected"),root);profile_page("Bluetooth",_("Bluetooth"),_("Bluetooth controllers and USB adapters"),root);info_page(root);if(snapshot)json_node_unref(snapshot);backup_page();logs_page();if(gtk_stack_get_child_by_name(state.stack,selected.c_str()))gtk_stack_set_visible_child_name(state.stack,selected.c_str());}
+void update_sidebar();
+void refresh_all(){
+    const char* visible=gtk_stack_get_visible_child_name(state.stack);
+    std::string selected=visible?visible:"GPU";
+    while(GtkWidget* child=gtk_widget_get_first_child(GTK_WIDGET(state.stack)))gtk_stack_remove(state.stack,child);
+    state.backup_list=nullptr;
+    state.profiles=load_profiles("ALL");
+    JsonNode* snapshot=parse_json(pdm_snapshot_json());
+    JsonObject* root=snapshot&&JSON_NODE_HOLDS_OBJECT(snapshot)?json_node_get_object(snapshot):nullptr;
+    if(root){
+        JsonObject* gpu=json_object_get_object_member(root,"gpu");
+        JsonObject* sys=json_object_get_object_member(root,"system");
+        state.sidebar_subtitles[0]=member(gpu,"vendor","Graphics");
+        const std::string model=member(gpu,"model","");
+        if(!model.empty())state.sidebar_subtitles[0]+=" ("+model+")";
+        JsonArray* devices=json_object_get_array_member(root,"devices");
+        guint networks=0;
+        bool bluetooth_active=false;
+        if(devices)for(guint i=0;i<json_array_get_length(devices);++i){
+            JsonObject* d=json_array_get_object_element(devices,i);
+            const std::string cat=member(d,"category","");
+            if(cat=="Network")++networks;
+            if(cat=="Bluetooth"&&(member(d,"service_active","")=="true"||member(d,"driver","")!=""))bluetooth_active=true;
+        }
+        state.sidebar_subtitles[1]=std::to_string(networks)+" "+_("device(s)");
+        state.sidebar_subtitles[2]="PipeWire / ALSA";
+        if(!bluetooth_active)bluetooth_active=std::any_of(state.profiles.begin(),state.profiles.end(),[](const Profile& p){return p.category=="Bluetooth"&&p.installed;});
+        state.sidebar_subtitles[3]=bluetooth_active?_("Active"):_("Disabled");
+        state.sidebar_subtitles[4]=member(sys,"os","Parch GNU/Linux");
+        state.sidebar_subtitles[5]=_("Driver backups");
+        state.sidebar_subtitles[6]=_("Operation logs");
+    }
+    profile_page("GPU",_("GPU"),_("Graphics adapters detected by system prober"),root);
+    profile_page("Network",_("Network"),_("Network interfaces detected by system prober"),root);
+    profile_page("Audio",_("Audio"),_("Audio cards and controllers detected"),root);
+    profile_page("Bluetooth",_("Bluetooth"),_("Bluetooth controllers and USB adapters"),root);
+    info_page(root);
+    if(snapshot)json_node_unref(snapshot);
+    backup_page();
+    logs_page();
+    update_sidebar();
+    if(gtk_stack_get_child_by_name(state.stack,selected.c_str()))gtk_stack_set_visible_child_name(state.stack,selected.c_str());
+}
 void select_page(GtkListBoxRow* row){if(!row)return;GtkWidget* child=gtk_list_box_row_get_child(row);const char* name=adw_preferences_row_get_title(ADW_PREFERENCES_ROW(child));gtk_stack_set_visible_child_name(state.stack,name);const char* subtitle=_("Parch Driver Manager");if(g_str_equal(name,_("GPU")))subtitle=_("Graphics Drivers");else if(g_str_equal(name,_("Network")))subtitle=_("Network Interfaces");else if(g_str_equal(name,_("Audio")))subtitle=_("Audio Stack");else if(g_str_equal(name,_("Bluetooth")))subtitle=_("Bluetooth Services");else if(g_str_equal(name,_("System Info")))subtitle=_("Hardware and OS Details");else if(g_str_equal(name,_("Backup")))subtitle=_("Manage driver backups");else if(g_str_equal(name,_("Logs")))subtitle=_("Activity and Event Logs");adw_window_title_set_title(state.content_title,name);adw_window_title_set_subtitle(state.content_title,subtitle);if(adw_overlay_split_view_get_collapsed(state.split))adw_overlay_split_view_set_show_sidebar(state.split,FALSE);}
-void build_sidebar(){state.sidebar=GTK_LIST_BOX(gtk_list_box_new());gtk_list_box_set_selection_mode(state.sidebar,GTK_SELECTION_SINGLE);gtk_widget_add_css_class(GTK_WIDGET(state.sidebar),"navigation-sidebar");gtk_widget_add_css_class(GTK_WIDGET(state.sidebar),"boxed-list");const std::array<std::array<const char*,3>,7> pages{{{{_("GPU"),"video-display-symbolic",_("Graphics Drivers")}},{{_("Network"),"network-wireless-symbolic",_("Network Interfaces")}},{{_("Audio"),"audio-card-symbolic",_("Audio Stack")}},{{_("Bluetooth"),"bluetooth-symbolic",_("Bluetooth Services")}},{{_("System Info"),"preferences-system-symbolic",_("Hardware and OS Details")}},{{_("Backup"),"drive-harddisk-symbolic",_("Manage driver backups")}},{{_("Logs"),"text-x-generic-symbolic",_("Activity and Event Logs")}}}};for(const auto& item:pages){GtkWidget* row=adw_action_row_new();adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row),item[0]);adw_action_row_set_subtitle(ADW_ACTION_ROW(row),item[2]);GtkWidget* icon=gtk_image_new_from_icon_name(item[1]);adw_action_row_add_prefix(ADW_ACTION_ROW(row),icon);gtk_list_box_append(state.sidebar,row);}g_signal_connect(state.sidebar,"row-selected",G_CALLBACK(+[](GtkListBox*,GtkListBoxRow* row,gpointer){select_page(row);}),nullptr);}
+void build_sidebar(){
+    state.sidebar=GTK_LIST_BOX(gtk_list_box_new());
+    gtk_list_box_set_selection_mode(state.sidebar,GTK_SELECTION_SINGLE);
+    gtk_widget_add_css_class(GTK_WIDGET(state.sidebar),"navigation-sidebar");
+    gtk_widget_add_css_class(GTK_WIDGET(state.sidebar),"boxed-list");
+    gtk_widget_set_vexpand(GTK_WIDGET(state.sidebar),TRUE);
+    const std::array<std::array<const char*,3>,7> pages{{{{_("GPU"),"video-display-symbolic",_("Graphics Drivers")}},{{_("Network"),"network-wireless-symbolic",_("Network Interfaces")}},{{_("Audio"),"audio-card-symbolic",_("Audio Stack")}},{{_("Bluetooth"),"bluetooth-symbolic",_("Bluetooth Services")}},{{_("System Info"),"preferences-system-symbolic",_("Hardware and OS Details")}},{{_("Backup"),"drive-harddisk-symbolic",_("Manage driver backups")}},{{_("Logs"),"text-x-generic-symbolic",_("Activity and Event Logs")}}}};
+    state.sidebar_rows.clear();
+    for(guint i=0;i<pages.size();++i){
+        const auto& item=pages[i];
+        GtkWidget* row=adw_action_row_new();
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row),item[0]);
+        adw_action_row_set_subtitle(ADW_ACTION_ROW(row),item[2]);
+        GtkWidget* icon=gtk_image_new_from_icon_name(item[1]);
+        adw_action_row_add_prefix(ADW_ACTION_ROW(row),icon);
+        if(i<4){GtkWidget* status=gtk_image_new_from_icon_name("emblem-ok-symbolic");gtk_widget_add_css_class(status,"success-icon");adw_action_row_add_suffix(ADW_ACTION_ROW(row),status);}
+        state.sidebar_rows.push_back(ADW_ACTION_ROW(row));
+        gtk_list_box_append(state.sidebar,row);
+    }
+    g_signal_connect(state.sidebar,"row-selected",G_CALLBACK(+[](GtkListBox*,GtkListBoxRow* row,gpointer){select_page(row);}),nullptr);
+}
+void update_sidebar(){
+    for(guint i=0;i<state.sidebar_rows.size()&&i<state.sidebar_subtitles.size();++i){
+        if(!state.sidebar_subtitles[i].empty())adw_action_row_set_subtitle(state.sidebar_rows[i],state.sidebar_subtitles[i].c_str());
+    }
+}
 GtkWidget* settings_menu(){GtkWidget* pop=gtk_popover_new();GtkWidget* box=gtk_box_new(GTK_ORIENTATION_VERTICAL,6);gtk_widget_set_margin_top(box,10);gtk_widget_set_margin_bottom(box,10);gtk_widget_set_margin_start(box,10);gtk_widget_set_margin_end(box,10);
     GtkWidget* theme_label=gtk_label_new(_("Appearance"));gtk_label_set_xalign(GTK_LABEL(theme_label),0);gtk_box_append(GTK_BOX(box),theme_label);
     const std::array<std::pair<const char*,const char*>,3> themes{{{_("System"),"auto"},{_("Light"),"light"},{_("Dark"),"dark"}}};
@@ -206,9 +302,9 @@ GtkWidget* settings_menu(){GtkWidget* pop=gtk_popover_new();GtkWidget* box=gtk_b
 void apply_css();
 void activate(GApplication* app,gpointer){if(state.window){gtk_window_present(GTK_WINDOW(state.window));return;}state.window=ADW_APPLICATION_WINDOW(adw_application_window_new(GTK_APPLICATION(app)));apply_theme();apply_css();gtk_window_set_title(GTK_WINDOW(state.window),_("Parch Driver Manager"));const int saved_w=std::max(360,g_key_file_get_integer(preferences,"Window","width",nullptr));const int saved_h=std::max(500,g_key_file_get_integer(preferences,"Window","height",nullptr));gtk_window_set_default_size(GTK_WINDOW(state.window),saved_w>360?saved_w:950,saved_h>500?saved_h:680);if(g_key_file_get_boolean(preferences,"Window","maximized",nullptr))gtk_window_maximize(GTK_WINDOW(state.window));GSimpleAction* refresh_action=g_simple_action_new("refresh",nullptr);g_signal_connect(refresh_action,"activate",G_CALLBACK(+[](GSimpleAction*,GVariant*){refresh_all();toast(_("Hardware information refreshed"));}),nullptr);g_action_map_add_action(G_ACTION_MAP(state.window),G_ACTION(refresh_action));g_object_unref(refresh_action);static const char* refresh_accels[]={"<primary>r",nullptr};gtk_application_set_accels_for_action(GTK_APPLICATION(state.app),"win.refresh",refresh_accels);
     g_signal_connect(state.window,"close-request",G_CALLBACK(+[](GtkWindow* w,gpointer){g_key_file_set_boolean(preferences,"Window","maximized",gtk_window_is_maximized(w));if(!gtk_window_is_maximized(w)){g_key_file_set_integer(preferences,"Window","width",gtk_widget_get_width(GTK_WIDGET(w)));g_key_file_set_integer(preferences,"Window","height",gtk_widget_get_height(GTK_WIDGET(w)));}gsize n=0;gchar* data=g_key_file_to_data(preferences,&n,nullptr);gchar* dir=g_path_get_dirname(preference_path.c_str());g_mkdir_with_parents(dir,0700);g_file_set_contents(preference_path.c_str(),data,static_cast<gssize>(n),nullptr);g_free(dir);g_free(data);return FALSE;}),nullptr);
-    AdwToastOverlay* overlay=ADW_TOAST_OVERLAY(adw_toast_overlay_new());adw_application_window_set_content(state.window,GTK_WIDGET(overlay));state.split=ADW_OVERLAY_SPLIT_VIEW(adw_overlay_split_view_new());adw_overlay_split_view_set_min_sidebar_width(state.split,240);adw_overlay_split_view_set_max_sidebar_width(state.split,300);adw_toast_overlay_set_child(overlay,GTK_WIDGET(state.split));
-    GtkWidget* sidebar=gtk_box_new(GTK_ORIENTATION_VERTICAL,8);GtkWidget* side_header=adw_header_bar_new();GtkWidget* side_title=adw_window_title_new(_("Parch Drivers"),_("Categories"));adw_header_bar_set_title_widget(ADW_HEADER_BAR(side_header),side_title);gtk_box_append(GTK_BOX(sidebar),side_header);GtkWidget* side_scroll=gtk_scrolled_window_new();gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(side_scroll),GTK_POLICY_NEVER,GTK_POLICY_AUTOMATIC);gtk_widget_set_vexpand(side_scroll,TRUE);build_sidebar();gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(side_scroll),GTK_WIDGET(state.sidebar));gtk_box_append(GTK_BOX(sidebar),side_scroll);adw_overlay_split_view_set_sidebar(state.split,sidebar);
-    GtkWidget* content=gtk_box_new(GTK_ORIENTATION_VERTICAL,0);GtkWidget* header=adw_header_bar_new();GtkWidget* title=adw_window_title_new(_("Select a Category"),_("Parch Driver Manager"));state.content_title=ADW_WINDOW_TITLE(title);adw_header_bar_set_title_widget(ADW_HEADER_BAR(header),title);GtkWidget* toggle=gtk_button_new_from_icon_name("sidebar-show-symbolic");gtk_widget_add_css_class(toggle,"flat");g_signal_connect(toggle,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){adw_overlay_split_view_set_show_sidebar(state.split,!adw_overlay_split_view_get_show_sidebar(state.split));}),nullptr);adw_header_bar_pack_start(ADW_HEADER_BAR(header),toggle);GtkWidget* refresh=gtk_button_new_from_icon_name("view-refresh-symbolic");gtk_widget_add_css_class(refresh,"flat");gtk_widget_set_tooltip_text(refresh,_("Refresh hardware detection"));g_signal_connect(refresh,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){refresh_all();toast(_("Hardware information refreshed"));}),nullptr);adw_header_bar_pack_end(ADW_HEADER_BAR(header),refresh);GtkWidget* menu=gtk_menu_button_new();gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(menu),"open-menu-symbolic");gtk_menu_button_set_popover(GTK_MENU_BUTTON(menu),settings_menu());adw_header_bar_pack_end(ADW_HEADER_BAR(header),menu);gtk_box_append(GTK_BOX(content),header);state.progress=GTK_PROGRESS_BAR(gtk_progress_bar_new());gtk_widget_set_visible(GTK_WIDGET(state.progress),FALSE);gtk_box_append(GTK_BOX(content),GTK_WIDGET(state.progress));state.stack=GTK_STACK(gtk_stack_new());gtk_stack_set_transition_type(state.stack,GTK_STACK_TRANSITION_TYPE_CROSSFADE);gtk_stack_set_transition_duration(state.stack,200);gtk_widget_set_vexpand(GTK_WIDGET(state.stack),TRUE);gtk_box_append(GTK_BOX(content),GTK_WIDGET(state.stack));adw_overlay_split_view_set_content(state.split,content);refresh_all();gtk_list_box_select_row(state.sidebar,gtk_list_box_get_row_at_index(state.sidebar,0));gtk_window_present(GTK_WINDOW(state.window));
+    AdwToastOverlay* overlay=ADW_TOAST_OVERLAY(adw_toast_overlay_new());adw_application_window_set_content(state.window,GTK_WIDGET(overlay));state.split=ADW_OVERLAY_SPLIT_VIEW(adw_overlay_split_view_new());adw_overlay_split_view_set_min_sidebar_width(state.split,240);adw_overlay_split_view_set_max_sidebar_width(state.split,300);adw_overlay_split_view_set_show_sidebar(state.split,TRUE);adw_toast_overlay_set_child(overlay,GTK_WIDGET(state.split));
+    GtkWidget* sidebar=gtk_box_new(GTK_ORIENTATION_VERTICAL,8);gtk_widget_set_margin_top(sidebar,8);gtk_widget_set_margin_bottom(sidebar,8);gtk_widget_set_margin_start(sidebar,8);gtk_widget_set_margin_end(sidebar,8);GtkWidget* side_header=adw_header_bar_new();GtkWidget* side_title=adw_window_title_new(_("Parch Drivers"),_("Categories"));adw_header_bar_set_title_widget(ADW_HEADER_BAR(side_header),side_title);GtkWidget* side_refresh=gtk_button_new_from_icon_name("view-refresh-symbolic");gtk_widget_add_css_class(side_refresh,"flat");gtk_widget_set_tooltip_text(side_refresh,_("Refresh hardware detection"));g_signal_connect(side_refresh,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){refresh_all();toast(_("Hardware information refreshed"));}),nullptr);adw_header_bar_pack_start(ADW_HEADER_BAR(side_header),side_refresh);gtk_box_append(GTK_BOX(sidebar),side_header);GtkWidget* side_scroll=gtk_scrolled_window_new();gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(side_scroll),GTK_POLICY_NEVER,GTK_POLICY_AUTOMATIC);gtk_widget_set_vexpand(side_scroll,TRUE);build_sidebar();gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(side_scroll),GTK_WIDGET(state.sidebar));gtk_box_append(GTK_BOX(sidebar),side_scroll);adw_overlay_split_view_set_sidebar(state.split,sidebar);
+    GtkWidget* content=gtk_box_new(GTK_ORIENTATION_VERTICAL,0);GtkWidget* header=adw_header_bar_new();GtkWidget* title=adw_window_title_new(_("Select a Category"),_("Parch Driver Manager"));state.content_title=ADW_WINDOW_TITLE(title);adw_header_bar_set_title_widget(ADW_HEADER_BAR(header),title);GtkWidget* toggle=gtk_button_new_from_icon_name("sidebar-show-symbolic");gtk_widget_add_css_class(toggle,"flat");g_signal_connect(toggle,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){adw_overlay_split_view_set_show_sidebar(state.split,!adw_overlay_split_view_get_show_sidebar(state.split));}),nullptr);adw_header_bar_pack_start(ADW_HEADER_BAR(header),toggle);GtkWidget* menu=gtk_menu_button_new();gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(menu),"open-menu-symbolic");gtk_menu_button_set_popover(GTK_MENU_BUTTON(menu),settings_menu());adw_header_bar_pack_end(ADW_HEADER_BAR(header),menu);gtk_box_append(GTK_BOX(content),header);state.progress=GTK_PROGRESS_BAR(gtk_progress_bar_new());gtk_widget_set_visible(GTK_WIDGET(state.progress),FALSE);gtk_box_append(GTK_BOX(content),GTK_WIDGET(state.progress));state.stack=GTK_STACK(gtk_stack_new());gtk_stack_set_transition_type(state.stack,GTK_STACK_TRANSITION_TYPE_CROSSFADE);gtk_stack_set_transition_duration(state.stack,200);gtk_widget_set_vexpand(GTK_WIDGET(state.stack),TRUE);gtk_box_append(GTK_BOX(content),GTK_WIDGET(state.stack));adw_overlay_split_view_set_content(state.split,content);refresh_all();gtk_list_box_select_row(state.sidebar,gtk_list_box_get_row_at_index(state.sidebar,0));gtk_window_present(GTK_WINDOW(state.window));
 }
 void apply_css(){GtkCssProvider* css=gtk_css_provider_new();gtk_css_provider_load_from_data(css,".navigation-sidebar row { min-height:48px; padding:6px 12px; border-radius:8px; margin:2px 6px; } .navigation-sidebar row label.title { font-weight:600; font-size:0.95em; } .navigation-sidebar row label.subtitle { font-size:0.8em; opacity:0.7; } .navigation-sidebar row image { margin-right:8px; opacity:0.85; } .success-icon { color:@success_color; } .warning-icon { color:@warning_color; } .error-icon { color:@error_color; } .card { background:@card_bg_color; border-radius:12px; padding:4px; border:1px solid @card_shade_color; } .status-badge { padding:2px 8px; border-radius:12px; font-size:0.8em; font-weight:600; } .pill { border-radius:9999px; padding:4px 16px; font-weight:600; }",-1);gtk_style_context_add_provider_for_display(gdk_display_get_default(),GTK_STYLE_PROVIDER(css),GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);g_object_unref(css);}
 }
