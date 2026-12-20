@@ -716,8 +716,8 @@ void profile_page(const char* category,const char* title,const char* description
         for(const auto& profile:state.profiles){
             if(profile.category!=category)continue;
             GtkWidget* row=adw_action_row_new();
-            adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row),profile.name.c_str());
-            std::string subtitle=profile.description+(profile.installed?std::string(" • ")+_("Installed"):profile.any_installed?std::string(" • ")+_("Partially installed")+" ("+std::to_string(profile.installed_count)+")":"");
+            adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row),_(profile.name.c_str()));
+            std::string subtitle=std::string(_(profile.description.c_str()))+(profile.installed?std::string(" • ")+_("Installed"):profile.any_installed?std::string(" • ")+_("Partially installed")+" ("+std::to_string(profile.installed_count)+")":"");
             if(profile.source=="aur-review") subtitle+=" • "+std::string(_("AUR • manual PKGBUILD review required"));
             adw_action_row_set_subtitle(ADW_ACTION_ROW(row),subtitle.c_str());
             const std::string search_text=profile.name+" "+profile.description+" "+profile.packages+" "+profile.module+" "+profile.aur_package;
