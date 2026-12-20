@@ -18,7 +18,7 @@
 
 namespace {
 constexpr const char* APP_ID = "com.parchlinux.DriverManager";
-struct Profile { guint id{}; std::string category, name, description, module, packages; bool installed{}, module_disabled{}, update_available{}; };
+struct Profile { guint id{}; std::string category, name, description, module, packages; bool installed{}, complete{}, module_disabled{}, update_available{}; };
 struct AppState {
     GtkApplication* app{};
     AdwApplicationWindow* window{};
@@ -187,7 +187,7 @@ std::vector<Profile> parse_profiles(char* raw) {
         Profile p;
         p.id=static_cast<guint>(json_object_get_int_member(o,"id"));
         p.category=member(o,"category");p.name=member(o,"name");p.description=member(o,"description");
-        p.module=member(o,"module","");p.installed=json_object_get_boolean_member(o,"installed");
+        p.module=member(o,"module","");p.installed=json_object_get_boolean_member(o,"installed");p.complete=json_object_get_boolean_member(o,"complete");
         p.module_disabled=json_object_get_boolean_member(o,"module_disabled");p.update_available=json_object_get_boolean_member(o,"update_available");
         if(json_object_has_member(o,"packages")){
             JsonArray* packages=json_object_get_array_member(o,"packages");
@@ -340,11 +340,21 @@ void profile_page(const char* category,const char* title,const char* description
             const char* profile_title=gettext(profile.name.c_str());
             const char* profile_description=gettext(profile.description.c_str());
             adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row),profile_title);
-            std::string subtitle=std::string(profile_description)+" • "+_("Packages: ")+profile.packages+(profile.installed?std::string(" • ")+_("Installed"):"")+(profile.update_available?std::string(" • ")+_("Update available"):"");
+            std::string subtitle=std::string(profile_description)+" • "+_("Packages: ")+profile.packages+(profile.installed?std::string(" • ")+(profile.complete?_("Installed"):_("Partially installed")):"")+(profile.update_available?std::string(" • ")+_("Update available"):"");
             adw_action_row_set_subtitle(ADW_ACTION_ROW(row),subtitle.c_str());
             GtkWidget* actions=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
             gtk_widget_set_valign(actions,GTK_ALIGN_CENTER);
             if(profile.installed){
+                if(!profile.complete){
+                    GtkWidget* repair=gtk_button_new_with_label(_("Install missing"));
+                    gtk_widget_add_css_class(repair,"suggested-action");
+                    gtk_widget_add_css_class(repair,"pill");
+                    g_signal_connect_data(repair,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){
+                        auto* selected=static_cast<Profile*>(data);
+                        confirm_action(GTK_WINDOW(state.window),_("Complete driver profile?"),_("Already installed packages will be kept; only missing packages will be installed."),"install",selected->id);
+                    }),new Profile(profile),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);
+                    gtk_box_append(GTK_BOX(actions),repair);
+                }
                 if(profile.update_available){
                     GtkWidget* update=gtk_button_new_with_label(_("Update"));
                     gtk_widget_add_css_class(update,"suggested-action");
