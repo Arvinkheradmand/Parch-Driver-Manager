@@ -153,7 +153,7 @@ fn hardware_json_from(raw:&str)->String {
 }
 fn gpu_json_from(raw:&str)->String { let mut vendors=Vec::new();let mut models=Vec::new();
     for line in raw.lines(){let l=line.to_ascii_lowercase();if !(l.contains("vga compatible controller")||l.contains("3d controller")||l.contains("display controller")){continue;}
-        let v=if l.contains("nvidia")||l.contains("[10de:"){"NVIDIA"}else if l.contains("intel")||l.contains("[8086:"){"Intel"}else if l.contains("amd")||l.contains("ati")||l.contains("[1002:"){"AMD"}else{""};
+        let v=if l.contains("nvidia")||l.contains("[10de:"){"NVIDIA"}else if l.contains("intel")||l.contains("[8086:"){"Intel"}else if l.contains("amd")||l.contains("ati")||l.contains("radeon")||l.contains("advanced micro devices")||l.contains("[1002:"){"AMD"}else{""};
         if !v.is_empty()&&!vendors.contains(&v){vendors.push(v);} let name=line.split_once(": ").map(|x|x.1.split('[').next().unwrap_or("").trim()).unwrap_or("");if !name.is_empty(){models.push(name.to_string());}
     }
     format!("{{\"vendor\":{},\"model\":{},\"vendors\":[{}]}}",quote(&if vendors.is_empty(){"Unknown".into()}else{vendors.join(", ")}),quote(&models.join(", ")),vendors.iter().map(|v|quote(v)).collect::<Vec<_>>().join(","))
@@ -183,7 +183,7 @@ fn system_json_from(raw:&str)->String {
     let session_env=std::env::var("XDG_SESSION_TYPE").unwrap_or_default().to_ascii_lowercase();
     let session=if session_env=="wayland"||session_env=="x11"{session_env}else if std::env::var_os("WAYLAND_DISPLAY").is_some(){"wayland".into()}else if std::env::var_os("DISPLAY").is_some(){"x11".into()}else{"unknown".into()};
     let mut gpu_vendors=HashSet::new();
-    for line in raw.lines(){let lower=line.to_ascii_lowercase();if lower.contains("vga compatible controller")||lower.contains("3d controller")||lower.contains("display controller"){if lower.contains("nvidia")||lower.contains("[10de:"){gpu_vendors.insert("nvidia");}else if lower.contains("intel")||lower.contains("[8086:"){gpu_vendors.insert("intel");}else if lower.contains("amd")||lower.contains("ati")||lower.contains("[1002:"){gpu_vendors.insert("amd");}}}
+    for line in raw.lines(){let lower=line.to_ascii_lowercase();if lower.contains("vga compatible controller")||lower.contains("3d controller")||lower.contains("display controller"){if lower.contains("nvidia")||lower.contains("[10de:"){gpu_vendors.insert("nvidia");}else if lower.contains("intel")||lower.contains("[8086:"){gpu_vendors.insert("intel");}else if lower.contains("amd")||lower.contains("ati")||lower.contains("radeon")||lower.contains("advanced micro devices")||lower.contains("[1002:"){gpu_vendors.insert("amd");}}}
     let hybrid=gpu_vendors.len()>1;
     let secure=secure_boot_state().map(|v|v.to_string()).unwrap_or_else(||"null".into());
     let kernel_build=!kernel.is_empty()&&Path::new("/usr/lib/modules").join(&kernel).join("build").exists();
