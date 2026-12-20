@@ -7,6 +7,7 @@ The Python reference archive `Parch-Driver-Manager-main.zip` is the visual basel
 The following values intentionally mirror `src/parch_driver_manager/ui/window.py` and `data/style.css`:
 
 - Adw.OverlaySplitView sidebar width: 240–300 px.
+- Default window size: 950 × 680 px; saved sizes are clamped to smaller responsive dimensions when needed.
 - Narrow-layout breakpoint: max-width 720 px, collapsing the sidebar.
 - Sidebar toolbar title: “Parch Drivers” / “Categories”.
 - Content toolbar title and subtitle pattern.
@@ -16,6 +17,7 @@ The following values intentionally mirror `src/parch_driver_manager/ui/window.py
 - Page content uses Adw.Clamp with maximum width 840 px.
 - Page margins: 16 px top/bottom and 12 px start/end.
 - Page vertical spacing: 20 px.
+- Log page inner spacing: 12 px; backup action grid uses 12 px row/column spacing and 12 px outer margins.
 - Crossfade page transition: 250 ms.
 - Original page order is preserved: GPU, Network, Audio, Bluetooth, System Info, Backup, Logs. New pages are appended after those original pages.
 - Responsive changes may reflow or collapse controls, but must not replace the original visual language.
