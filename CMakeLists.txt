@@ -16,7 +16,7 @@ add_custom_target(pdm_translations ALL DEPENDS "${FA_MO}")
 set(RUST_TARGET_DIR "${CMAKE_BINARY_DIR}/cargo-target")
 add_custom_command(OUTPUT "${RUST_TARGET_DIR}/release/libpdm_core.a"
   COMMAND ${CMAKE_COMMAND} -E env CARGO_TARGET_DIR=${RUST_TARGET_DIR} ${CARGO} build --manifest-path "${CMAKE_SOURCE_DIR}/backend/Cargo.toml" --release --offline
-  WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" DEPENDS backend/Cargo.toml backend/src/lib.rs VERBATIM)
+  WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" DEPENDS backend/Cargo.toml backend/src/lib.rs backend/src/hardware.rs backend/src/database.rs VERBATIM)
 add_custom_target(pdm_rust DEPENDS "${RUST_TARGET_DIR}/release/libpdm_core.a")
 add_executable(parch-driver-manager src/main.cpp)
 add_dependencies(parch-driver-manager pdm_rust pdm_translations)
