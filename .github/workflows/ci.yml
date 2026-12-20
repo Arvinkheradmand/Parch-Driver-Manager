@@ -87,7 +87,7 @@ jobs:
       - name: Build and verify in clean Arch Linux container
         shell: bash
         run: |
-          docker run --rm \
+          docker run --rm -i \
             -v "$GITHUB_WORKSPACE:/workspace" \
             -w /workspace \
             archlinux:base-devel \
