@@ -814,6 +814,9 @@ fn operate(action:&str,id:usize)->String {
 fn gpu_repair()->String{
     let raw=get_lspci();
     let has_nvidia=nvidia_detected(&raw);
+    if has_nvidia&&secure_boot_state()!=Some(false){
+        return result(false,"Secure Boot is enabled or could not be verified. Resolve module-signing requirements before repairing NVIDIA.");
+    }
     let gpu_lines:Vec<&str>=raw.lines().collect();
     let mut modules:Vec<&str>=Vec::new();
     for (index,line) in gpu_lines.iter().enumerate(){
@@ -856,7 +859,6 @@ fn gpu_repair()->String{
         if modules.is_empty(){return result(false,"No supported Intel or AMD graphics module was identified for repair.");}
         return result(true,"All detected Intel and AMD graphics modules were checked and missing supported modules were loaded. No packages or boot settings were changed.");
     }
-    if secure_boot_state()!=Some(false){return result(false,"Secure Boot is enabled or could not be verified. Resolve module-signing requirements before repairing NVIDIA.");}
     let installed=installed_packages();
     let has_driver=installed.contains("nvidia")||installed.contains("nvidia-open")||installed.contains("nvidia-lts")||installed.iter().any(|p|p.starts_with("nvidia-")&&p.ends_with("-dkms"));
     if !has_driver{return result(false,"No NVIDIA driver package was found. Install a supported NVIDIA profile first.");}
