@@ -937,6 +937,54 @@ fn mark_nvidia_prime_managed()->Result<(),String>{
 fn clear_nvidia_prime_managed(){
     let _=fs::remove_file(managed_nvidia_prime_path());
 }
+fn profile_ownership_path(id:usize)->Option<PathBuf>{
+    let profile=PROFILES.get(id)?;
+    let mut slug=String::new();
+    let mut separator=false;
+    for character in profile.name.chars(){
+        if character.is_ascii_alphanumeric(){
+            if separator&&!slug.is_empty(){slug.push('-');}
+            slug.push(character.to_ascii_lowercase());
+            separator=false;
+        }else{separator=true;}
+    }
+    let parent=managed_nvidia_prime_path().parent()?.to_path_buf();
+    Some(parent.join(format!("profile-{slug}.packages")))
+}
+fn profile_owned_packages(id:usize)->HashSet<String>{
+    let Some(profile)=PROFILES.get(id) else{return HashSet::new();};
+    let Some(path)=profile_ownership_path(id) else{return HashSet::new();};
+    fs::read_to_string(path).ok().into_iter().flat_map(|content|content.lines().map(str::trim).map(str::to_string).collect::<Vec<_>>())
+        .filter(|package|profile.packages.contains(&package.as_str())).collect()
+}
+fn save_profile_owned_packages(id:usize,owned:&HashSet<String>)->Result<(),String>{
+    let Some(profile)=PROFILES.get(id) else{return Err("Unknown driver profile".into());};
+    let path=profile_ownership_path(id).ok_or_else(||"Invalid profile ownership path".to_string())?;
+    let parent=path.parent().ok_or_else(||"Invalid profile ownership directory".to_string())?;
+    fs::create_dir_all(parent).map_err(|error|error.to_string())?;
+    let mut packages:Vec<&str>=owned.iter().map(String::as_str).filter(|package|profile.packages.contains(package)).collect();
+    packages.sort_unstable();
+    if packages.is_empty(){
+        match fs::remove_file(&path){Ok(())=>Ok(()),Err(error) if error.kind()==std::io::ErrorKind::NotFound=>Ok(()),Err(error)=>Err(error.to_string())}
+    }else{
+        let temporary=path.with_extension("packages.tmp");
+        let content=format!("{}\n",packages.join("\n"));
+        fs::write(&temporary,content).map_err(|error|error.to_string())?;
+        fs::rename(&temporary,&path).map_err(|error|error.to_string())
+    }
+}
+fn add_profile_owned_packages(id:usize,packages:&[String])->Result<(),String>{
+    let mut owned=profile_owned_packages(id);
+    for package in packages{
+        if PROFILES.get(id).map(|profile|profile.packages.contains(&package.as_str())).unwrap_or(false){owned.insert(package.clone());}
+    }
+    save_profile_owned_packages(id,&owned)
+}
+fn remove_profile_owned_packages(id:usize,packages:&[String])->Result<(),String>{
+    let mut owned=profile_owned_packages(id);
+    for package in packages{owned.remove(package);}
+    save_profile_owned_packages(id,&owned)
+}
 fn backup_dir()->PathBuf{std::env::var_os("PARCH_DM_BACKUP_DIR").filter(|value|!value.is_empty()).map(PathBuf::from).unwrap_or_else(||std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(||PathBuf::from("/tmp")).join("ParchDriverBackups"))}
 fn backup_create()->String{
     let dir=backup_dir();
