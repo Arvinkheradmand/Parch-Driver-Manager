@@ -589,8 +589,13 @@ fn profiles_json(category:&str)->String {
                 blacklist.lines().any(|line|line.trim()==format!("blacklist {}",module))
             };
             let update_available=p.packages.iter().any(|package|updates.lines().any(|line|line.split_whitespace().next()==Some(*package)));
-            format!("{{\"id\":{},\"category\":{},\"name\":{},\"description\":{},\"module\":{},\"packages\":[{}],\"installed\":{},\"complete\":{},\"managed\":{},\"module_disabled\":{},\"update_available\":{}}}",
-                i,quote(p.category),quote(p.name),quote(p.description),quote(&module),packages_json(p.packages),is_installed,all_packages_installed,managed,module_disabled,update_available)
+            let mut owned_sorted:Vec<&str>=owned.iter().map(String::as_str).collect();
+            owned_sorted.sort_unstable();
+            let owned_json=owned_sorted.iter().map(|package|quote(package)).collect::<Vec<_>>().join(",");
+            let missing:Vec<&str>=p.packages.iter().copied().filter(|package|!installed.contains(*package)).collect();
+            let missing_json=packages_json(&missing);
+            format!("{{\"id\":{},\"category\":{},\"name\":{},\"description\":{},\"module\":{},\"packages\":[{}],\"owned_packages\":[{}],\"missing_packages\":[{}],\"installed\":{},\"complete\":{},\"managed\":{},\"module_disabled\":{},\"update_available\":{}}}",
+                i,quote(p.category),quote(p.name),quote(p.description),quote(&module),packages_json(p.packages),owned_json,missing_json,is_installed,all_packages_installed,managed,module_disabled,update_available)
         }).collect();
     format!("[{}]",rows.join(","))
 }
