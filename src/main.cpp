@@ -34,6 +34,7 @@ struct AppState {
     bool busy{};
     bool database_update_running{};
     bool operation_planning{};
+    bool refresh_running{};
     guint pulse_id{};
     std::string logs;
 };
@@ -274,8 +275,8 @@ void add_status_row(GtkWidget* group,const std::string& title,const std::string&
     if(!modalias.empty()){GtkWidget* details=gtk_button_new_with_label(_("Details"));gtk_widget_add_css_class(details,"flat");struct DetailsPayload{std::string name,modalias;};auto* payload=new DetailsPayload{title,modalias};g_signal_connect_data(details,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){auto* payload=static_cast<DetailsPayload*>(data);show_device_details_async(payload->name,payload->modalias);}),payload,+[](gpointer data,GClosure*){delete static_cast<DetailsPayload*>(data);},G_CONNECT_DEFAULT);adw_action_row_add_suffix(ADW_ACTION_ROW(row),details);}
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(group),row);
 }
-std::vector<Profile> load_profiles(const char* category) {
-    std::vector<Profile> out;JsonNode* root=parse_json(pdm_profiles_json(category));if(!root||!JSON_NODE_HOLDS_ARRAY(root)){if(root)json_node_unref(root);return out;}
+std::vector<Profile> load_profiles_from(char* raw) {
+    std::vector<Profile> out;JsonNode* root=parse_json(raw);if(!root||!JSON_NODE_HOLDS_ARRAY(root)){if(root)json_node_unref(root);return out;}
     JsonArray* arr=json_node_get_array(root);for(guint i=0;i<json_array_get_length(arr);++i){JsonObject* o=json_array_get_object_element(arr,i);Profile p;p.id=static_cast<guint>(json_object_get_int_member(o,"id"));p.category=member(o,"category");p.name=member(o,"name");p.description=member(o,"description");p.module=member(o,"module","");p.installed=json_object_get_boolean_member(o,"installed");p.module_disabled=json_object_get_boolean_member(o,"module_disabled");if(json_object_has_member(o,"packages")){JsonArray* a=json_object_get_array_member(o,"packages");for(guint j=0;j<json_array_get_length(a);++j){if(j)p.packages+=" ";p.packages+=json_array_get_string_element(a,j);}}out.push_back(std::move(p));}json_node_unref(root);return out;
 }
 bool device_has_category(JsonObject* device,const std::string& category) {
@@ -564,13 +565,14 @@ void refresh_backups(){
 }
 void logs_page(){GtkWidget* scroll=page_shell();GtkWidget* box=GTK_WIDGET(g_object_get_data(G_OBJECT(scroll),"page-box"));GtkWidget* header=gtk_flow_box_new();gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(header),GTK_SELECTION_NONE);gtk_flow_box_set_min_children_per_line(GTK_FLOW_BOX(header),1);gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(header),2);gtk_flow_box_set_homogeneous(GTK_FLOW_BOX(header),FALSE);gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(header),8);gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(header),8);GtkWidget* label=gtk_label_new(_("Operation Log"));gtk_widget_add_css_class(label,"title-3");gtk_widget_set_hexpand(label,TRUE);align_label_to_start(label);gtk_flow_box_append(GTK_FLOW_BOX(header),label);GtkWidget* clear=gtk_button_new_with_label(_("Clear Logs"));g_signal_connect(clear,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){state.logs.clear();gtk_text_buffer_set_text(state.log_buffer,"",0);}),nullptr);gtk_flow_box_append(GTK_FLOW_BOX(header),clear);gtk_box_append(GTK_BOX(box),header);GtkWidget* frame=gtk_scrolled_window_new();gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(frame),180);gtk_widget_set_vexpand(frame,TRUE);gtk_widget_set_hexpand(frame,TRUE);gtk_widget_add_css_class(frame,"card");GtkWidget* view=gtk_text_view_new();gtk_text_view_set_editable(GTK_TEXT_VIEW(view),FALSE);gtk_text_view_set_monospace(GTK_TEXT_VIEW(view),TRUE);gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(view),GTK_WRAP_WORD_CHAR);gtk_text_view_set_top_margin(GTK_TEXT_VIEW(view),12);gtk_text_view_set_bottom_margin(GTK_TEXT_VIEW(view),12);gtk_text_view_set_left_margin(GTK_TEXT_VIEW(view),12);gtk_text_view_set_right_margin(GTK_TEXT_VIEW(view),12);state.log_buffer=gtk_text_view_get_buffer(GTK_TEXT_VIEW(view));gtk_text_buffer_set_text(state.log_buffer,state.logs.c_str(),-1);gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(frame),view);gtk_box_append(GTK_BOX(box),frame);gtk_stack_add_named(state.stack,scroll,"Logs");}
 void update_sidebar();
-void refresh_all(){
-    const char* visible=gtk_stack_get_visible_child_name(state.stack);
+void select_page(GtkListBoxRow* row);
+void refresh_all_with(char* snapshot_raw,char* profiles_raw) {
+    const char* visible=state.stack?gtk_stack_get_visible_child_name(state.stack):nullptr;
     std::string selected=visible?visible:"GPU";
     while(GtkWidget* child=gtk_widget_get_first_child(GTK_WIDGET(state.stack)))gtk_stack_remove(state.stack,child);
     state.backup_list=nullptr;
-    state.profiles=load_profiles("ALL");
-    JsonNode* snapshot=parse_json(pdm_snapshot_json());
+    state.profiles=load_profiles_from(profiles_raw);
+    JsonNode* snapshot=parse_json(snapshot_raw);
     JsonObject* root=snapshot&&JSON_NODE_HOLDS_OBJECT(snapshot)?json_node_get_object(snapshot):nullptr;
     if(root){
         JsonObject* gpu=json_object_get_object_member(root,"gpu");
@@ -610,7 +612,41 @@ void refresh_all(){
     backup_page();
     logs_page();
     update_sidebar();
-    if(gtk_stack_get_child_by_name(state.stack,selected.c_str()))gtk_stack_set_visible_child_name(state.stack,selected.c_str());
+    if(state.stack && gtk_stack_get_child_by_name(state.stack,selected.c_str())) gtk_stack_set_visible_child_name(state.stack,selected.c_str());
+    if(state.sidebar) {
+        GtkListBoxRow* selected_row=nullptr;
+        for(GtkWidget* child=gtk_widget_get_first_child(GTK_WIDGET(state.sidebar));child;child=gtk_widget_get_next_sibling(child)) {
+            const char* key=static_cast<const char*>(g_object_get_data(G_OBJECT(child),"page-key"));
+            if(key && selected==key) { selected_row=GTK_LIST_BOX_ROW(child); break; }
+        }
+        if(!selected_row) selected_row=gtk_list_box_get_row_at_index(state.sidebar,0);
+        if(selected_row) {
+            gtk_list_box_select_row(state.sidebar,selected_row);
+            select_page(selected_row);
+        }
+    }
+}
+void refresh_all() {
+    if(state.refresh_running || !state.stack || !state.window) return;
+    state.refresh_running=true;
+    std::thread([]() {
+        char* snapshot_raw=pdm_snapshot_json();
+        char* profiles_raw=pdm_profiles_json("ALL");
+        struct RefreshResult { char* snapshot; char* profiles; };
+        auto* result=new RefreshResult{snapshot_raw,profiles_raw};
+        g_main_context_invoke(nullptr,+[](gpointer data)->gboolean {
+            auto* result=static_cast<RefreshResult*>(data);
+            state.refresh_running=false;
+            if(state.window && state.stack) {
+                refresh_all_with(result->snapshot,result->profiles);
+            } else {
+                if(result->snapshot) pdm_free_string(result->snapshot);
+                if(result->profiles) pdm_free_string(result->profiles);
+            }
+            delete result;
+            return G_SOURCE_REMOVE;
+        },result);
+    }).detach();
 }
 void select_page(GtkListBoxRow* row){if(!row)return;GtkWidget* child=gtk_list_box_row_get_child(row);const char* name=adw_preferences_row_get_title(ADW_PREFERENCES_ROW(child));const char* key=static_cast<const char*>(g_object_get_data(G_OBJECT(row),"page-key"));if(!key)return;gtk_stack_set_visible_child_name(state.stack,key);const char* subtitle=_("Parch Driver Manager");if(g_str_equal(key,"GPU"))subtitle=_("Graphics Drivers");else if(g_str_equal(key,"Network"))subtitle=_("Network Interfaces");else if(g_str_equal(key,"Audio"))subtitle=_("Audio Stack");else if(g_str_equal(key,"Bluetooth"))subtitle=_("Bluetooth Services");else if(g_str_equal(key,"All Devices"))subtitle=_("Complete Hardware Inventory");else if(g_str_equal(key,"Kernel & DKMS"))subtitle=_("Kernel packages, modules and firmware");else if(g_str_equal(key,"System Info"))subtitle=_("Hardware and OS Details");else if(g_str_equal(key,"Backup"))subtitle=_("Manage driver backups");else if(g_str_equal(key,"Logs"))subtitle=_("Activity and Event Logs");adw_window_title_set_title(state.content_title,name);adw_window_title_set_subtitle(state.content_title,subtitle);if(adw_overlay_split_view_get_collapsed(state.split))adw_overlay_split_view_set_show_sidebar(state.split,FALSE);}
 void build_sidebar(){
