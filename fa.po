@@ -815,3 +815,18 @@ msgstr "پایگاه‌های شناسه PCI / USB"
 
 msgid "Another package plan is being prepared."
 msgstr "در حال آماده‌سازی یک طرح دیگر برای نصب بسته‌ها هستیم."
+
+msgid "System-provided fallback files"
+msgstr "فایل‌های جایگزین فراهم‌شده توسط سیستم"
+
+msgid "These operating-system files are used when a downloaded ID cache is unavailable."
+msgstr "هنگامی که حافظه محلی شناسه‌ها در دسترس نباشد، از این فایل‌های سیستم‌عامل استفاده می‌شود."
+
+msgid "System PCI IDs"
+msgstr "شناسه‌های PCI سیستم"
+
+msgid "System USB IDs"
+msgstr "شناسه‌های USB سیستم"
+
+msgid "Not found"
+msgstr "پیدا نشد"
