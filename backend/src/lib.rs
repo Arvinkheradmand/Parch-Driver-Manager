@@ -345,10 +345,9 @@ fn operate(action:&str,id:usize)->String {
                     if !Path::new("/usr/lib/modules").join(&kernel).join("build").exists(){
                         return result(false,&format!("Driver packages and matching headers were installed, but the running kernel {kernel} still has no build tree. Boot the matching kernel and run NVIDIA repair."));
                     }
-                    if executable_exists("dkms"){
-                        if let Err(error)=privileged(&["/usr/bin/dkms","autoinstall","-k",&kernel],None){
-                            return result(false,&format!("Packages were installed, but the DKMS build failed: {error}"));
-                        }
+                    if !executable_exists("dkms"){return result(false,"The DKMS profile was installed, but the dkms command is unavailable.");}
+                    if let Err(error)=privileged(&["/usr/bin/dkms","autoinstall","-k",&kernel],None){
+                        return result(false,&format!("Packages were installed, but the DKMS build failed: {error}"));
                     }
                 }
                 if let Err(error)=configure_nvidia(){
@@ -414,6 +413,7 @@ fn nvidia_repair()->String{
             return result(false,&format!("Headers were installed for available kernels, but the running kernel {kernel} still has no build tree. Boot the matching kernel and retry."));
         }
     }
+    if needs_dkms&&!executable_exists("dkms"){return result(false,"The installed NVIDIA branch requires DKMS, but the dkms command is unavailable.");}
     if executable_exists("dkms"){
         if let Err(e)=privileged(&["/usr/bin/dkms","autoinstall","-k",&kernel],None){return result(false,&format!("DKMS rebuild failed: {e}"));}
     }
