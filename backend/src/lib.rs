@@ -154,7 +154,7 @@ fn hardware_json_from(raw:&str)->String {
 fn gpu_json_from(raw:&str)->String { let mut vendors=Vec::new();let mut models=Vec::new();
     for line in raw.lines(){let l=line.to_ascii_lowercase();if !(l.contains("vga compatible controller")||l.contains("3d controller")||l.contains("display controller")){continue;}
         let v=if l.contains("nvidia")||l.contains("[10de:"){"NVIDIA"}else if l.contains("intel")||l.contains("[8086:"){"Intel"}else if l.contains("amd")||l.contains("ati")||l.contains("radeon")||l.contains("advanced micro devices")||l.contains("[1002:"){"AMD"}else{""};
-        if !v.is_empty()&&!vendors.contains(&v){vendors.push(v);} let name=line.split_once(": ").map(|x|x.1.split('[').next().unwrap_or("").trim()).unwrap_or("");if !name.is_empty()&&!models.iter().any(|model|model==name){models.push(name.to_string());}
+        if !v.is_empty()&&!vendors.contains(&v){vendors.push(v);} let name=line.split_once(": ").map(|x|x.1.split('[').next().unwrap_or("").trim()).unwrap_or("");if !name.is_empty()&&!models.iter().any(|model|model.as_str()==name){models.push(name.to_string());}
     }
     vendors.sort_unstable();
     format!("{{\"vendor\":{},\"model\":{},\"vendors\":[{}]}}",quote(&if vendors.is_empty(){"Unknown".into()}else{vendors.join(", ")}),quote(&models.join(", ")),vendors.iter().map(|v|quote(v)).collect::<Vec<_>>().join(","))
