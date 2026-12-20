@@ -700,6 +700,10 @@ void profile_page(const char* category,const char* title,const char* description
         adw_status_page_set_icon_name(ADW_STATUS_PAGE(status),resolve_icon_name("dialog-information-symbolic"));
         gtk_box_append(GTK_BOX(box),status);
     }else{
+        GtkWidget* search=gtk_search_entry_new();
+        gtk_search_entry_set_placeholder_text(GTK_SEARCH_ENTRY(search),_("Search driver profiles or package names"));
+        gtk_widget_set_hexpand(search,TRUE);
+        gtk_box_append(GTK_BOX(box),search);
         GtkWidget* group=adw_preferences_group_new();
         adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(group),_("Available Drivers"));
         adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(group),_("Manage driver packages for this hardware category"));
@@ -714,6 +718,8 @@ void profile_page(const char* category,const char* title,const char* description
             std::string subtitle=profile.description+(profile.installed?std::string(" • ")+_("Installed"):"");
             if(profile.source=="aur-review") subtitle+=" • "+std::string(_("AUR • manual PKGBUILD review required"));
             adw_action_row_set_subtitle(ADW_ACTION_ROW(row),subtitle.c_str());
+            const std::string search_text=profile.name+" "+profile.description+" "+profile.packages+" "+profile.module+" "+profile.aur_package;
+            g_object_set_data_full(G_OBJECT(row),"search-text",g_strdup(search_text.c_str()),g_free);
             GtkWidget* actions=gtk_flow_box_new();
             gtk_widget_add_css_class(actions,"driver-actions");
             gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(actions),GTK_SELECTION_NONE);
@@ -793,6 +799,21 @@ void profile_page(const char* category,const char* title,const char* description
             adw_action_row_add_suffix(ADW_ACTION_ROW(row),actions);
             gtk_list_box_append(GTK_LIST_BOX(list),row);
         }
+        g_signal_connect(search,"search-changed",G_CALLBACK(+[](GtkSearchEntry* entry,gpointer data){
+            gtk_list_box_invalidate_filter(GTK_LIST_BOX(data));
+        }),list);
+        gtk_list_box_set_filter_func(GTK_LIST_BOX(list),+[](GtkListBoxRow* row,gpointer data)->gboolean {
+            const char* query=gtk_editable_get_text(GTK_EDITABLE(data));
+            if(!query || !*query) return TRUE;
+            GtkWidget* child=gtk_list_box_row_get_child(row);
+            const char* source=static_cast<const char*>(g_object_get_data(G_OBJECT(child),"search-text"));
+            gchar* folded_query=g_utf8_casefold(query,-1);
+            gchar* folded_source=g_utf8_casefold(source?source:"",-1);
+            const gboolean match=folded_query && folded_source && g_strstr_len(folded_source,-1,folded_query)!=nullptr;
+            g_free(folded_query);
+            g_free(folded_source);
+            return match;
+        },search,nullptr);
         gtk_box_append(GTK_BOX(box),group);
     }
     gtk_stack_add_named(state.stack,scroll,title);
