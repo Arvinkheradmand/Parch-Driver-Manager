@@ -843,7 +843,16 @@ fn nvidia_post_transaction(action: &str) -> Result<(), String> {
         if exists && !managed {
             return Err("The NVIDIA configuration path already contains unmanaged content; it was left untouched".into());
         }
-        let next = format!("{MARKER}\nblacklist nouveau\noptions nouveau modeset=0\n");
+        let mut next = previous.clone();
+        if !managed {
+            next = format!("{MARKER}\n");
+        }
+        if !next.lines().any(|line| line.trim() == "blacklist nouveau") {
+            next.push_str("blacklist nouveau\n");
+        }
+        if !next.lines().any(|line| line.trim() == "options nouveau modeset=0") {
+            next.push_str("options nouveau modeset=0\n");
+        }
         privileged(&["/usr/bin/tee", CONFIG], Some(&next))
             .map_err(|error| format!("Could not write the managed Nouveau configuration: {error}"))?;
         if let Err(error) = privileged(&["/usr/bin/mkinitcpio", "-P"], None) {
@@ -863,8 +872,21 @@ fn nvidia_post_transaction(action: &str) -> Result<(), String> {
     }
 
     if action == "remove" && managed {
-        privileged(&["/usr/bin/rm", "-f", CONFIG])
-            .map_err(|error| format!("Could not remove the managed Nouveau configuration: {error}"))?;
+        let remaining = previous.lines()
+            .filter(|line| {
+                let trimmed = line.trim();
+                trimmed != MARKER
+                    && trimmed != "blacklist nouveau"
+                    && trimmed != "options nouveau modeset=0"
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        let remove_result = if remaining.trim().is_empty() {
+            privileged(&["/usr/bin/rm", "-f", CONFIG], None)
+        } else {
+            privileged(&["/usr/bin/tee", CONFIG], Some(&(remaining.clone() + "\n")))
+        };
+        remove_result.map_err(|error| format!("Could not remove the managed Nouveau configuration: {error}"))?;
         if let Err(error) = privileged(&["/usr/bin/mkinitcpio", "-P"], None) {
             let rollback = privileged(&["/usr/bin/tee", CONFIG], Some(&previous));
             let rebuild = privileged(&["/usr/bin/mkinitcpio", "-P"], None);
