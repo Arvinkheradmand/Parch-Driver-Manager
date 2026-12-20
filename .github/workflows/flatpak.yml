@@ -4,7 +4,7 @@ on:
   push:
     tags: ['v*']
 permissions:
-  contents: read
+  contents: write
 jobs:
   flatpak:
     runs-on: ubuntu-24.04
@@ -20,6 +20,11 @@ jobs:
         run: flatpak-builder --force-clean --repo=/tmp/pdm-repo /tmp/pdm-build packaging/com.parchlinux.DriverManager.yml
       - name: Export bundle
         run: flatpak build-bundle /tmp/pdm-repo Parch-Driver-Manager.flatpak com.parchlinux.DriverManager
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Parch-Driver-Manager-flatpak
+          path: Parch-Driver-Manager.flatpak
       - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
         with:
           files: Parch-Driver-Manager.flatpak
