@@ -798,6 +798,19 @@ void all_devices_page(JsonObject* root) {
         if(!vendor.empty()&&!id.empty()) subtitle+=" • "+vendor+":"+id;
         if(!revision.empty()) subtitle+=" • "+_("Revision")+" "+revision;
         subtitle+=" • "+std::string(_("Driver: "))+driver;
+        JsonArray* categories=json_object_get_array_member(device,"categories");
+        for(guint item=0;categories && item<json_array_get_length(categories);++item) {
+            const char* value=json_array_get_string_element(categories,item);
+            if(value && category!=value) subtitle+=" • "+std::string(value);
+        }
+        JsonArray* interfaces=json_object_get_array_member(device,"interfaces");
+        for(guint item=0;interfaces && item<json_array_get_length(interfaces);++item) {
+            JsonObject* interface=json_array_get_object_element(interfaces,item);
+            const std::string interface_name=member(interface,"name","");
+            const std::string interface_class=member(interface,"class","");
+            const std::string interface_driver=member(interface,"driver",_("None"));
+            subtitle+=" • "+interface_name+" ["+interface_class+"] "+interface_driver;
+        }
         GtkWidget* row=device_status_row(member(device,"name"),subtitle,member(device,"driver_bound","false")=="true",member(device,"modalias",""));
         const std::string search_text=member(device,"name")+" "+subtitle+" "+member(device,"modalias","");
         g_object_set_data_full(G_OBJECT(row),"search-text",g_strdup(search_text.c_str()),g_free);
