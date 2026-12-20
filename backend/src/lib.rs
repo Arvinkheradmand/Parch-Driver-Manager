@@ -244,24 +244,78 @@ fn install_packages(packages:&[String])->Result<(),String>{
 
 fn result(ok:bool,message:&str)->String{format!("{{\"ok\":{},\"message\":{}}}",ok,quote(message))}
 fn operate(action:&str,id:usize)->String {
-    let Some(p)=PROFILES.get(id) else{return result(false,"Unknown driver profile")};
-    let installed=installed_packages();let pkgs:Vec<&str>=p.packages.iter().copied().filter(|x|installed.contains(*x)==(action=="remove")).collect();
+    let Some(profile)=PROFILES.get(id) else{return result(false,"Unknown driver profile")};
+    let installed=installed_packages();
     if action=="install"||action=="remove"{
-        if !pkgs.is_empty(){let mut args=vec!["/usr/bin/pacman",if action=="install"{"-S"}else{"-Rns"},"--noconfirm"];if action=="install"{args.push("--needed");}args.extend(pkgs.iter().copied());if let Err(e)=privileged(&args,None){return result(false,&e);}}
-        if p.name.starts_with("NVIDIA")&&action=="remove"{let _=privileged(&["/usr/bin/rm","-f","/etc/modprobe.d/blacklist-nouveau.conf"],None);let _=privileged(&["/usr/bin/mkinitcpio","-P"],None);}
-        if p.name.starts_with("NVIDIA")&&action=="install"{if let Err(e)=privileged(&["/usr/bin/tee","/etc/modprobe.d/blacklist-nouveau.conf"],Some("blacklist nouveau\noptions nouveau modeset=0\n")){return result(false,&e)}if let Err(e)=privileged(&["/usr/bin/mkinitcpio","-P"],None){return result(false,&e)}}
-        if p.category=="Bluetooth"{let args=if action=="install"{["/usr/bin/systemctl","enable","--now","bluetooth.service"]}else{["/usr/bin/systemctl","disable","--now","bluetooth.service"]};let _=privileged(&args,None);}
-        return result(true,if action=="install"{"Driver profile installed"}else{"Driver profile removed"});
+        if action=="install"{
+            let mut packages:Vec<String>=profile.packages.iter().map(|p|(*p).to_string()).collect();
+            if profile.name.starts_with("NVIDIA"){
+                let raw=get_lspci();
+                if !nvidia_detected(&raw){return result(false,"No NVIDIA GPU was detected. Installation was stopped.");}
+                if secure_boot_state()!=Some(false){return result(false,"Secure Boot is enabled or could not be verified. Resolve module-signing requirements before installing NVIDIA kernel modules.");}
+                if profile.packages.iter().any(|p|p.contains("dkms")){
+                    match matching_kernel_headers(){Ok(headers)=>packages.extend(headers),Err(error)=>return result(false,&error)}
+                }
+                if hybrid_graphics(&raw){packages.push("nvidia-prime".into());}
+                packages.sort();packages.dedup();
+            }
+            if let Err(error)=install_packages(&packages){return result(false,&error);}
+            if profile.name.starts_with("NVIDIA"){
+                let kernel=kernel_release();
+                if profile.packages.iter().any(|p|p.contains("dkms")){
+                    if !Path::new("/usr/lib/modules").join(&kernel).join("build").exists(){
+                        return result(false,&format!("Driver packages and matching headers were installed, but the running kernel {kernel} still has no build tree. Boot the matching kernel and run NVIDIA repair."));
+                    }
+                    if executable_exists("dkms"){
+                        if let Err(error)=privileged(&["/usr/bin/dkms","autoinstall","-k",&kernel],None){
+                            return result(false,&format!("Packages were installed, but the DKMS build failed: {error}"));
+                        }
+                    }
+                }
+                if let Err(error)=configure_nvidia(){
+                    return result(false,&format!("Packages were installed, but NVIDIA boot configuration failed: {error}"));
+                }
+            }
+        }else{
+            let packages:Vec<&str>=profile.packages.iter().copied().filter(|p|installed.contains(*p)).collect();
+            if !packages.is_empty(){
+                let mut args=vec!["/usr/bin/pacman","-Rns","--noconfirm"];
+                args.extend(packages);
+                if let Err(error)=privileged(&args,None){return result(false,&error);}
+            }
+            if profile.name.starts_with("NVIDIA"){
+                let _=privileged(&["/usr/bin/rm","-f","/etc/modprobe.d/parch-dm-nvidia.conf","/etc/modprobe.d/blacklist-nouveau.conf"],None);
+                if let Err(error)=rebuild_initramfs(){return result(false,&format!("Packages were removed, but initramfs regeneration failed: {error}"));}
+            }
+        }
+        if profile.category=="Bluetooth"{
+            let args=if action=="install"{["/usr/bin/systemctl","enable","--now","bluetooth.service"]}else{["/usr/bin/systemctl","disable","--now","bluetooth.service"]};
+            if let Err(error)=privileged(&args,None){return result(false,&format!("Package operation completed, but Bluetooth service update failed: {error}"));}
+        }
+        return result(true,if action=="install"{"Driver profile installed. A reboot may be required."}else{"Driver profile removed."});
     }
     if action=="enable"||action=="disable"{
-        if p.module.is_empty(){return result(false,"This profile has no kernel module")};
-        if !p.module.chars().all(|c|c.is_ascii_alphanumeric()||c=='_'||c=='-'){return result(false,"Invalid module name")};
-        let path="/etc/modprobe.d/parch-dm-blacklist.conf";let old=fs::read_to_string(path).unwrap_or_default();let line=format!("blacklist {}",p.module);
-        let next=if action=="disable"{if old.lines().any(|x|x.trim()==line){old}else{format!("{}{}{}\n",old,if old.is_empty()||old.ends_with('\n'){""}else{"\n"},line)}}else{old.lines().filter(|x|x.trim()!=line).collect::<Vec<_>>().join("\n")};
-        if let Err(e)=privileged(&["/usr/bin/tee",path],Some(&next)){return result(false,&e)};
-        if action=="disable"&&!command_text("lsmod",&[]).lines().any(|l|l.starts_with(&format!("{} ",p.module))){return result(true,"Kernel module blacklisted")}
-        let cmd="/usr/bin/modprobe";let args=if action=="disable"{vec![cmd,"-r",p.module]}else{vec![cmd,p.module]};
-        return match privileged(&args,None){Ok(_)=>result(true,"Kernel module state updated"),Err(e)=>result(false,&e)};
+        if profile.module.is_empty(){return result(false,"This profile has no kernel module");}
+        if !profile.module.chars().all(|c|c.is_ascii_alphanumeric()||c=='_'||c=='-'){return result(false,"Invalid module name");}
+        let path="/etc/modprobe.d/parch-dm-blacklist.conf";
+        let old=fs::read_to_string(path).unwrap_or_default();
+        let line=format!("blacklist {}",profile.module);
+        let next=if action=="disable"{
+            if old.lines().any(|entry|entry.trim()==line){old.clone()}
+            else{format!("{}{}{}\n",old,if old.is_empty()||old.ends_with('\n'){""}else{"\n"},line)}
+        }else{old.lines().filter(|entry|entry.trim()!=line).collect::<Vec<_>>().join("\n")};
+        if let Err(error)=privileged(&["/usr/bin/tee",path],Some(&next)){return result(false,&error);}
+        if let Err(error)=rebuild_initramfs(){
+            if old.is_empty(){let _=privileged(&["/usr/bin/rm","-f",path],None);}
+            else{let _=privileged(&["/usr/bin/tee",path],Some(&old));}
+            let _=rebuild_initramfs();
+            return result(false,&format!("Module blacklist was rolled back because initramfs regeneration failed: {error}"));
+        }
+        if action=="disable"&&!Path::new("/sys/module").join(profile.module).exists(){
+            return result(true,"Kernel module blacklisted; it was not loaded, so no unload was needed.");
+        }
+        let args=if action=="disable"{vec!["/usr/bin/modprobe","-r",profile.module]}else{vec!["/usr/bin/modprobe",profile.module]};
+        return match privileged(&args,None){Ok(_)=>result(true,"Kernel module state updated."),Err(error)=>result(false,&error)};
     }
     result(false,"Unsupported operation")
 }
