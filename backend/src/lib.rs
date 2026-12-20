@@ -718,7 +718,9 @@ fn gpu_repair()->String{
             if lower.contains("[1002:")||lower.contains("advanced micro devices")||lower.contains("radeon")||lower.contains("amd"){
                 if !modules.iter().any(|m|m=="amdgpu"){modules.push("amdgpu");}
             }else if lower.contains("[8086:")||lower.contains("intel"){
-                let chosen=if host_command("modinfo",&["i915"]).status.success(){"i915"}else{"xe"};
+                let preferred=if ["arc","dg1","dg2","meteor lake","alchemist","battlemage"].iter().any(|token|lower.contains(token)){"xe"}else{"i915"};
+                let fallback=if preferred=="xe"{"i915"}else{"xe"};
+                let chosen=if host_command("modinfo",&[preferred]).status.success(){preferred}else{fallback};
                 if !modules.iter().any(|m|*m==chosen){modules.push(chosen);}
             }
         }
