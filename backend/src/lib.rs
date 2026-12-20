@@ -205,22 +205,22 @@ fn hardware_json_from(raw:&str)->String {
             ("Phone","phone-symbolic")
         }else if ["mass storage","flash disk","usb drive","thumb drive","storage"].iter().any(|v|lower.contains(v))||has_class("08")||driver_lower.contains("usb-storage")||driver_lower.contains("uas"){
             ("Storage","drive-removable-media-symbolic")
-        }else if lower.contains("keyboard")||lower.contains("mouse")||lower.contains("hid")||has_class("03")||driver_lower.contains("usbhid"){
-            ("Input","input-keyboard-symbolic")
+        }else if lower.contains("gamepad")||lower.contains("controller")||lower.contains("joystick"){
+            ("Controller","input-gaming-symbolic")
+        }else if lower.contains("printer")||has_class("07"){
+            ("Printer","printer-symbolic")
+        }else if lower.contains("hub")||has_class("09"){
+            ("Hub","network-wired-symbolic")
         }else if lower.contains("webcam")||lower.contains("camera")||has_class("0e")||has_class("06")||driver_lower.contains("uvcvideo"){
             ("Camera","camera-web-symbolic")
+        }else if lower.contains("keyboard")||lower.contains("mouse")||lower.contains("hid")||has_class("03")||driver_lower.contains("usbhid"){
+            ("Input","input-keyboard-symbolic")
         }else if lower.contains("audio")||lower.contains("headset")||lower.contains("sound")||has_class("01")||driver_lower.contains("snd-usb-audio"){
             ("Audio","audio-card-symbolic")
         }else if lower.contains("bluetooth")||lower.contains("bt adapter")||has_class("e0")||driver_lower.contains("btusb"){
             ("Bluetooth","bluetooth-symbolic")
         }else if lower.contains("wireless")||lower.contains("wifi")||lower.contains("wlan")||lower.contains("ethernet")||has_class("02")||has_class("0a")||["r8152","rtl8xxxu","cdc_ether","rndis_host","asix","ax88179_178a"].iter().any(|v|driver_lower.contains(v)){
             ("Network","network-wireless-symbolic")
-        }else if lower.contains("printer"){
-            ("Printer","printer-symbolic")
-        }else if lower.contains("gamepad")||lower.contains("controller")||lower.contains("joystick"){
-            ("Controller","input-gaming-symbolic")
-        }else if lower.contains("hub"){
-            ("Hub","network-wired-symbolic")
         }else{
             ("USB Device","drive-removable-media-symbolic")
         };
