@@ -728,8 +728,11 @@ fn operate(action:&str,id:usize)->String {
     let installed=installed_packages();
     if action=="install"||action=="update"||action=="remove"{
         if action=="install"||action=="update"{
-            let mut packages:Vec<String>=profile.packages.iter().map(|p|(*p).to_string()).collect();
-            if action=="update"{packages.retain(|package|installed.contains(package));if packages.is_empty(){return result(false,"No installed packages in this profile have an available update.");}}
+            let mut packages:Vec<String>=profile.packages.iter().map(|package|(*package).to_string()).collect();
+            if action=="update"{
+                packages.retain(|package|installed.contains(package));
+                if packages.is_empty(){return result(false,"No installed packages in this profile have an available update.");}
+            }
             let mut install_prime=false;
             if profile.name.starts_with("NVIDIA"){
                 let raw=get_lspci();
@@ -742,16 +745,24 @@ fn operate(action:&str,id:usize)->String {
                 if profile.name.contains("(Prebuilt)")&&(running_kernel.contains("-lts")||running_kernel.contains("-zen")||running_kernel.contains("-hardened")||running_kernel.contains("-cachyos")||running_kernel.contains("-parch")||running_kernel.contains("-tkg")||running_kernel.contains("-xanmod")||running_kernel.contains("-rt")||running_kernel.contains("-mainline")||running_kernel.contains("-liquorix")||!installed.contains("linux")||!host_path_exists(&format!("/usr/lib/modules/{running_kernel}"))){
                     return result(false,"This prebuilt driver requires the currently running standard linux kernel. Choose a DKMS profile for other kernel variants.");
                 }
-                if profile.packages.iter().any(|p|p.contains("dkms")){
-                    match matching_kernel_headers(){Ok(headers)=>packages.extend(headers),Err(error)=>return result(false,&error)}
-                }
                 if action=="install"&&hybrid_graphics(&raw)&&!installed.contains("nvidia-prime"){packages.push("nvidia-prime".into());install_prime=true;}
-                packages.sort();packages.dedup();
             }
-            if action=="update"{packages.retain(|package|installed.contains(package));}
-            else{packages.retain(|package|!installed.contains(package));}
-            let newly_installed=if action=="install"{packages.clone()}else{Vec::new()};
-            let newly_owned:Vec<String>=newly_installed.iter().filter(|package|profile.packages.contains(&package.as_str())).cloned().collect();
+            let uses_dkms=profile.packages.iter().any(|package|package.contains("dkms"));
+            if action=="install"{packages.retain(|package|!installed.contains(package));}
+            if uses_dkms{
+                let kernel=kernel_release();
+                if kernel.is_empty(){return result(false,"Unable to determine the running kernel version for DKMS.");}
+                if !host_path_exists(&format!("/usr/lib/modules/{kernel}/build")){
+                    match matching_kernel_headers(){
+                        Ok(headers)=>packages.extend(headers.into_iter().filter(|header|!installed.contains(header))),
+                        Err(error)=>return result(false,&error),
+                    }
+                }
+                if !installed.contains("dkms"){packages.push("dkms".into());}
+            }
+            packages.sort();packages.dedup();
+            let newly_installed:Vec<String>=packages.iter().filter(|package|!installed.contains(*package)).cloned().collect();
+            let newly_owned:Vec<String>=if action=="install"{newly_installed.iter().filter(|package|profile.packages.contains(&package.as_str())).cloned().collect()}else{Vec::new()};
             if let Err(error)=install_packages(&packages){
                 let after=installed_packages();
                 let residual:Vec<String>=packages.iter().filter(|package|!installed.contains(*package)&&after.contains(*package)&&profile.packages.contains(&package.as_str())).cloned().collect();
@@ -761,7 +772,6 @@ fn operate(action:&str,id:usize)->String {
             if action=="install"&&!newly_owned.is_empty(){
                 if let Err(error)=add_profile_owned_packages(id,&newly_owned){
                     let rollback=rollback_new_packages(&newly_installed);
-                    if rollback.is_ok()&&!newly_owned.is_empty(){let _=remove_profile_owned_packages(id,&newly_owned);}
                     let suffix=if rollback.is_ok(){" Newly installed packages were rolled back."}else{" WARNING: package rollback failed and ownership could not be recorded."};
                     return result(false,&format!("Unable to save profile package ownership: {error}.{suffix}"));
                 }
@@ -774,37 +784,53 @@ fn operate(action:&str,id:usize)->String {
                     return result(false,&format!("Unable to record ownership of the PRIME helper: {error}.{suffix}"));
                 }
             }
-            if profile.name.starts_with("NVIDIA"){
+            if uses_dkms{
                 let kernel=kernel_release();
-                if profile.packages.iter().any(|p|p.contains("dkms")){
-                    if !host_path_exists(&format!("/usr/lib/modules/{kernel}/build")){
-                        let rollback=if action=="install"{rollback_new_packages(&newly_installed)}else{Ok(())};
-                        if action=="install"&&rollback.is_ok()&&!newly_owned.is_empty(){let _=remove_profile_owned_packages(id,&newly_owned);}
-                        if install_prime{clear_nvidia_prime_managed();}
-                        let suffix=if action=="install"&&rollback.is_ok(){" Newly installed packages were rolled back."}else if action=="install"{" WARNING: package rollback failed."}else{" Existing packages were retained."};
-                        return result(false,&format!("The running kernel {kernel} has no build tree for DKMS.{suffix}"));
-                    }
-                    if !executable_exists("dkms"){
-                        let rollback=if action=="install"{rollback_new_packages(&newly_installed)}else{Ok(())};
-                        if action=="install"&&rollback.is_ok()&&!newly_owned.is_empty(){let _=remove_profile_owned_packages(id,&newly_owned);}
-                        if install_prime{clear_nvidia_prime_managed();}
-                        let suffix=if action=="install"&&rollback.is_ok(){" Newly installed packages were rolled back."}else if action=="install"{" WARNING: package rollback failed."}else{" Existing packages were retained."};
-                        return result(false,&format!("The DKMS command is unavailable.{suffix}"));
-                    }
-                    if let Err(error)=privileged(&["/usr/bin/dkms","autoinstall","-k",&kernel],None){
-                        let rollback=if action=="install"{rollback_new_packages(&newly_installed)}else{Ok(())};
-                        if action=="install"&&rollback.is_ok()&&!newly_owned.is_empty(){let _=remove_profile_owned_packages(id,&newly_owned);}
-                        if install_prime{clear_nvidia_prime_managed();}
-                        let suffix=if action=="install"&&rollback.is_ok(){" Newly installed packages were rolled back."}else if action=="install"{" WARNING: automatic package rollback failed."}else{" Existing packages were retained."};
-                        return result(false,&format!("DKMS build failed: {error}.{suffix}"));
-                    }
-                }
-                if let Err(error)=configure_nvidia(){
-                    let rollback=if action=="install"{rollback_new_packages(&newly_installed)}else{Ok(())};
-                        if action=="install"&&rollback.is_ok()&&!newly_owned.is_empty(){let _=remove_profile_owned_packages(id,&newly_owned);}
+                if !host_path_exists(&format!("/usr/lib/modules/{kernel}/build")){
+                    let rollback=rollback_new_packages(&newly_installed);
+                    if rollback.is_ok()&&!newly_owned.is_empty(){let _=remove_profile_owned_packages(id,&newly_owned);}
                     if install_prime{clear_nvidia_prime_managed();}
-                    let suffix=if action=="install"&&rollback.is_ok(){" Newly installed packages were rolled back."}else if action=="install"{" WARNING: automatic package rollback failed."}else{" Existing packages were retained."};
+                    let suffix=if rollback.is_ok(){" Newly installed packages were rolled back."}else{" WARNING: automatic package rollback failed."};
+                    return result(false,&format!("The running kernel {kernel} still has no matching build tree for DKMS.{suffix}"));
+                }
+                if !executable_exists("dkms"){
+                    let rollback=rollback_new_packages(&newly_installed);
+                    if rollback.is_ok()&&!newly_owned.is_empty(){let _=remove_profile_owned_packages(id,&newly_owned);}
+                    if install_prime{clear_nvidia_prime_managed();}
+                    let suffix=if rollback.is_ok(){" Newly installed packages were rolled back."}else{" WARNING: automatic package rollback failed."};
+                    return result(false,&format!("The DKMS command is unavailable.{suffix}"));
+                }
+                if let Err(error)=privileged(&["/usr/bin/dkms","autoinstall","-k",&kernel],None){
+                    let rollback=rollback_new_packages(&newly_installed);
+                    if rollback.is_ok()&&!newly_owned.is_empty(){let _=remove_profile_owned_packages(id,&newly_owned);}
+                    if install_prime{clear_nvidia_prime_managed();}
+                    let suffix=if rollback.is_ok(){" Newly installed packages were rolled back."}else{" WARNING: automatic package rollback failed."};
+                    return result(false,&format!("DKMS build failed: {error}.{suffix}"));
+                }
+                if let Err(error)=privileged(&["/usr/bin/depmod","-a",&kernel],None){
+                    let rollback=rollback_new_packages(&newly_installed);
+                    if rollback.is_ok()&&!newly_owned.is_empty(){let _=remove_profile_owned_packages(id,&newly_owned);}
+                    if install_prime{clear_nvidia_prime_managed();}
+                    let suffix=if rollback.is_ok(){" Newly installed packages were rolled back."}else{" WARNING: automatic package rollback failed."};
+                    return result(false,&format!("Kernel module dependency refresh failed after DKMS: {error}.{suffix}"));
+                }
+            }
+            if profile.name.starts_with("NVIDIA"){
+                if let Err(error)=configure_nvidia(){
+                    let rollback=rollback_new_packages(&newly_installed);
+                    if rollback.is_ok()&&!newly_owned.is_empty(){let _=remove_profile_owned_packages(id,&newly_owned);}
+                    if install_prime{clear_nvidia_prime_managed();}
+                    let suffix=if rollback.is_ok(){" Newly installed packages were rolled back."}else{" WARNING: automatic package rollback failed."};
                     return result(false,&format!("Graphics boot configuration failed: {error}.{suffix}"));
+                }
+            }
+            if (profile.category=="Network"||profile.category=="Bluetooth")&&!profile.module.is_empty()&&!host_path_exists(&format!("/sys/module/{}",profile.module)){
+                if !host_command("modinfo",&[&profile.module]).status.success(){
+                    return result(false,&format!("The {} package set was installed, but kernel module {} is unavailable for this kernel.",profile.category,profile.module));
+                }
+                if let Err(error)=privileged(&["/usr/bin/modprobe",&profile.module],None){
+                    let hint=if secure_boot_state()==Some(true){" Secure Boot may require signing this third-party module."}else{""};
+                    return result(false,&format!("The packages were installed, but module {} could not be loaded: {}.{}",profile.module,error,hint));
                 }
             }
         }else{
