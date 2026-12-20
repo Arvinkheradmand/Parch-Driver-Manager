@@ -6,6 +6,7 @@ char* pdm_database_update_json(std::uint8_t force);
 char* pdm_device_details_json(const char* modalias);
 char* pdm_package_plan_json(const char* package);
 char* pdm_package_commit_json(const char* package, const char* token);
+char* pdm_dkms_rebuild_json();
 char* pdm_profiles_json(const char* category);
 char* pdm_operation_plan_json(const char* action, std::uint32_t id);
 char* pdm_operation_commit_json(const char* action, std::uint32_t id, const char* token);
