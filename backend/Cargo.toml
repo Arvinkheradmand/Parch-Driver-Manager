@@ -12,5 +12,5 @@ crate-type = ["staticlib"]
 opt-level = 3
 lto = "fat"
 codegen-units = 1
-panic = "abort"
+panic = "unwind"
 strip = true
