@@ -1,553 +1,348 @@
-# Parch Driver Manager - Persian translation
-# Copyright (C) 2026 Parch Linux
-# This file is distributed under the same license as the Parch Driver Manager.
-# Parch Linux Team, 2026.
-#
 msgid ""
 msgstr ""
-"Project-Id-Version: Parch Driver Manager 1.1.0\n"
-"Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-08-28 20:48+0330\n"
-"PO-Revision-Date: 2026-06-09 00:00+0000\n"
-"Last-Translator: Parch Linux Team\n"
-"Language-Team: Persian\n"
-"Language: fa\n"
-"MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=UTF-8\n"
-"Content-Transfer-Encoding: 8bit\n"
-"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+"Project-Id-Version: Parch Driver Manager 2.0.0\\n"
+"Language: fa\\n"
+"MIME-Version: 1.0\\n"
+"Content-Type: text/plain; charset=UTF-8\\n"
+"Content-Transfer-Encoding: 8bit\\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\\n"
 
-#: src/parch_driver_manager/ui/app.py:70
-#: src/parch_driver_manager/ui/window.py:30
-#: src/parch_driver_manager/ui/window.py:138
-#: src/parch_driver_manager/ui/window.py:896
-msgid "Parch Driver Manager"
-msgstr "مدیریت درایورهای پارچ"
+msgid "About Parch Driver Manager"
+msgstr "دربارهٔ مدیریت درایور پارچ"
 
-#: src/parch_driver_manager/ui/app.py:79
-msgid "Parch Linux Team"
-msgstr ""
-
-#: src/parch_driver_manager/ui/app.py:80
-msgid "Hardware driver management tool for Parch GNU/Linux"
-msgstr ""
-
-#: src/parch_driver_manager/ui/app.py:94
-msgid "General"
-msgstr "عمومی"
-
-#: src/parch_driver_manager/ui/app.py:95
-msgid "Application"
-msgstr ""
-
-#: src/parch_driver_manager/ui/app.py:97
-msgid "Refresh hardware"
-msgstr "تازه‌سازی سخت‌افزار"
-
-#: src/parch_driver_manager/ui/app.py:100
-#: src/parch_driver_manager/ui/window.py:164
-msgid "Quit"
-msgstr "خروج"
-
-#: src/parch_driver_manager/ui/window.py:101
-#, fuzzy
-msgid "Parch Drivers"
-msgstr "مدیریت درایورهای پارچ"
-
-#: src/parch_driver_manager/ui/window.py:101
-msgid "Categories"
-msgstr "دسته‌ها"
-
-#: src/parch_driver_manager/ui/window.py:107
-msgid "Refresh hardware detection"
-msgstr "تازه‌سازی شناسایی سخت‌افزار"
-
-#: src/parch_driver_manager/ui/window.py:138
-msgid "Select a Category"
-msgstr "یک دسته انتخاب کنید"
-
-#: src/parch_driver_manager/ui/window.py:144
-msgid "Toggle Sidebar"
-msgstr ""
-
-#: src/parch_driver_manager/ui/window.py:151
-msgid "Menu"
-msgstr ""
-
-#: src/parch_driver_manager/ui/window.py:156
-msgid "Keyboard Shortcuts"
-msgstr "میانبرهای صفحه‌کلید"
-
-#: src/parch_driver_manager/ui/window.py:160
-msgid "About"
-msgstr "درباره"
-
-#: src/parch_driver_manager/ui/window.py:209
 msgid "Active"
-msgstr ""
+msgstr "فعال"
 
-#: src/parch_driver_manager/ui/window.py:209
-#: src/parch_driver_manager/ui/window.py:658
-#: src/parch_driver_manager/ui/window.py:663
-msgid "Disabled"
-msgstr "غیرفعال"
+msgid "Activity and Event Logs"
+msgstr "گزارش فعالیت‌ها و رویدادها"
 
-#: src/parch_driver_manager/ui/window.py:212
-#: src/parch_driver_manager/ui/window.py:225
-#: src/parch_driver_manager/ui/window.py:431
-#: src/parch_driver_manager/ui/window.py:618
-#: src/parch_driver_manager/ui/window.py:888
-msgid "GPU"
-msgstr "کارت گرافیک"
+msgid "Appearance"
+msgstr "ظاهر"
 
-#: src/parch_driver_manager/ui/window.py:212
-#: src/parch_driver_manager/ui/window.py:888
-#, fuzzy
-msgid "Graphics Drivers"
-msgstr "درایورهای موجود"
-
-#: src/parch_driver_manager/ui/window.py:213
-#: src/parch_driver_manager/ui/window.py:225
-#: src/parch_driver_manager/ui/window.py:482
-#: src/parch_driver_manager/ui/window.py:889
-msgid "Network"
-msgstr "شبکه"
-
-#: src/parch_driver_manager/ui/window.py:213
-#: src/parch_driver_manager/ui/window.py:889
-msgid "Network Interfaces"
-msgstr ""
-
-#: src/parch_driver_manager/ui/window.py:214
-#: src/parch_driver_manager/ui/window.py:225
-#: src/parch_driver_manager/ui/window.py:533
-#: src/parch_driver_manager/ui/window.py:890
 msgid "Audio"
 msgstr "صدا"
 
-#: src/parch_driver_manager/ui/window.py:214
-#: src/parch_driver_manager/ui/window.py:890
-#, fuzzy
 msgid "Audio Stack"
-msgstr "صدا"
+msgstr "سامانهٔ صوتی"
 
-#: src/parch_driver_manager/ui/window.py:215
-#: src/parch_driver_manager/ui/window.py:225
-#: src/parch_driver_manager/ui/window.py:592
-#: src/parch_driver_manager/ui/window.py:891
-msgid "Bluetooth"
-msgstr "بلوتوث"
+msgid "Audio cards and controllers detected"
+msgstr "کارت‌ها و کنترلرهای صوتی شناسایی‌شده"
 
-#: src/parch_driver_manager/ui/window.py:215
-#: src/parch_driver_manager/ui/window.py:891
-#, fuzzy
-msgid "Bluetooth Services"
-msgstr "سرویس بلوتوث فعال نیست"
-
-#: src/parch_driver_manager/ui/window.py:216
-#: src/parch_driver_manager/ui/window.py:667
-#: src/parch_driver_manager/ui/window.py:892
-msgid "System Info"
-msgstr "اطلاعات سیستم"
-
-#: src/parch_driver_manager/ui/window.py:216
-#: src/parch_driver_manager/ui/window.py:892
-#, fuzzy
-msgid "Hardware and OS Details"
-msgstr "سخت‌افزار و درایورها"
-
-#: src/parch_driver_manager/ui/window.py:217
-#: src/parch_driver_manager/ui/window.py:729
-#: src/parch_driver_manager/ui/window.py:893
-msgid "Backup"
-msgstr "بک‌آپ"
-
-#: src/parch_driver_manager/ui/window.py:217
-#, fuzzy
-msgid "Driver backups"
-msgstr "درایور"
-
-#: src/parch_driver_manager/ui/window.py:217
-#: src/parch_driver_manager/ui/window.py:893
-#, fuzzy
-msgid "Manage driver backups"
-msgstr "لیست بک‌آپ‌های درایور موجود"
-
-#: src/parch_driver_manager/ui/window.py:218
-#: src/parch_driver_manager/ui/window.py:882
-#: src/parch_driver_manager/ui/window.py:894
-msgid "Logs"
-msgstr "گزارشات"
-
-#: src/parch_driver_manager/ui/window.py:218
-#, fuzzy
-msgid "Operation logs"
-msgstr "گزارش عملیات"
-
-#: src/parch_driver_manager/ui/window.py:218
-#: src/parch_driver_manager/ui/window.py:894
-msgid "Activity and Event Logs"
-msgstr ""
-
-#: src/parch_driver_manager/ui/window.py:305
-#, fuzzy
-msgid "No profiles available"
-msgstr "پروفایلی انتخاب نشده است."
-
-#: src/parch_driver_manager/ui/window.py:306
-msgid "No driver profiles were found for this category."
-msgstr ""
-
-#: src/parch_driver_manager/ui/window.py:311
 msgid "Available Drivers"
 msgstr "درایورهای موجود"
 
-#: src/parch_driver_manager/ui/window.py:311
-msgid "Manage driver packages for this hardware category"
-msgstr ""
+msgid "Backup"
+msgstr "پشتیبان‌گیری"
 
-#: src/parch_driver_manager/ui/window.py:347
-#, fuzzy
-msgid "Installed"
-msgstr "نصب"
-
-#: src/parch_driver_manager/ui/window.py:356
-msgid "Enable"
-msgstr "فعال"
-
-#: src/parch_driver_manager/ui/window.py:361
-msgid "Disable"
-msgstr "غیرفعال"
-
-#: src/parch_driver_manager/ui/window.py:366
-msgid "Remove"
-msgstr "حذف"
-
-#: src/parch_driver_manager/ui/window.py:374
-msgid "Install"
-msgstr "نصب"
-
-#: src/parch_driver_manager/ui/window.py:397
-#: src/parch_driver_manager/ui/window.py:450
-#: src/parch_driver_manager/ui/window.py:501
-#: src/parch_driver_manager/ui/window.py:552
-msgid "Detected Hardware"
-msgstr "سخت‌افزار شناسایی‌شده"
-
-#: src/parch_driver_manager/ui/window.py:397
-msgid "Graphics adapters detected by system prober"
-msgstr ""
-
-#: src/parch_driver_manager/ui/window.py:407
-#: src/parch_driver_manager/ui/window.py:460
-#: src/parch_driver_manager/ui/window.py:511
-msgid "None"
-msgstr "ندارد"
-
-#: src/parch_driver_manager/ui/window.py:408
-#: src/parch_driver_manager/ui/window.py:461
-#: src/parch_driver_manager/ui/window.py:512
-#: src/parch_driver_manager/ui/window.py:563
-#, fuzzy
-msgid "Driver in use"
-msgstr "درایور"
-
-#: src/parch_driver_manager/ui/window.py:423
-msgid "No GPU detected"
-msgstr "کارت گرافیک یافت نشد"
-
-#: src/parch_driver_manager/ui/window.py:450
-msgid "Network interfaces detected by system prober"
-msgstr ""
-
-#: src/parch_driver_manager/ui/window.py:476
-msgid "No Network devices detected"
-msgstr "دستگاه شبکه‌ای یافت نشد"
-
-#: src/parch_driver_manager/ui/window.py:501
-#, fuzzy
-msgid "Audio cards and controllers detected"
-msgstr "دستگاه صوتی یافت نشد"
-
-#: src/parch_driver_manager/ui/window.py:527
-msgid "No Audio devices detected"
-msgstr "دستگاه صوتی یافت نشد"
-
-#: src/parch_driver_manager/ui/window.py:552
-msgid "Bluetooth controllers and USB adapters"
-msgstr ""
-
-#: src/parch_driver_manager/ui/window.py:562
-msgid "btusb"
-msgstr ""
-
-#: src/parch_driver_manager/ui/window.py:566
-msgid "No Bluetooth service running"
-msgstr "سرویس بلوتوث فعال نیست"
-
-#: src/parch_driver_manager/ui/window.py:568
-msgid "Bluetooth is soft-blocked"
-msgstr "بلوتوث به‌صورت نرم‌افزاری مسدود شده"
-
-#: src/parch_driver_manager/ui/window.py:570
-msgid "Bluetooth is hard-blocked"
-msgstr "بلوتوث به‌صورت سخت‌افزاری مسدود شده"
-
-#: src/parch_driver_manager/ui/window.py:586
-msgid "No Bluetooth devices detected"
-msgstr "دستگاه بلوتوث یافت نشد"
-
-#: src/parch_driver_manager/ui/window.py:611
-msgid "Hardware Configuration"
-msgstr ""
-
-#: src/parch_driver_manager/ui/window.py:614
-msgid "Processor"
-msgstr "پردازنده"
-
-#: src/parch_driver_manager/ui/window.py:625
-msgid "Memory"
-msgstr "حافظه"
-
-#: src/parch_driver_manager/ui/window.py:629
-#, fuzzy
-msgid "System Environment"
-msgstr "اطلاعات سیستم"
-
-#: src/parch_driver_manager/ui/window.py:633
-msgid "Device"
-msgstr "دستگاه"
-
-#: src/parch_driver_manager/ui/window.py:638
-msgid "Operating System"
-msgstr "سیستم‌عامل"
-
-#: src/parch_driver_manager/ui/window.py:642
-msgid "Kernel"
-msgstr "کرنل"
-
-#: src/parch_driver_manager/ui/window.py:646
-msgid "Hostname"
-msgstr "نام میزبان"
-
-#: src/parch_driver_manager/ui/window.py:650
-msgid "Display Server"
-msgstr "سرور نمایش"
-
-#: src/parch_driver_manager/ui/window.py:654
-#, fuzzy
-msgid "Platform Features"
-msgstr "ویژگی‌ها"
-
-#: src/parch_driver_manager/ui/window.py:657
-msgid "Hybrid Graphics"
-msgstr "گرافیک ترکیبی"
-
-#: src/parch_driver_manager/ui/window.py:658
-#: src/parch_driver_manager/ui/window.py:663
-msgid "Enabled"
-msgstr "فعال"
-
-#: src/parch_driver_manager/ui/window.py:662
-msgid "Secure Boot"
-msgstr "بوت امن"
-
-#: src/parch_driver_manager/ui/window.py:688
 msgid "Backup Operations"
-msgstr "عملیات بک‌آپ"
+msgstr "عملیات پشتیبان‌گیری"
 
-#: src/parch_driver_manager/ui/window.py:689
-msgid "Create and restore driver backups"
-msgstr "ایجاد و بازیابی بک‌آپ درایورها"
+msgid "Backup created: "
+msgstr "نسخهٔ پشتیبان ایجاد شد: "
 
-#: src/parch_driver_manager/ui/window.py:702
-msgid "Create Backup"
-msgstr "گرفتن بک‌آپ"
+msgid "Bluetooth"
+msgstr "بلوتوث"
 
-#: src/parch_driver_manager/ui/window.py:707
-msgid "Restore Backup"
-msgstr "بازیابی بک‌آپ"
+msgid "Bluetooth Services"
+msgstr "سرویس‌های بلوتوث"
 
-#: src/parch_driver_manager/ui/window.py:711
-msgid "Delete Backup"
-msgstr "حذف بک‌آپ"
+msgid "Bluetooth controllers and USB adapters"
+msgstr "کنترلرهای بلوتوث و آداپتورهای USB"
 
-#: src/parch_driver_manager/ui/window.py:717
-msgid "Existing Backups"
-msgstr "بک‌آپ‌های موجود"
+msgid "Bluetooth is hard-blocked"
+msgstr "بلوتوث از طریق سخت‌افزار مسدود شده است"
 
-#: src/parch_driver_manager/ui/window.py:718
-msgid "List of available driver backups"
-msgstr "لیست بک‌آپ‌های درایور موجود"
+msgid "Bluetooth is soft-blocked"
+msgstr "بلوتوث از طریق نرم‌افزار مسدود شده است"
 
-#: src/parch_driver_manager/ui/window.py:742
-msgid "No backups found"
-msgstr "هیچ بک‌آپی یافت نشد"
-
-#: src/parch_driver_manager/ui/window.py:743
-msgid "Create your first backup using the button above"
-msgstr "اولین بک‌آپ خود را با دکمه‌ی بالا ایجاد کنید"
-
-#: src/parch_driver_manager/ui/window.py:776
-#: src/parch_driver_manager/ui/window.py:806
-msgid "Please select a backup first"
-msgstr "لطفاً ابتدا یک بک‌آپ را انتخاب کنید"
-
-#: src/parch_driver_manager/ui/window.py:783
-msgid "Restore Backup?"
-msgstr "بازیابی بک‌آپ؟"
-
-#: src/parch_driver_manager/ui/window.py:784
-msgid "This will install drivers from"
-msgstr "این عمل درایورها را از"
-
-#: src/parch_driver_manager/ui/window.py:813
-#, fuzzy
-msgid "Delete Backup?"
-msgstr "حذف بک‌آپ"
-
-#: src/parch_driver_manager/ui/window.py:814
-msgid "This will permanently delete"
-msgstr "به‌طور دائم حذف خواهد شد"
-
-#: src/parch_driver_manager/ui/window.py:852
-#, fuzzy
-msgid "Operation Log"
-msgstr "گزارش عملیات"
-
-#: src/parch_driver_manager/ui/window.py:858
-#, fuzzy
-msgid "Clear Logs"
-msgstr "پاک کردن"
-
-#: src/parch_driver_manager/ui/window.py:910
-msgid "An operation is already in progress."
-msgstr ""
-
-#: src/parch_driver_manager/ui/window.py:919
-#, fuzzy
-msgid "Operation failed"
-msgstr "گزارش عملیات"
-
-#: src/parch_driver_manager/ui/window.py:925
-msgid "Unexpected error"
-msgstr ""
-
-#: src/parch_driver_manager/ui/window.py:988
-#, fuzzy
-msgid "Hardware detection refreshed."
-msgstr "تازه‌سازی شناسایی سخت‌افزار"
-
-#: src/parch_driver_manager/ui/window.py:1000
 msgid "Cancel"
 msgstr "لغو"
 
-#: src/parch_driver_manager/ui/window.py:1001
-msgid "Confirm"
-msgstr "تایید"
+msgid "Categories"
+msgstr "دسته‌بندی‌ها"
 
-#: src/parch_driver_manager/ui/window.py:1012
-#: src/parch_driver_manager/ui/window.py:1032
-#: src/parch_driver_manager/ui/window.py:1053
-#: src/parch_driver_manager/ui/window.py:1073
-msgid "Are you sure?"
-msgstr "آیا مطمئن هستید؟"
+msgid "Chassis"
+msgstr "نوع بدنه"
 
-#: src/parch_driver_manager/ui/window.py:1013
-#, fuzzy
-msgid "This action will install driver packages for"
-msgstr "این عمل پکیج‌های درایور را نصب می‌کند."
+msgid "Clear Logs"
+msgstr "پاک‌کردن گزارش‌ها"
 
-#: src/parch_driver_manager/ui/window.py:1020
-msgid "Starting installation"
-msgstr "شروع نصب"
+msgid "Complete install"
+msgstr "تکمیل نصب"
 
-#: src/parch_driver_manager/ui/window.py:1022
-msgid "Profile installation finished."
-msgstr "نصب پروفایل به پایان رسید."
+msgid "Completed: "
+msgstr "انجام شد: "
 
-#: src/parch_driver_manager/ui/window.py:1026
-msgid "Profile installed successfully."
-msgstr "پروفایل با موفقیت نصب شد."
+msgid "Continue"
+msgstr "ادامه"
 
-#: src/parch_driver_manager/ui/window.py:1033
-#, fuzzy
-msgid "This action will remove driver packages for"
-msgstr "این عمل پکیج‌های درایور را حذف می‌کند."
+msgid "Create Backup"
+msgstr "ایجاد نسخهٔ پشتیبان"
 
-#: src/parch_driver_manager/ui/window.py:1041
-msgid "Starting removal"
-msgstr "شروع حذف"
+msgid "Create a backup to preserve the installed driver package list."
+msgstr "برای نگهداری فهرست بسته‌های درایور نصب‌شده، نسخهٔ پشتیبان ایجاد کنید."
 
-#: src/parch_driver_manager/ui/window.py:1043
-msgid "Profile removal finished."
-msgstr "حذف پروفایل به پایان رسید."
+msgid "Create, restore or remove a driver package snapshot."
+msgstr "ایجاد، بازیابی یا حذف نسخهٔ پشتیبان بسته‌های درایور."
 
-#: src/parch_driver_manager/ui/window.py:1047
-msgid "Profile removed successfully."
-msgstr "پروفایل با موفقیت حذف شد."
+msgid "Ctrl + R  Refresh hardware\nCtrl + Q  Quit application"
+msgstr "Ctrl + R  تازه‌سازی سخت‌افزار\nCtrl + Q  خروج از برنامه"
 
-#: src/parch_driver_manager/ui/window.py:1054
-#, fuzzy
-msgid "This action will disable module"
-msgstr "این عمل ماژول سخت‌افزاری را غیرفعال می‌کند."
+msgid "Dark"
+msgstr "تیره"
 
-#: src/parch_driver_manager/ui/window.py:1062
-msgid "Disabling hardware module"
-msgstr "غیرفعال کردن ماژول سخت‌افزاری"
+msgid "Delete"
+msgstr "حذف"
 
-#: src/parch_driver_manager/ui/window.py:1067
-msgid "Hardware disabled. Reboot might be required."
-msgstr "سخت‌افزار غیرفعال شد. ممکن است ریبوت نیاز باشد."
+msgid "Delete Selected"
+msgstr "حذف مورد انتخاب‌شده"
 
-#: src/parch_driver_manager/ui/window.py:1074
-#, fuzzy
-msgid "This action will enable module"
-msgstr "این عمل ماژول سخت‌افزاری را غیرفعال می‌کند."
+msgid "Delete this backup?"
+msgstr "این نسخهٔ پشتیبان حذف شود؟"
 
-#: src/parch_driver_manager/ui/window.py:1081
-msgid "Enabling hardware module"
-msgstr "فعال کردن ماژول سخت‌افزاری"
+msgid "Deleted: "
+msgstr "حذف شد: "
 
-#: src/parch_driver_manager/ui/window.py:1086
-msgid "Hardware enabled."
-msgstr "سخت‌افزار فعال شد."
+msgid "Detected Hardware"
+msgstr "سخت‌افزار شناسایی‌شده"
 
-#~ msgid "Keyboard shortcuts"
-#~ msgstr "میانبرهای صفحه‌کلید"
+msgid "Device"
+msgstr "دستگاه"
 
-#~ msgid "Hardware"
-#~ msgstr "سخت‌افزار"
+msgid "Disable"
+msgstr "غیرفعال‌سازی"
 
-#~ msgid "System"
-#~ msgstr "سیستم"
+msgid "Disable kernel module?"
+msgstr "ماژول کرنل غیرفعال شود؟"
 
-#~ msgid "This profile has no associated kernel module to disable."
-#~ msgstr "این پروفایل ماژول کرنل ندارد."
+msgid "Disabled"
+msgstr "غیرفعال"
 
-#~ msgid "This profile has no associated kernel module to enable."
-#~ msgstr "این پروفایل ماژول کرنل ندارد."
+msgid "Display Server"
+msgstr "سرور نمایش"
 
-#~ msgid "OK"
-#~ msgstr "باشه"
+msgid "Driver backups"
+msgstr "نسخه‌های پشتیبان درایور"
 
-#~ msgid "Operation failed. See log for details."
-#~ msgstr "عملیات ناموفق بود. گزارشات را ببینید."
+msgid "Driver in use: "
+msgstr "درایور در حال استفاده: "
 
-#~ msgid "Unexpected error. See log for details."
-#~ msgstr "خطای غیرمنتظره. گزارشات را ببینید."
+msgid "Enable"
+msgstr "فعال‌سازی"
 
-#~ msgid "Content"
-#~ msgstr "محتوا"
+msgid "Enable kernel module?"
+msgstr "ماژول کرنل فعال شود؟"
 
-#~ msgid "Unknown"
-#~ msgstr "نامشخص"
+msgid "Enabled"
+msgstr "فعال"
 
-#~ msgid "Service:"
-#~ msgstr "سرویس:"
+msgid "Existing Backups"
+msgstr "نسخه‌های پشتیبان موجود"
 
-#~ msgid "Status:"
-#~ msgstr "وضعیت:"
+msgid "GPU"
+msgstr "کارت گرافیک"
 
-#~ msgid "No device found"
-#~ msgstr "دستگاهی یافت نشد"
+msgid "Graphics Drivers"
+msgstr "درایورهای گرافیک"
+
+msgid "Graphics adapters detected by system prober"
+msgstr "کارت‌های گرافیک شناسایی‌شده توسط ابزار بررسی سیستم"
+
+msgid "Hardware Configuration"
+msgstr "پیکربندی سخت‌افزار"
+
+msgid "Hardware and OS Details"
+msgstr "جزئیات سخت‌افزار و سیستم‌عامل"
+
+msgid "Hardware information refreshed"
+msgstr "اطلاعات سخت‌افزار تازه‌سازی شد"
+
+msgid "Hostname"
+msgstr "نام میزبان"
+
+msgid "Hybrid Graphics"
+msgstr "گرافیک ترکیبی"
+
+msgid "Install"
+msgstr "نصب"
+
+msgid "Install driver?"
+msgstr "درایور نصب شود؟"
+
+msgid "Installed"
+msgstr "نصب‌شده"
+
+msgid "Installed: "
+msgstr "نصب شد: "
+
+msgid "Kernel"
+msgstr "کرنل"
+
+msgid "Kernel Flavor"
+msgstr "گونهٔ کرنل"
+
+msgid "Keyboard Shortcuts"
+msgstr "میانبرهای صفحه‌کلید"
+
+msgid "Language (restart required)"
+msgstr "زبان (نیازمند راه‌اندازی مجدد)"
+
+msgid "Light"
+msgstr "روشن"
+
+msgid "Logs"
+msgstr "گزارش‌ها"
+
+msgid "Manage driver backups"
+msgstr "مدیریت نسخه‌های پشتیبان درایورها"
+
+msgid "Manage driver packages for this hardware category"
+msgstr "مدیریت بسته‌های درایور این دستهٔ سخت‌افزاری"
+
+msgid "Memory"
+msgstr "حافظه"
+
+msgid "Network"
+msgstr "شبکه"
+
+msgid "Network Interfaces"
+msgstr "رابط‌های شبکه"
+
+msgid "Network interfaces detected by system prober"
+msgstr "رابط‌های شبکه شناسایی‌شده توسط ابزار بررسی سیستم"
+
+msgid "No Audio devices detected"
+msgstr "هیچ دستگاه صوتی شناسایی نشد"
+
+msgid "No Bluetooth devices detected"
+msgstr "هیچ دستگاه بلوتوثی شناسایی نشد"
+
+msgid "No Bluetooth service running"
+msgstr "سرویس بلوتوث اجرا نمی‌شود"
+
+msgid "No GPU detected"
+msgstr "کارت گرافیک شناسایی نشد"
+
+msgid "No Network devices detected"
+msgstr "هیچ دستگاه شبکه‌ای شناسایی نشد"
+
+msgid "No backups found"
+msgstr "هیچ نسخهٔ پشتیبانی پیدا نشد"
+
+msgid "No driver profiles were found for this category."
+msgstr "برای این دسته هیچ پروفایل درایوری پیدا نشد."
+
+msgid "No profiles available"
+msgstr "هیچ پروفایلی موجود نیست"
+
+msgid "None"
+msgstr "هیچ‌کدام"
+
+msgid "Operating System"
+msgstr "سیستم‌عامل"
+
+msgid "Operation Log"
+msgstr "گزارش عملیات"
+
+msgid "Operation failed: "
+msgstr "عملیات ناموفق بود: "
+
+msgid "Operation logs"
+msgstr "گزارش عملیات"
+
+msgid "Packages listed in this backup will be installed."
+msgstr "بسته‌های ثبت‌شده در این نسخهٔ پشتیبان نصب خواهند شد."
+
+msgid "Parch Driver Manager"
+msgstr "مدیریت درایور پارچ"
+
+msgid "Parch Drivers"
+msgstr "درایورهای پارچ"
+
+msgid "Partially installed"
+msgstr "نصب ناقص"
+
+msgid "Platform Features"
+msgstr "ویژگی‌های پلتفرم"
+
+msgid "Processor"
+msgstr "پردازنده"
+
+msgid "Quit"
+msgstr "خروج"
+
+msgid "Refresh hardware detection"
+msgstr "تازه‌سازی شناسایی سخت‌افزار"
+
+msgid "Remove"
+msgstr "حذف"
+
+msgid "Remove driver?"
+msgstr "درایور حذف شود؟"
+
+msgid "Required packages will be installed using the system package manager."
+msgstr "بسته‌های موردنیاز با مدیر بستهٔ سیستم نصب خواهند شد."
+
+msgid "Restart the application to apply the language change."
+msgstr "برای اعمال تغییر زبان، برنامه را دوباره اجرا کنید."
+
+msgid "Restore"
+msgstr "بازیابی"
+
+msgid "Restore Selected"
+msgstr "بازیابی مورد انتخاب‌شده"
+
+msgid "Restore this backup?"
+msgstr "این نسخهٔ پشتیبان بازیابی شود؟"
+
+msgid "Restored: "
+msgstr "بازیابی شد: "
+
+msgid "Running "
+msgstr "در حال اجرا: "
+
+msgid "Secure Boot"
+msgstr "راه‌اندازی امن"
+
+msgid "Select a Category"
+msgstr "یک دسته انتخاب کنید"
+
+msgid "Select a backup first"
+msgstr "ابتدا یک نسخهٔ پشتیبان انتخاب کنید"
+
+msgid "Select a snapshot to restore or delete it."
+msgstr "برای بازیابی یا حذف، یک نسخهٔ پشتیبان انتخاب کنید."
+
+msgid "System"
+msgstr "سیستم"
+
+msgid "System Environment"
+msgstr "محیط سیستم"
+
+msgid "System Info"
+msgstr "اطلاعات سیستم"
+
+msgid "The module blacklist entry will be removed and the module loaded."
+msgstr "ورودی مسدودسازی ماژول حذف و ماژول بارگذاری خواهد شد."
+
+msgid "The module will be blacklisted and unloaded."
+msgstr "ماژول در فهرست مسدودسازی قرار می‌گیرد و از حافظه خارج می‌شود."
+
+msgid "This backup folder will be permanently deleted."
+msgstr "پوشهٔ این نسخهٔ پشتیبان برای همیشه حذف خواهد شد."
+
+msgid "This will remove the selected driver packages."
+msgstr "بسته‌های درایور انتخاب‌شده حذف خواهند شد."
+
+msgid "Unable to read operation result"
+msgstr "خواندن نتیجهٔ عملیات ممکن نشد"
+
+msgid "Unknown result"
+msgstr "نتیجهٔ نامشخص"
+
+msgid "device(s)"
+msgstr "دستگاه"
+
+msgid "drivers"
+msgstr "درایور"
+
