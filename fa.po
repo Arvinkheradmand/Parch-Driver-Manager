@@ -902,3 +902,6 @@ msgstr "بسته‌های موردنیاز نصب و سرویس bluetooth.servic
 
 msgid "Search driver profiles or package names"
 msgstr "جست‌وجوی پروفایل درایور یا نام بسته‌ها"
+ 
+msgid "All packages are shared with other installed profiles."
+msgstr "تمام بسته‌های این پروفایل با پروفایل‌های نصب‌شده دیگر مشترک هستند."
