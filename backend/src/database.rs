@@ -59,8 +59,8 @@ fn atomic_write(path: &Path, data: &[u8]) -> Result<(), String> {
     let parent = path.parent().ok_or_else(|| "Invalid database cache path".to_owned())?;
     fs::create_dir_all(parent).map_err(|error| format!("Cannot create database cache: {error}"))?;
     let temp = path.with_extension(format!("tmp-{}", std::process::id()));
+    let _ = fs::remove_file(&temp);
     let mut file = OpenOptions::new().write(true).create_new(true).open(&temp)
-        .or_else(|_| OpenOptions::new().write(true).truncate(true).create(true).open(&temp))
         .map_err(|error| format!("Cannot create temporary database file: {error}"))?;
     let result = (|| {
         file.write_all(data).map_err(|error| format!("Cannot write database cache: {error}"))?;
@@ -86,8 +86,8 @@ fn download_database(name: &str, url: &str) -> Result<usize, String> {
 
     let output = host_command("curl", &[
         "--fail", "--location", "--silent", "--show-error",
-        "--connect-timeout", "5", "--max-time", "25",
-        "--proto", "=https", "--tlsv1.2",
+        "--connect-timeout", "5", "--max-time", "25", "--max-filesize", "33554432",
+        "--proto", "=https", "--proto-redir", "=https", "--tlsv1.2",
         "--output", temporary.to_str().unwrap_or(""),
         url,
     ]);
@@ -101,8 +101,13 @@ fn download_database(name: &str, url: &str) -> Result<usize, String> {
         });
     }
 
-    let downloaded_size = fs::metadata(&temporary)
-        .map_err(|error| format!("Cannot inspect downloaded {name}: {error}"))?.len();
+    let downloaded_size = match fs::metadata(&temporary) {
+        Ok(metadata) => metadata.len(),
+        Err(error) => {
+            let _ = fs::remove_file(&temporary);
+            return Err(format!("Cannot inspect downloaded {name}: {error}"));
+        }
+    };
     if downloaded_size > 32 * 1024 * 1024 {
         let _ = fs::remove_file(&temporary);
         return Err(format!("Downloaded {name} exceeded the 32 MiB safety limit"));
@@ -163,7 +168,7 @@ pub fn refresh_json(force: bool) -> String {
     let previous_failed = fs::read_to_string(&result_path).map(|value| value.trim() == "error").unwrap_or(false);
     let interval = if previous_failed { RETRY_INTERVAL } else { AUTO_INTERVAL };
     let current = now();
-    let cache_missing = !dir.join("pci.ids").is_file() || !dir.join("usb.ids").is_file();
+    let cache_missing = cached_database("pci.ids").is_none() || cached_database("usb.ids").is_none();
 
     if !force && !cache_missing && previous_attempt > 0 && current.saturating_sub(previous_attempt) < interval.as_secs() {
         return format!(
