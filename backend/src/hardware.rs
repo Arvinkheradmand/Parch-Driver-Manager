@@ -167,7 +167,7 @@ fn pci_devices(db: &IdDatabase) -> Vec<String> {
     let root = sysfs_path("/sys/bus/pci/devices");
     let mut devices = Vec::new();
 
-    for path in sorted_entries(root) {
+    for path in sorted_entries(&root) {
         let address = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
         let vendor = normalized_id(&read_value(&path.join("vendor")));
         let device = normalized_id(&read_value(&path.join("device")));
@@ -202,7 +202,7 @@ fn pci_devices(db: &IdDatabase) -> Vec<String> {
 
 fn usb_devices(db: &IdDatabase, bluetooth_active: bool, rfkill_status: &str) -> Vec<String> {
     let root = sysfs_path("/sys/bus/usb/devices");
-    let entries = sorted_entries(root);
+    let entries = sorted_entries(&root);
     let mut devices = Vec::new();
 
     for path in &entries {
