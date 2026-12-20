@@ -271,6 +271,36 @@ fn gpu_json_from(raw:&str)->String {
         quote(&if vendors.is_empty(){"Unknown".into()}else{vendors.join(", ")}),quote(&models.join(", ")),
         vendors.iter().map(|v|quote(v)).collect::<Vec<_>>().join(","),adapters.join(","),headers,secure,quote(&opengl),quote(&vulkan))
 }
+fn rfkill_wifi_status(raw:&str)->Option<&'static str>{
+    if raw.trim().is_empty(){return None;}
+    let mut in_wifi=false;
+    let mut soft=false;
+    let mut hard=false;
+    for line in raw.lines(){
+        let trimmed=line.trim();
+        let lower=trimmed.to_ascii_lowercase();
+        if (lower.contains("wireless lan")||lower.contains("wi-fi")||lower.contains("wifi")||lower.contains("wlan"))&&trimmed.contains(':'){
+            in_wifi=true;continue;
+        }
+        if !in_wifi{continue;}
+        if let Some(value)=lower.strip_prefix("soft blocked:"){if value.trim()=="yes"{soft=true;}}
+        else if let Some(value)=lower.strip_prefix("hard blocked:"){if value.trim()=="yes"{hard=true;}in_wifi=false;}
+        else if !line.starts_with(' ')&&!line.starts_with('\t')&&!trimmed.is_empty(){in_wifi=false;}
+    }
+    Some(if hard{"hard-blocked"}else if soft{"soft-blocked"}else{"unblocked"})
+}
+fn unit_active(unit:&str,user:bool)->bool{
+    if user{host_command("systemctl",&["--user","is-active",unit]).status.success()}
+    else{host_command("systemctl",&["is-active",unit]).status.success()}
+}
+fn services_json()->String{
+    let rfkill=command_text("rfkill",&["list"]);
+    let wifi=rfkill_wifi_status(&rfkill).map(quote).unwrap_or_else(||"null".into());
+    format!("{{\"network_manager\":{},\"iwd\":{},\"bluetooth\":{},\"pipewire\":{},\"pipewire_pulse\":{},\"wireplumber\":{},\"pulseaudio\":{},\"wifi_rfkill\":{}}}",
+        unit_active("NetworkManager.service",false),unit_active("iwd.service",false),unit_active("bluetooth.service",false),
+        unit_active("pipewire.service",true),unit_active("pipewire-pulse.service",true),unit_active("wireplumber.service",true),
+        unit_active("pulseaudio.service",true),wifi)
+}
 fn secure_boot_state()->Option<bool>{
     let secure_path=Path::new("/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c");
     let legacy_path=Path::new("/sys/firmware/efi/vars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c/data");
@@ -416,7 +446,7 @@ fn nvidia_json_from(raw:&str)->String{
 fn hardware_json()->String{hardware_json_from(&get_lspci())}
 fn gpu_json()->String{gpu_json_from(&get_lspci())}
 fn system_json()->String{system_json_from(&get_lspci())}
-fn snapshot()->String { let raw=cached_lspci();let devices=hardware_json_from(&raw);let gpu=gpu_json_from(&raw);let sys=system_json_from(&raw);let nvidia=nvidia_json_from(&raw);let usb_count=devices.matches("\"category\":\"USB\"").count();format!("{{\"devices\":{},\"gpu\":{},\"system\":{},\"nvidia\":{},\"usb\":{{\"count\":{}}}}}",devices,gpu,sys,nvidia,usb_count) }
+fn snapshot()->String { let raw=cached_lspci();let devices=hardware_json_from(&raw);let gpu=gpu_json_from(&raw);let sys=system_json_from(&raw);let nvidia=nvidia_json_from(&raw);let services=services_json();let usb_count=devices.matches("\"category\":\"USB\"").count();format!("{{\"devices\":{},\"gpu\":{},\"system\":{},\"nvidia\":{},\"services\":{},\"usb\":{{\"count\":{}}}}}",devices,gpu,sys,nvidia,services,usb_count) }
 fn profiles_json(category:&str)->String {
     let raw=cached_lspci().to_ascii_lowercase();
     let installed=installed_packages();
