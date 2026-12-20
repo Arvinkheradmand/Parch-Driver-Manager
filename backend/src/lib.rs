@@ -1013,7 +1013,7 @@ fn gpu_repair()->String{
             let preferred=if ["arc","dg1","dg2","meteor lake","lunar lake","panther lake","alchemist","battlemage"].iter().any(|token|lower.contains(token)){"xe"}else{"i915"};
             let chosen=if active=="xe"||active=="i915"{active}else if candidates.contains(&preferred){preferred}else if let Some(candidate)=candidates.first(){*candidate}else{return result(false,"The Intel adapter did not advertise a supported i915 or xe kernel module. No module was loaded.");};
             if !host_command("modinfo",&[chosen]).status.success(){return result(false,&format!("The selected Intel graphics module {chosen} is unavailable for this kernel."));}
-            if !modules.contains(&chosen){modules.push(chosen);}
+            if !modules.iter().any(|module|module==chosen){modules.push(chosen.to_string());}
         }
     }
     if !modules.is_empty(){
