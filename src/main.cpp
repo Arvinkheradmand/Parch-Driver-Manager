@@ -1458,6 +1458,11 @@ void install_menu_actions(GtkApplication* app) {
         adw_about_window_set_application_icon(window,APP_ID);
         adw_about_window_set_version(window,"2.0.0");
         adw_about_window_set_developer_name(window,"Parch GNU/Linux");
+        static const char* developers[]={"Parch Linux Team",nullptr};
+        adw_about_window_set_developers(window,developers);
+        adw_about_window_set_copyright(window,"© 2026 Parch GNU/Linux");
+        adw_about_window_set_comments(window,_("Hardware driver and firmware management for Parch GNU/Linux."));
+        adw_about_window_set_translator_credits(_("Parch Linux Team"));
         adw_about_window_set_website(window,"https://github.com/Arvinkheradmand/Parch-Driver-Manager");
         adw_about_window_set_issue_url(window,"https://github.com/Arvinkheradmand/Parch-Driver-Manager/issues");
         adw_about_window_set_license_type(window,GTK_LICENSE_GPL_3_0);
