@@ -146,7 +146,7 @@ fn operate(action:&str,id:usize)->String {
         if !pkgs.is_empty(){let mut args=vec!["/usr/bin/pacman",if action=="install"{"-S"}else{"-Rns"},"--noconfirm"];if action=="install"{args.push("--needed");}args.extend(pkgs.iter().copied());if let Err(e)=privileged(&args,None){return result(false,&e);}}
         if p.name.starts_with("NVIDIA")&&action=="remove"{let _=privileged(&["/usr/bin/rm","-f","/etc/modprobe.d/blacklist-nouveau.conf"],None);let _=privileged(&["/usr/bin/mkinitcpio","-P"],None);}
         if p.name.starts_with("NVIDIA")&&action=="install"{if let Err(e)=privileged(&["/usr/bin/tee","/etc/modprobe.d/blacklist-nouveau.conf"],Some("blacklist nouveau\noptions nouveau modeset=0\n")){return result(false,&e)}if let Err(e)=privileged(&["/usr/bin/mkinitcpio","-P"],None){return result(false,&e)}}
-        if p.category=="Bluetooth"{let args=if action=="install"{["/usr/bin/systemctl","enable","--now","bluetooth.service"]}else{["/usr/bin/systemctl","disable","--now","bluetooth.service"]};if let Err(e)=privileged(&args,None){return result(false,&e)}}
+        if p.category=="Bluetooth"{let args=if action=="install"{["/usr/bin/systemctl","enable","--now","bluetooth.service"]}else{["/usr/bin/systemctl","disable","--now","bluetooth.service"]};let _=privileged(&args,None);}
         return result(true,if action=="install"{"Driver profile installed"}else{"Driver profile removed"});
     }
     if action=="enable"||action=="disable"{
