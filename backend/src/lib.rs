@@ -296,7 +296,7 @@ fn kernel_json() -> String {
     boot_images.sort();
     let list = |items: &[String]| items.iter().map(|item| quote(item)).collect::<Vec<_>>().join(",");
     format!(
-        "{{\"running_kernel\":{},\"kernel_modules_directory\":{},\"headers_available\":{},\"dkms_installed\":{},\"dkms_status\":{},\"kernel_packages\":[{}],\"firmware_packages\":[{}],\"boot_images\":[{}]}}",
+        "{{\"running_kernel\":{},\"kernel_modules_directory\":{},\"headers_available\":{},\"headers_package\":{},\"dkms_installed\":{},\"dkms_status\":{},\"kernel_packages\":[{}],\"firmware_packages\":[{}],\"boot_images\":[{}]}}",
         quote(&current), modules_path.is_dir(), headers_available, quote(header_package), dkms_installed,
         quote(&dkms_status), list(&kernel_packages), list(&firmware_packages), list(&boot_images)
     )
