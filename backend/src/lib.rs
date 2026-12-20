@@ -319,6 +319,51 @@ fn operate(action:&str,id:usize)->String {
     }
     result(false,"Unsupported operation")
 }
+fn nvidia_repair()->String{
+    let raw=get_lspci();
+    if !nvidia_detected(&raw){return result(false,"No NVIDIA GPU was detected.");}
+    if secure_boot_state()!=Some(false){return result(false,"Secure Boot is enabled or could not be verified. Resolve module-signing requirements before repairing NVIDIA.");}
+    let installed=installed_packages();
+    let has_driver=installed.contains("nvidia")||installed.contains("nvidia-open")||installed.iter().any(|p|p.starts_with("nvidia-")&&p.ends_with("-dkms"));
+    if !has_driver{return result(false,"No NVIDIA driver package was found. Install a supported NVIDIA profile first.");}
+    let kernel=kernel_release();
+    if kernel.is_empty(){return result(false,"Unable to determine the running kernel version.");}
+    let needs_dkms=installed.iter().any(|p|p.starts_with("nvidia-")&&p.ends_with("-dkms"));
+    if needs_dkms&&!Path::new("/usr/lib/modules").join(&kernel).join("build").exists(){
+        let headers=match matching_kernel_headers(){Ok(v)=>v,Err(e)=>return result(false,&e)};
+        if let Err(e)=install_packages(&headers){return result(false,&format!("Unable to install matching kernel headers: {e}"));}
+        if !Path::new("/usr/lib/modules").join(&kernel).join("build").exists(){
+            return result(false,&format!("Headers were installed for available kernels, but the running kernel {kernel} still has no build tree. Boot the matching kernel and retry."));
+        }
+    }
+    if executable_exists("dkms"){
+        if let Err(e)=privileged(&["/usr/bin/dkms","autoinstall","-k",&kernel],None){return result(false,&format!("DKMS rebuild failed: {e}"));}
+    }
+    if let Err(e)=privileged(&["/usr/bin/depmod","-a",&kernel],None){return result(false,&format!("depmod failed: {e}"));}
+    if let Err(e)=configure_nvidia(){return result(false,&format!("NVIDIA boot configuration failed: {e}"));}
+    if Path::new("/sys/module/nouveau").exists(){
+        return result(true,"NVIDIA configuration and initramfs were updated. Nouveau is still loaded; reboot before checking NVIDIA.");
+    }
+    for module in ["nvidia","nvidia_modeset","nvidia_uvm","nvidia_drm"]{
+        if Path::new("/sys/module").join(module).exists(){
+            if module=="nvidia_drm"{
+                let mode=fs::read_to_string("/sys/module/nvidia_drm/parameters/modeset").unwrap_or_default();
+                if !matches!(mode.trim(),"Y"|"1"){
+                    return result(true,"NVIDIA modules are loaded, but DRM modeset is still disabled in this session. Reboot to apply the new setting.");
+                }
+            }
+            continue;
+        }
+        let args=if module=="nvidia_drm"{vec!["/usr/bin/modprobe",module,"modeset=1"]}else{vec!["/usr/bin/modprobe",module]};
+        if let Err(e)=privileged(&args,None){return result(false,&format!("Could not load {module}: {e}"));}
+    }
+    let smi=host_command("nvidia-smi",&[]);
+    if !smi.status.success(){
+        let error=String::from_utf8_lossy(&smi.stderr).trim().to_string();
+        return result(false,&format!("Kernel modules were rebuilt and loaded, but nvidia-smi failed: {error}"));
+    }
+    result(true,"NVIDIA modules were rebuilt, the initramfs was updated, and nvidia-smi responded. Reboot if the desktop still uses the previous graphics stack.")
+}
 fn backup_dir()->PathBuf{std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(||PathBuf::from("/tmp")).join("ParchDriverBackups")}
 fn backup_create()->String{
     let dir=backup_dir();
@@ -368,14 +413,21 @@ fn backup_action(action:&str,path:&str)->String{
 }
 
 fn c_string(s:String)->*mut c_char{CString::new(s.replace('\0',"")).map(CString::into_raw).unwrap_or(ptr::null_mut())}
+fn guarded<F:FnOnce()->String>(operation:F)->*mut c_char{
+    match catch_unwind(AssertUnwindSafe(operation)){
+        Ok(value)=>c_string(value),
+        Err(_)=>c_string(result(false,"The native backend caught an unexpected internal panic.")),
+    }
+}
 unsafe fn arg<'a>(p:*const c_char)->&'a str{if p.is_null(){""}else{CStr::from_ptr(p).to_str().unwrap_or("")}}
 #[no_mangle] pub extern "C" fn pdm_free_string(p:*mut c_char){if !p.is_null(){unsafe{drop(CString::from_raw(p));}}}
-#[no_mangle] pub extern "C" fn pdm_snapshot_json()->*mut c_char{c_string(snapshot())}
-#[no_mangle] pub unsafe extern "C" fn pdm_profiles_json(category:*const c_char)->*mut c_char{c_string(profiles_json(arg(category)))}
-#[no_mangle] pub unsafe extern "C" fn pdm_operation_json(action:*const c_char,id:u32)->*mut c_char{c_string(operate(arg(action),id as usize))}
-#[no_mangle] pub extern "C" fn pdm_backup_create_json()->*mut c_char{c_string(backup_create())}
-#[no_mangle] pub extern "C" fn pdm_backup_list_json()->*mut c_char{c_string(backup_list())}
-#[no_mangle] pub unsafe extern "C" fn pdm_backup_action_json(action:*const c_char,path:*const c_char)->*mut c_char{c_string(backup_action(arg(action),arg(path)))}
+#[no_mangle] pub extern "C" fn pdm_snapshot_json()->*mut c_char{guarded(snapshot)}
+#[no_mangle] pub unsafe extern "C" fn pdm_profiles_json(category:*const c_char)->*mut c_char{guarded(||profiles_json(arg(category)))}
+#[no_mangle] pub unsafe extern "C" fn pdm_operation_json(action:*const c_char,id:u32)->*mut c_char{guarded(||operate(arg(action),id as usize))}
+#[no_mangle] pub extern "C" fn pdm_backup_create_json()->*mut c_char{guarded(backup_create)}
+#[no_mangle] pub extern "C" fn pdm_backup_list_json()->*mut c_char{guarded(backup_list)}
+#[no_mangle] pub unsafe extern "C" fn pdm_backup_action_json(action:*const c_char,path:*const c_char)->*mut c_char{guarded(||backup_action(arg(action),arg(path)))}
+#[no_mangle] pub extern "C" fn pdm_nvidia_repair_json()->*mut c_char{guarded(nvidia_repair)}
 
 #[cfg(test)]
 mod tests {
