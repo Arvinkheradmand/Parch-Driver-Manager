@@ -454,6 +454,7 @@ fn backup_create()->String{
     let installed=installed_packages();
     let mut pkgs=Vec::new();
     for p in PROFILES{for pkg in p.packages{if installed.contains(*pkg)&&!pkgs.contains(pkg){pkgs.push(*pkg)}}}
+    if installed.contains("nvidia-prime")&&!pkgs.contains(&"nvidia-prime"){pkgs.push("nvidia-prime");}
     pkgs.sort_unstable();
     let raw=get_lspci();
     let sys=system_json_from(&raw);
@@ -488,7 +489,8 @@ fn backup_action(action:&str,path:&str)->String{
     if action=="delete"{return match fs::remove_dir_all(&candidate){Ok(_)=>result(true,"Backup deleted"),Err(e)=>result(false,&e.to_string())};}
     if action=="restore"{
         let data=match fs::read_to_string(candidate.join("pkglist.txt")){Ok(v)=>v,Err(e)=>return result(false,&e.to_string())};
-        let allowed:HashSet<&str>=PROFILES.iter().flat_map(|profile|profile.packages.iter().copied()).collect();
+        let mut allowed:HashSet<&str>=PROFILES.iter().flat_map(|profile|profile.packages.iter().copied()).collect();
+        allowed.insert("nvidia-prime");
         let mut packages:Vec<String>=Vec::new();
         for package in data.lines().map(str::trim).filter(|p|!p.is_empty()){
             if !package.chars().all(|c|c.is_ascii_alphanumeric()||"@._+-".contains(c))||!allowed.contains(package){
