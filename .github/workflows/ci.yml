@@ -106,24 +106,34 @@ jobs:
             archlinux:base-devel \
             bash -euo pipefail -c '
               pacman -Syu --noconfirm --needed \
-                cmake ninja cargo rust gtk4 libadwaita json-glib gettext pkgconf
+                cmake ninja cargo rust gtk4 libadwaita json-glib gettext pkgconf \
+                xorg-server-xvfb xorg-xauth dbus
               cargo test --manifest-path backend/Cargo.toml --offline --all-targets
+              makepkg --printsrcinfo > /tmp/PKGBUILD.srcinfo
+              grep -q "pkgname = parch-driver-manager" /tmp/PKGBUILD.srcinfo
               cmake -S . -B build-arch -G Ninja -DCMAKE_BUILD_TYPE=Release
               cmake --build build-arch --parallel 2
               DESTDIR=/workspace/stage-arch cmake --install build-arch
               test -x /workspace/stage-arch/usr/bin/parch-driver-manager
+              set +e
+              timeout --signal=TERM --kill-after=5s 20s \
+                xvfb-run -a dbus-run-session -- \
+                env GSETTINGS_SCHEMA_DIR=/workspace/stage-arch/usr/share/glib-2.0/schemas \
+                    GTK_A11Y=none GSK_RENDERER=cairo \
+                    /workspace/stage-arch/usr/bin/parch-driver-manager
+              status=$?
+              set -e
+              test "$status" -eq 0 -o "$status" -eq 124 -o "$status" -eq 137
             '
 
   package-metadata:
-    name: Arch package metadata validation
+    name: Shell and package metadata sanity
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Install packaging tools
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends pacman-package-manager
-      - name: Validate PKGBUILD syntax metadata
+      - name: Validate PKGBUILD shell syntax and required fields
         run: |
           bash -n PKGBUILD
-          grep -q '^pkgname=parch-driver-manager$' PKGBUILD
+          grep -q '^pkgname=parch-driver-manager PKGBUILD
           grep -q '^pkgver=' PKGBUILD
           grep -q '^depends=' PKGBUILD
