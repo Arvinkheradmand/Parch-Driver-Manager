@@ -184,3 +184,17 @@ The UI must not be globally disabled because one task is running.
 - Package-mutating operations (profile install/remove/module changes, package installation, DKMS rebuild, and backup restore) are serialized so the package manager is not invoked concurrently by the UI.
 - Read-only navigation, page selection, log viewing, and hardware detail inspection remain available while a package transaction is running.
 - The current implementation is a first concurrency correction, not the final scheduler. A proper operation registry, cancellable queue, per-device locks, task-specific progress and shutdown coordination still need implementation and review.
+
+
+## J. Hardware database status and refresh UI
+
+The native UI now exposes a dedicated Databases page backed by Rust cache metadata rather than placeholder values.
+
+- The page reports the cached PCI ID and USB ID databases separately.
+- Source URLs, local cache validity, file size, last-modified time, and the locally calculated SHA-256 fingerprint are read from the real cache.
+- The fingerprint is a local integrity identifier; it is not represented as an upstream signature or independently published checksum.
+- The manual refresh action uses the same validated HTTPS downloader as startup/periodic refresh.
+- After a successful partial or complete database refresh, the hardware inventory is rebuilt so displayed device names use the newly cached data.
+- The currently implemented remote ID feeds are PCI IDs and USB IDs. Kernel modalias/module data, firmware metadata, and pacman repository metadata remain separate host-side sources; LKDDb and the full linux-firmware catalogue are not yet exposed as independently synchronized remote datasets.
+
+The page is native GTK/Libadwaita and follows the original PreferencesGroup/ActionRow visual pattern. Its icon name is resolved against the active GTK icon theme with a fallback.
