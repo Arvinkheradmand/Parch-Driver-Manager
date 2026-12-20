@@ -668,18 +668,22 @@ fn dkms_rebuild_json() -> String {
     if !installed.contains(&header_package) {
         return result(false, &format!("The matching kernel headers package ({header_package}) is not installed. Install it before rebuilding DKMS modules."));
     }
-    let before = command_text("dkms", &["status"]);
-    if before.trim().is_empty() {
+    let before = host_command("dkms", &["status"]);
+    if !before.status.success() {
+        return result(false, "Unable to query DKMS status; no rebuild was started.");
+    }
+    let before_text = output_text(&before);
+    if before_text.trim().is_empty() {
         return result(true, "No DKMS modules are registered for rebuilding.");
     }
     if let Err(error) = privileged(&["/usr/bin/dkms", "autoinstall"], None) {
         return result(false, &format!("DKMS rebuild failed: {error}"));
     }
-    let after = command_text("dkms", &["status"]);
-    if after.trim().is_empty() {
-        return result(false, "DKMS returned success but no module status could be verified.");
+    let after = host_command("dkms", &["status"]);
+    if !after.status.success() || output_text(&after).trim().is_empty() {
+        return result(false, "DKMS returned success but its post-rebuild status could not be verified.");
     }
-    result(true, &format!("DKMS autoinstall completed for kernel {kernel}.\n{after}"))
+    result(true, &format!("DKMS autoinstall completed for kernel {kernel}.\n{}", output_text(&after)))
 }
 
 fn backup_dir()->PathBuf{std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(||PathBuf::from("/tmp")).join("ParchDriverBackups")}
