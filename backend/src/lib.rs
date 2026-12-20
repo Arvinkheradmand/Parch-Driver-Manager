@@ -409,7 +409,11 @@ fn operate(action:&str,id:usize)->String {
             if old.lines().any(|entry|entry.trim()==line){old.clone()}
             else{format!("{}{}{}\n",old,if old.is_empty()||old.ends_with('\n'){""}else{"\n"},line)}
         }else{old.lines().filter(|entry|entry.trim()!=line).collect::<Vec<_>>().join("\n")};
-        if let Err(error)=privileged(&["/usr/bin/tee",path],Some(&next)){return result(false,&error);}
+        if let Err(error)=privileged(&["/usr/bin/tee",path],Some(&next)){
+            if old.is_empty(){let _=privileged(&["/usr/bin/rm","-f",path],None);}
+            else{let _=privileged(&["/usr/bin/tee",path],Some(&old));}
+            return result(false,&error);
+        }
         if let Err(error)=rebuild_initramfs(){
             if old.is_empty(){let _=privileged(&["/usr/bin/rm","-f",path],None);}
             else{let _=privileged(&["/usr/bin/tee",path],Some(&old));}
