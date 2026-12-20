@@ -629,3 +629,15 @@ msgstr "درایور قدیمی انویدیا 390xx"
 
 msgid "Legacy driver branch for older NVIDIA GPUs; compatibility depends on the kernel and repositories"
 msgstr "شاخه قدیمی درایور برای کارت‌های گرافیک قدیمی انویدیا؛ سازگاری به کرنل و مخازن نرم‌افزاری بستگی دارد."
+
+msgid "NVIDIA Open (Prebuilt)"
+msgstr "درایور متن‌باز انویدیا (از پیش ساخته‌شده)"
+
+msgid "Prebuilt open NVIDIA kernel module for the standard linux kernel; Turing-generation and newer GPUs only"
+msgstr "ماژول متن‌باز از پیش ساخته‌شده انویدیا برای کرنل استاندارد لینوکس؛ فقط کارت‌های تورینگ و جدیدتر."
+
+msgid "NVIDIA Proprietary (LTS)"
+msgstr "درایور اختصاصی انویدیا برای کرنل LTS"
+
+msgid "Prebuilt proprietary NVIDIA kernel module for the linux-lts kernel"
+msgstr "ماژول اختصاصی از پیش ساخته‌شده انویدیا برای کرنل linux-lts."
