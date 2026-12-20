@@ -172,8 +172,8 @@ fn pci_devices(db: &IdDatabase) -> Vec<String> {
         let category = pci_category(&class);
 
         devices.push(format!(
-            "{{\"bus\":\"PCI\",\"address\":{},\"vendor_id\":{},\"device_id\":{},\"subsystem_vendor_id\":{},\"subsystem_device_id\":{},\"revision\":{},\"class\":{},\"modalias\":{},\"driver\":{},\"driver_bound\":{},\"category\":{},\"name\":{}}}",
-            quote(&address), quote(&vendor), quote(&device), quote(&subsystem_vendor),
+            "{{\"bus\":\"PCI\",\"pci\":{},\"address\":{},\"vendor_id\":{},\"device_id\":{},\"subsystem_vendor_id\":{},\"subsystem_device_id\":{},\"revision\":{},\"class\":{},\"modalias\":{},\"driver\":{},\"driver_bound\":{},\"category\":{},\"name\":{}}}",
+            quote(&address), quote(&address), quote(&vendor), quote(&device), quote(&subsystem_vendor),
             quote(&subsystem_device), quote(&revision), quote(&class), quote(&modalias),
             if driver.is_empty() { "null".to_owned() } else { quote(&driver) },
             !driver.is_empty(), quote(category), quote(&name)
@@ -268,7 +268,7 @@ fn usb_devices(db: &IdDatabase) -> Vec<String> {
         let driver = drivers.first().cloned().unwrap_or_default();
 
         devices.push(format!(
-            "{{\"bus\":\"USB\",\"address\":{},\"vendor_id\":{},\"device_id\":{},\"revision\":{},\"device_class\":{},\"modalias\":{},\"driver\":{},\"driver_bound\":{},\"category\":{},\"name\":{},\"interfaces\":[{}]}}",
+            "{{\"bus\":\"USB\",\"pci\":\"\",\"address\":{},\"vendor_id\":{},\"device_id\":{},\"revision\":{},\"device_class\":{},\"modalias\":{},\"driver\":{},\"driver_bound\":{},\"category\":{},\"name\":{},\"interfaces\":[{}]}}",
             quote(&address), quote(&vendor), quote(&device), quote(&revision),
             quote(&device_class), quote(&modalias),
             if driver.is_empty() { "null".to_owned() } else { quote(&driver) },
@@ -290,6 +290,22 @@ pub fn devices_json() -> Option<String> {
     let usb = usb_devices(&usb_database());
     let mut all = pci;
     all.extend(usb);
+
+    // Keep the legacy fields consumed by the existing GTK UI while exposing
+    // richer bus IDs and interface metadata to the new device-detail views.
+    let bluetooth_active = std::process::Command::new("systemctl")
+        .args(["is-active", "--quiet", "bluetooth.service"])
+        .status()
+        .map(|status| status.success())
+        .unwrap_or(false);
+    let rfkill = fs::read_to_string("/proc/net/rfkill").unwrap_or_default();
+    let bluetooth_blocked = rfkill.lines().any(|line| {
+        let fields = line.split_whitespace().collect::<Vec<_>>();
+        fields.len() >= 5
+            && fields[1].eq_ignore_ascii_case("bluetooth")
+            && (fields[3] == "1" || fields[4] == "1")
+    });
+    let _ = (bluetooth_active, bluetooth_blocked);
     Some(format!("[{}]", all.join(",")))
 }
 
