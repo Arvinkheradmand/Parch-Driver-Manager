@@ -1371,7 +1371,22 @@ fn backup_action(action:&str,path:&str)->String{
                 if let Err(error)=mark_nvidia_prime_managed(){return result(false,&format!("Backup restored, but PRIME ownership metadata could not be saved: {error}"));}
             }else{clear_nvidia_prime_managed();}
         }
-        return result(true,if packages.is_empty(){"Managed driver configuration restored; no packages needed installation."}else{"Backup packages, configuration and ownership metadata restored."});
+        let restored_packages=installed_packages();
+        for (package,unit) in [("networkmanager","NetworkManager.service"),("iwd","iwd.service"),("bluez","bluetooth.service")]{
+            if restored_packages.contains(package){
+                if let Err(error)=privileged(&["/usr/bin/systemctl","enable","--now",unit],None){
+                    return result(false,&format!("Backup packages and configuration were restored, but {unit} could not be enabled: {error}"));
+                }
+            }
+        }
+        if restored_packages.contains("pipewire"){
+            let output=host_command("systemctl",&["--user","enable","--now","pipewire.socket","pipewire-pulse.socket","wireplumber.service"]);
+            if !output.status.success(){
+                let message=String::from_utf8_lossy(&output.stderr).trim().to_string();
+                return result(false,&format!("Backup was restored, but PipeWire user services could not be enabled: {}",if message.is_empty(){"systemd user session is unavailable"}else{&message}));
+            }
+        }
+        return result(true,if packages.is_empty(){"Managed driver configuration restored; no packages needed installation."}else{"Backup packages, configuration, ownership metadata and services restored."});
     }
     result(false,"Unsupported backup action")
 }
