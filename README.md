@@ -11,6 +11,7 @@ Native driver-management application for Parch Linux and compatible Arch-based s
 - Activity log, progress feedback and background execution for privileged operations
 - English/Persian interface direction and persistent language preference
 - Native GTK4/Libadwaita layout kept visually aligned with the original Python UI, including its 720 px adaptive split-view breakpoint and theme-checked symbolic icons
+- Dedicated database page showing live PCI/USB cache metadata, source URLs, last refresh, and local SHA-256 fingerprints
 - Background work does not disable navigation; package-mutating transactions are serialized while independent views remain accessible
 - Light, dark and system theme preferences
 - Responsive Libadwaita split view and the existing Adwaita visual language
