@@ -53,6 +53,8 @@ jobs:
           test -f stage/usr/share/licenses/ParchDriverManager/LICENSE
           ldd stage/usr/bin/parch-driver-manager | tee /tmp/pdm-ldd.txt
           if grep -q 'not found' /tmp/pdm-ldd.txt; then exit 1; fi
+      - name: Compile staged GSettings schemas
+        run: glib-compile-schemas stage/usr/share/glib-2.0/schemas
       - name: GTK desktop startup smoke test
         shell: bash
         run: |
@@ -108,6 +110,7 @@ jobs:
           DESTDIR=/workspace/stage-arch cmake --install build-arch
           test -x /workspace/stage-arch/usr/bin/parch-driver-manager
           test -f /workspace/stage-arch/usr/share/licenses/ParchDriverManager/LICENSE
+          glib-compile-schemas /workspace/stage-arch/usr/share/glib-2.0/schemas
           set +e
           timeout --signal=TERM --kill-after=5s 20s \
             xvfb-run -a dbus-run-session -- \
