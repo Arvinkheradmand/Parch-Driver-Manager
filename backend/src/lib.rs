@@ -207,7 +207,11 @@ fn restore_profile_services(states: &[ServiceState]) -> Result<(), String> {
         } else if state.unit == "wireplumber.service" {
             set_service_state(state.unit, state.user, "stop", false)
         } else {
-            set_service_state(state.unit, state.user, "disable", true)
+            match service_is_enabled(state.unit, state.user) {
+                Ok(true) => set_service_state(state.unit, state.user, "disable", true),
+                Ok(false) => set_service_state(state.unit, state.user, "stop", false),
+                Err(error) => Err(error),
+            }
         };
         if let Err(error) = result {
             errors.push(format!("{}: {error}", state.unit));
