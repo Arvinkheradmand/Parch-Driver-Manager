@@ -385,6 +385,7 @@ fn snapshot()->String { let raw=get_lspci();let devices=hardware_json_from(&raw)
 fn profiles_json(category:&str)->String {
     let raw=get_lspci().to_ascii_lowercase();
     let installed=installed_packages();
+    let updates=command_text("pacman",&["-Qu"]);
     let modules=command_text("lsmod",&[]);
     let network_active=host_command("systemctl",&["is-active","NetworkManager"]).status.success();
     let bluetooth_active=host_command("systemctl",&["is-active","bluetooth"]).status.success();
@@ -430,8 +431,9 @@ fn profiles_json(category:&str)->String {
             let module_disabled=if p.module.is_empty(){false}else{
                 blacklist.lines().any(|line|line.trim()==format!("blacklist {}",p.module))
             };
-            format!("{{\"id\":{},\"category\":{},\"name\":{},\"description\":{},\"module\":{},\"packages\":[{}],\"installed\":{},\"module_disabled\":{}}}",
-                i,quote(p.category),quote(p.name),quote(p.description),quote(p.module),packages_json(p.packages),is_installed,module_disabled)
+            let update_available=p.packages.iter().any(|package|updates.lines().any(|line|line.split_whitespace().next()==Some(*package)));
+            format!("{{\"id\":{},\"category\":{},\"name\":{},\"description\":{},\"module\":{},\"packages\":[{}],\"installed\":{},\"module_disabled\":{},\"update_available\":{}}}",
+                i,quote(p.category),quote(p.name),quote(p.description),quote(p.module),packages_json(p.packages),is_installed,module_disabled,update_available)
         }).collect();
     format!("[{}]",rows.join(","))
 }
@@ -512,12 +514,13 @@ fn install_packages(packages:&[String])->Result<(),String>{
 
 fn result(ok:bool,message:&str)->String{format!("{{\"ok\":{},\"message\":{}}}",ok,quote(message))}
 fn operate(action:&str,id:usize)->String {
-    if !matches!(action,"install"|"remove"|"disable"|"enable"){return result(false,"Unsupported driver operation.");}
+    if !matches!(action,"install"|"update"|"remove"|"disable"|"enable"){return result(false,"Unsupported driver operation.");}
     let Some(profile)=PROFILES.get(id) else{return result(false,"Unknown driver profile")};
     let installed=installed_packages();
-    if action=="install"||action=="remove"{
-        if action=="install"{
+    if action=="install"||action=="update"||action=="remove"{
+        if action=="install"||action=="update"{
             let mut packages:Vec<String>=profile.packages.iter().map(|p|(*p).to_string()).collect();
+            if action=="update"{packages.retain(|package|installed.contains(package));if packages.is_empty(){return result(false,"No installed packages in this profile have an available update.");}}
             let mut install_prime=false;
             if profile.name.starts_with("NVIDIA"){
                 let raw=get_lspci();
@@ -536,7 +539,8 @@ fn operate(action:&str,id:usize)->String {
                 if hybrid_graphics(&raw)&&!installed.contains("nvidia-prime"){packages.push("nvidia-prime".into());install_prime=true;}
                 packages.sort();packages.dedup();
             }
-            packages.retain(|package|!installed.contains(package));
+            if action=="update"{packages.retain(|package|installed.contains(package));}
+            else{packages.retain(|package|!installed.contains(package));}
             if let Err(error)=install_packages(&packages){return result(false,&error);}
             if install_prime{let _=mark_nvidia_prime_managed();}
             if profile.name.starts_with("NVIDIA"){
@@ -584,7 +588,7 @@ fn operate(action:&str,id:usize)->String {
             let args=if action=="install"{["/usr/bin/systemctl","enable","--now","bluetooth.service"]}else{["/usr/bin/systemctl","disable","--now","bluetooth.service"]};
             if let Err(error)=privileged(&args,None){return result(false,&format!("Package operation completed, but Bluetooth service update failed: {error}"));}
         }
-        return result(true,if action=="install"{"Driver profile installed. A reboot may be required."}else{"Driver profile removed."});
+        return result(true,if action=="install"{"Driver profile installed. A reboot may be required."}else if action=="update"{"Installed driver packages were updated. A reboot may be required."}else{"Driver profile removed."});
     }
     if action=="enable"||action=="disable"{
         if profile.module.is_empty(){return result(false,"This profile has no kernel module");}
