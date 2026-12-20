@@ -131,7 +131,7 @@ fn download_database(name: &str, url: &str) -> Result<usize, String> {
     fs::rename(&temporary, &destination)
         .map_err(|error| format!("Cannot atomically replace {name}: {error}"))?;
     let digest_path = dir.join(format!("{name}.sha256"));
-    let _ = atomic_write(&digest_path, format!("{digest}  {name}\\n").as_bytes());
+    let _ = atomic_write(&digest_path, format!("{digest}  {name}\n").as_bytes());
     if let Ok(directory) = File::open(&dir) {
         let _ = directory.sync_all();
     }
