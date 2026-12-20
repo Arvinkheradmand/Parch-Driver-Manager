@@ -182,8 +182,8 @@ fn operate(action:&str,id:usize)->String {
         if action=="install" {
             if p.packages.iter().any(|pkg|pkg.ends_with("-dkms")||pkg.ends_with("-dkms-git")) {
                 let kernel=command_text("uname",&["-r"]);
-                let headers=Path::new("/usr/lib/modules").join(kernel).join("build");
-                if !headers.is_dir(){return result(false,"Kernel headers for the running kernel are missing; install the matching headers before installing this DKMS driver")}
+                let headers=format!("/usr/lib/modules/{kernel}/build");
+                if !host_command("test",&["-d",&headers]).status.success(){return result(false,"Kernel headers for the running kernel are missing; install the matching headers before installing this DKMS driver")}
             }
             let available=repository_packages();
             let missing:Vec<&str>=p.packages.iter().copied().filter(|pkg|!installed.contains(*pkg)&&!available.contains(*pkg)).collect();
