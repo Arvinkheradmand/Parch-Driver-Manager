@@ -224,7 +224,7 @@ fn download_database(name: &str, url: &str) -> Result<usize, String> {
         let _ = fs::remove_file(&temporary);
         return Err(format!("Invalid SHA-256 result for downloaded {name}"));
     }
-    let mut file = OpenOptions::new().write(true).open(&temporary)
+    let file = OpenOptions::new().write(true).open(&temporary)
         .map_err(|error| format!("Cannot verify downloaded {name}: {error}"))?;
     file.sync_all().map_err(|error| format!("Cannot sync downloaded {name}: {error}"))?;
     drop(file);
@@ -423,7 +423,7 @@ mod validation_tests {
 
     fn synthetic_database(entries: usize) -> String {
         (0..entries)
-            .map(|index| format!("{index:04x}  Synthetic hardware entry with enough descriptive text to resemble an ID database record\\n"))
+            .map(|index| format!("{index:04x}  Synthetic hardware entry with enough descriptive text to resemble an ID database record\n"))
             .collect::<Vec<_>>()
             .join("")
     }
