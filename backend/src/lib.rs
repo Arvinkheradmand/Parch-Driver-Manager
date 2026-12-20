@@ -407,7 +407,7 @@ fn installed_package_conflicts(packages: &[String], installed: &HashSet<String>)
                 if reading_conflicts {
                     for entry in value.split_whitespace() {
                         let name = entry.split(['<', '>', '=']).next().unwrap_or("").trim();
-                        if valid_package_name(name) && installed.contains(name) && name != package {
+                        if valid_package_name(name) && installed.contains(name) && name != package.as_str() {
                             conflicts.insert(name.to_owned());
                         }
                     }
@@ -415,7 +415,7 @@ fn installed_package_conflicts(packages: &[String], installed: &HashSet<String>)
             } else if reading_conflicts {
                 for entry in line.split_whitespace() {
                     let name = entry.split(['<', '>', '=']).next().unwrap_or("").trim();
-                    if valid_package_name(name) && installed.contains(name) && name != package {
+                    if valid_package_name(name) && installed.contains(name) && name != package.as_str() {
                         conflicts.insert(name.to_owned());
                     }
                 }
@@ -1054,6 +1054,10 @@ fn resolve_backup_packages(packages: &[String]) -> Result<Vec<String>, String> {
     resolved.dedup();
     if resolved.is_empty() {
         return Err("The package manager returned an empty backup restore plan although some backup packages are missing".into());
+    }
+    let conflicts = installed_package_conflicts(&resolved, &installed);
+    if !conflicts.is_empty() {
+        return Err(format!("Backup restore would conflict with already installed package(s): {}. Resolve these conflicts manually, then review the backup again. No packages were changed.", conflicts.join(", ")));
     }
     Ok(resolved)
 }
