@@ -563,7 +563,7 @@ fn operate(action:&str,id:usize)->String {
                 if profile.packages.iter().any(|p|p.contains("dkms")){
                     match matching_kernel_headers(){Ok(headers)=>packages.extend(headers),Err(error)=>return result(false,&error)}
                 }
-                if hybrid_graphics(&raw)&&!installed.contains("nvidia-prime"){packages.push("nvidia-prime".into());install_prime=true;}
+                if action=="install"&&hybrid_graphics(&raw)&&!installed.contains("nvidia-prime"){packages.push("nvidia-prime".into());install_prime=true;}
                 packages.sort();packages.dedup();
             }
             if action=="update"{packages.retain(|package|installed.contains(package));}
