@@ -812,3 +812,42 @@ msgstr "بسته‌های درایور به‌روزرسانی شوند؟"
 
 msgid "Only installed packages belonging to this profile will be updated."
 msgstr "فقط بسته‌های نصب‌شدهٔ مربوط به این پروفایل به‌روزرسانی می‌شوند."
+
+msgid "Service and Radio Status"
+msgstr "وضعیت سرویس‌ها و رادیو"
+
+msgid "NetworkManager"
+msgstr "NetworkManager"
+
+msgid "iwd"
+msgstr "iwd"
+
+msgid "Inactive"
+msgstr "غیرفعال"
+
+msgid "Wi-Fi radio"
+msgstr "رادیوی Wi-Fi"
+
+msgid "Hardware blocked"
+msgstr "مسدودشده توسط سخت‌افزار"
+
+msgid "Software blocked"
+msgstr "مسدودشده توسط نرم‌افزار"
+
+msgid "Unblocked"
+msgstr "مسدود نیست"
+
+msgid "PipeWire"
+msgstr "PipeWire"
+
+msgid "PipeWire PulseAudio compatibility"
+msgstr "سازگاری PulseAudio در PipeWire"
+
+msgid "WirePlumber"
+msgstr "WirePlumber"
+
+msgid "PulseAudio"
+msgstr "PulseAudio"
+
+msgid "Bluetooth service"
+msgstr "سرویس بلوتوث"
