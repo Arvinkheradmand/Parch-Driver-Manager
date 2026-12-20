@@ -1052,3 +1052,6 @@ msgstr "راه‌اندازی NVIDIA ممکن است Header هماهنگ با ک
 
 msgid "Managed NVIDIA boot configuration is removed only when no other NVIDIA driver profile remains."
 msgstr "پیکربندی بوت NVIDIA فقط زمانی حذف می‌شود که هیچ پروفایل درایور NVIDIA دیگری باقی نمانده باشد."
+
+msgid "No driver bound"
+msgstr "درایوری متصل نیست"
