@@ -375,27 +375,32 @@ fn profiles_json(category:&str)->String {
 fn privileged(args:&[&str],input:Option<&str>)->Result<String,String>{
     if args.is_empty(){return Err("No privileged command was supplied.".into());}
     let backend=std::env::var("PARCH_DM_BACKEND").unwrap_or_else(|_|"pkexec".into());
+    if !matches!(backend.as_str(),"pkexec"|"sudo"|"doas"|"none"){
+        return Err("PARCH_DM_BACKEND must be pkexec, sudo, doas or none.".into());
+    }
     let flatpak=std::env::var_os("FLATPAK_ID").is_some();
-    let mut command=match backend.as_str(){
-        "pkexec"=>{
-            let mut cmd=if flatpak{let mut c=Command::new("flatpak-spawn");c.args(["--host","pkexec"]);c}else{Command::new("pkexec")};
-            cmd.args(args);cmd
+    let uid=host_command("id",&["-u"]);
+    let already_root=uid.status.success()&&output_text(&uid).trim()=="0";
+    let mut command=if already_root{
+        if flatpak{let mut cmd=Command::new("flatpak-spawn");cmd.arg("--host").arg(args[0]).args(&args[1..]);cmd}
+        else{let mut cmd=Command::new(args[0]);cmd.args(&args[1..]);cmd}
+    }else{
+        match backend.as_str(){
+            "pkexec"=>{
+                let mut cmd=if flatpak{let mut c=Command::new("flatpak-spawn");c.args(["--host","pkexec"]);c}else{Command::new("pkexec")};
+                cmd.args(args);cmd
+            }
+            "sudo"=>{
+                let mut cmd=if flatpak{let mut c=Command::new("flatpak-spawn");c.args(["--host","sudo","-A"]);c}else{let mut c=Command::new("sudo");c.arg("-A");c};
+                cmd.arg("--").args(args);cmd
+            }
+            "doas"=>{
+                let mut cmd=if flatpak{let mut c=Command::new("flatpak-spawn");c.args(["--host","doas"]);c}else{Command::new("doas")};
+                cmd.args(args);cmd
+            }
+            "none"=>return Err("PARCH_DM_BACKEND=none is allowed only when the application already runs as root.".into()),
+            _=>unreachable!(),
         }
-        "sudo"=>{
-            let mut cmd=if flatpak{let mut c=Command::new("flatpak-spawn");c.args(["--host","sudo","-A"]);c}else{let mut c=Command::new("sudo");c.arg("-A");c};
-            cmd.arg("--").args(args);cmd
-        }
-        "doas"=>{
-            let mut cmd=if flatpak{let mut c=Command::new("flatpak-spawn");c.args(["--host","doas"]);c}else{Command::new("doas")};
-            cmd.args(args);cmd
-        }
-        "none"=>{
-            let uid=host_command("id",&["-u"]);
-            if !uid.status.success()||output_text(&uid).trim()!="0"{return Err("PARCH_DM_BACKEND=none is allowed only when the application already runs as root.".into());}
-            if flatpak{let mut cmd=Command::new("flatpak-spawn");cmd.arg("--host").arg(args[0]).args(&args[1..]);cmd}
-            else{let mut cmd=Command::new(args[0]);cmd.args(&args[1..]);cmd}
-        }
-        _=>return Err("PARCH_DM_BACKEND must be pkexec, sudo, doas or none.".into()),
     };
     if input.is_some(){command.stdin(Stdio::piped());}
     command.stdout(Stdio::piped()).stderr(Stdio::piped());
