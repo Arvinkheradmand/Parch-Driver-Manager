@@ -450,7 +450,7 @@ fn operate(action:&str,id:usize)->String {
                 if profile.name.contains("(LTS)")&&(!running_kernel.contains("-lts")||!installed.contains("linux-lts")||!host_path_exists(&format!("/usr/lib/modules/{running_kernel}"))){
                     return result(false,"This prebuilt driver requires the currently running linux-lts kernel to be installed. Boot linux-lts or choose a DKMS profile for your current kernel.");
                 }
-                if profile.name.contains("(Prebuilt)")&&(running_kernel.contains("-lts")||running_kernel.contains("-zen")||running_kernel.contains("-hardened")||running_kernel.contains("-cachyos")||running_kernel.contains("-parch")||!installed.contains("linux")||!host_path_exists(&format!("/usr/lib/modules/{running_kernel}"))){
+                if profile.name.contains("(Prebuilt)")&&(running_kernel.contains("-lts")||running_kernel.contains("-zen")||running_kernel.contains("-hardened")||running_kernel.contains("-cachyos")||running_kernel.contains("-parch")||running_kernel.contains("-tkg")||running_kernel.contains("-xanmod")||running_kernel.contains("-rt")||running_kernel.contains("-mainline")||running_kernel.contains("-liquorix")||!installed.contains("linux")||!host_path_exists(&format!("/usr/lib/modules/{running_kernel}"))){
                     return result(false,"This prebuilt driver requires the currently running standard linux kernel. Choose a DKMS profile for other kernel variants.");
                 }
                 if profile.packages.iter().any(|p|p.contains("dkms")){
