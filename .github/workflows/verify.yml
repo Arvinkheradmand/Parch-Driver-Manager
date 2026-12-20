@@ -1,18 +1,70 @@
-name: verify-current-source
+name: verify-complete-source
+
 on:
   push:
     branches: [main, master]
   workflow_dispatch:
+
 permissions:
   contents: read
+
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  build:
+  verify:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - name: Install dependencies
-        run: sudo apt-get update && sudo apt-get install -y cmake g++ cargo gettext libgtk-4-dev libadwaita-1-dev libjson-glib-dev
-      - name: Rust tests
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Install build and smoke-test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            cmake g++ cargo gettext pkg-config \
+            libgtk-4-dev libadwaita-1-dev libjson-glib-dev \
+            desktop-file-utils appstream xvfb dbus-x11
+
+      - name: Run Rust unit tests
         run: cargo test --manifest-path backend/Cargo.toml --offline
-      - name: Configure and compile
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build --parallel 2
+
+      - name: Validate Persian gettext catalog
+        run: msgfmt --check --check-format fa.po -o /tmp/parch-driver-manager-fa.mo
+
+      - name: Validate desktop entry and AppStream metadata
+        run: |
+          desktop-file-validate assets/com.parchlinux.DriverManager.desktop
+          appstreamcli validate --no-net assets/com.parchlinux.DriverManager.metainfo.xml
+
+      - name: Configure native application
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+
+      - name: Build C++ interface and Rust core
+        run: cmake --build build --parallel 2
+
+      - name: Stage installation and verify installed files
+        run: |
+          DESTDIR="$RUNNER_TEMP/stage" cmake --install build
+          test -x "$RUNNER_TEMP/stage/usr/bin/parch-driver-manager"
+          test -f "$RUNNER_TEMP/stage/usr/share/applications/com.parchlinux.DriverManager.desktop"
+          test -f "$RUNNER_TEMP/stage/usr/share/metainfo/com.parchlinux.DriverManager.metainfo.xml"
+          test -f "$RUNNER_TEMP/stage/usr/share/locale/fa/LC_MESSAGES/parch-driver-manager.mo"
+          test -f "$RUNNER_TEMP/stage/usr/share/icons/hicolor/scalable/apps/com.parchlinux.DriverManager.svg"
+
+      - name: Launch application under Xvfb and D-Bus
+        shell: bash
+        run: |
+          set +e
+          timeout --signal=TERM --kill-after=3s 12s \
+            dbus-run-session -- xvfb-run -a env \
+            GTK_A11Y=none GDK_BACKEND=x11 \
+            ./build/parch-driver-manager
+          status=$?
+          set -e
+          if [ "$status" -ne 124 ]; then
+            echo "Application startup smoke test exited unexpectedly with status $status"
+            exit 1
+          fi
