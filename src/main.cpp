@@ -36,6 +36,7 @@ struct AppState {
     std::array<std::string,10> sidebar_subtitles;
     guint active_operations{};
     bool package_transaction_running{};
+    bool operation_planning{};
     std::deque<PackageTask> package_queue;
     bool database_update_running{};
     bool refresh_running{};
@@ -464,7 +465,7 @@ GtkWidget* page_shell() {
 }
 GtkWidget* device_status_row(const std::string& title,const std::string& subtitle,bool ok=true,const std::string& modalias={}) {
     GtkWidget* row=adw_action_row_new();adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row),title.c_str());adw_action_row_set_subtitle(ADW_ACTION_ROW(row),subtitle.c_str());
-    GtkWidget* icon=themed_icon(ok?"changes-allow-symbolic":"dialog-warning-symbolic");gtk_widget_add_css_class(icon,ok?"success-icon":"warning-icon");adw_action_row_add_prefix(ADW_ACTION_ROW(row),icon);
+    GtkWidget* icon=themed_icon(ok?"emblem-ok-symbolic":"dialog-warning-symbolic");gtk_widget_add_css_class(icon,ok?"success-icon":"warning-icon");adw_action_row_add_prefix(ADW_ACTION_ROW(row),icon);
     if(!modalias.empty()){GtkWidget* details=gtk_button_new_with_label(_("Details"));gtk_widget_add_css_class(details,"flat");struct DetailsPayload{std::string name,modalias;};auto* payload=new DetailsPayload{title,modalias};g_signal_connect_data(details,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){auto* payload=static_cast<DetailsPayload*>(data);show_device_details_async(payload->name,payload->modalias);}),payload,+[](gpointer data,GClosure*){delete static_cast<DetailsPayload*>(data);},G_CONNECT_DEFAULT);adw_action_row_add_suffix(ADW_ACTION_ROW(row),details);}
     return row;
 }
@@ -523,7 +524,7 @@ void profile_page(const char* category,const char* title,const char* description
         else{
             GtkWidget* status=adw_status_page_new();
             const char* status_title=category==std::string("GPU")?_("No GPU detected"):category==std::string("Network")?_("No Network devices detected"):category==std::string("Audio")?_("No Audio devices detected"):_("No Bluetooth devices detected");
-            const char* icon=category==std::string("GPU")?"computer-symbolic":category==std::string("Network")?"network-wireless-symbolic":category==std::string("Audio")?"audio-card-symbolic":"bluetooth-symbolic";
+            const char* icon=category==std::string("GPU")?"computer-symbolic":category==std::string("Network")?"network-wireless-symbolic":category==std::string("Audio")?"audio-card-symbolic":"preferences-system-bluetooth-symbolic";
             adw_status_page_set_title(ADW_STATUS_PAGE(status),status_title);
             adw_status_page_set_icon_name(ADW_STATUS_PAGE(status),resolve_icon_name(icon));
             gtk_box_append(GTK_BOX(box),status);
@@ -561,7 +562,7 @@ void profile_page(const char* category,const char* title,const char* description
             gtk_widget_set_halign(actions,GTK_ALIGN_END);
             gtk_widget_set_valign(actions,GTK_ALIGN_CENTER);
             if(profile.installed){
-                GtkWidget* installed_icon=themed_icon("changes-allow-symbolic");
+                GtkWidget* installed_icon=themed_icon("emblem-ok-symbolic");
                 gtk_widget_add_css_class(installed_icon,"success-icon");
                 gtk_widget_set_valign(installed_icon,GTK_ALIGN_CENTER);
                 gtk_flow_box_append(GTK_FLOW_BOX(actions),installed_icon);
@@ -1017,7 +1018,7 @@ void build_sidebar(){
     gtk_widget_add_css_class(GTK_WIDGET(state.sidebar),"navigation-sidebar");
     gtk_widget_add_css_class(GTK_WIDGET(state.sidebar),"boxed-list");
     gtk_widget_set_vexpand(GTK_WIDGET(state.sidebar),TRUE);
-    const std::array<std::array<const char*,4>,10> pages{{{{"GPU",_("GPU"),"computer-symbolic",_("Graphics Drivers")}},{{"Network",_("Network"),"network-wireless-symbolic",_("Network Interfaces")}},{{"Audio",_("Audio"),"audio-card-symbolic",_("Audio Stack")}},{{"Bluetooth",_("Bluetooth"),"bluetooth-symbolic",_("Bluetooth Services")}},{{"All Devices",_("All Devices"),"computer-symbolic",_("Complete Hardware Inventory")}},{{"Kernel & DKMS",_("Kernel & DKMS"),"applications-system-symbolic",_("Kernel packages, modules and firmware")}},{{"System Info",_("System Info"),"preferences-system-symbolic",_("Hardware and OS Details")}},{{"Backup",_("Backup"),"drive-harddisk-symbolic",_("Manage driver backups")}},{{"Logs",_("Logs"),"text-x-generic-symbolic",_("Activity and Event Logs")}},{{"Databases",_("Databases"),"software-update-available-symbolic",_("Hardware ID databases")}}}};
+    const std::array<std::array<const char*,4>,10> pages{{{{"GPU",_("GPU"),"computer-symbolic",_("Graphics Drivers")}},{{"Network",_("Network"),"network-wireless-symbolic",_("Network Interfaces")}},{{"Audio",_("Audio"),"audio-card-symbolic",_("Audio Stack")}},{{"Bluetooth",_("Bluetooth"),"preferences-system-bluetooth-symbolic",_("Bluetooth Services")}},{{"All Devices",_("All Devices"),"computer-symbolic",_("Complete Hardware Inventory")}},{{"Kernel & DKMS",_("Kernel & DKMS"),"applications-system-symbolic",_("Kernel packages, modules and firmware")}},{{"System Info",_("System Info"),"preferences-system-symbolic",_("Hardware and OS Details")}},{{"Backup",_("Backup"),"drive-harddisk-symbolic",_("Manage driver backups")}},{{"Logs",_("Logs"),"text-x-generic-symbolic",_("Activity and Event Logs")}},{{"Databases",_("Databases"),"software-update-available-symbolic",_("Hardware ID databases")}}}};
     state.sidebar_rows.clear();
     for(guint i=0;i<pages.size();++i){
         const auto& item=pages[i];
@@ -1027,7 +1028,7 @@ void build_sidebar(){
         GtkWidget* icon=themed_icon(item[2]);
         gtk_widget_set_margin_end(icon,8);
         adw_action_row_add_prefix(ADW_ACTION_ROW(row),icon);
-        if(i<4){GtkWidget* active_icon=themed_icon("changes-allow-symbolic");gtk_widget_add_css_class(active_icon,"success-icon");adw_action_row_add_suffix(ADW_ACTION_ROW(row),active_icon);}
+        if(i<4){GtkWidget* active_icon=themed_icon("emblem-ok-symbolic");gtk_widget_add_css_class(active_icon,"success-icon");adw_action_row_add_suffix(ADW_ACTION_ROW(row),active_icon);}
         state.sidebar_rows.push_back(ADW_ACTION_ROW(row));
         gtk_list_box_append(state.sidebar,row);
         GtkListBoxRow* list_row=gtk_list_box_get_row_at_index(state.sidebar,static_cast<int>(i));
