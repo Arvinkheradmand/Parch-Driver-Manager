@@ -513,7 +513,12 @@ fn profiles_json_from(raw_text:&str,category:&str,devices_json:&str)->String {
             let requires_dkms=p.packages.iter().any(|package|package.contains("dkms"));
             let header_package=if requires_dkms{running_kernel_header_package()}else{String::new()};
             let headers_ready=!requires_dkms||(!header_package.is_empty()&&installed.contains(&header_package));
-            let all_packages_installed=installed_count==p.packages.len()&&headers_ready;
+            let dkms_ready=if p.name.starts_with("NVIDIA")&&requires_dkms {
+                let kernel=host_file_text("/proc/sys/kernel/osrelease").trim().to_owned();
+                let status=host_command("dkms",&["status"]);
+                status.status.success()&&String::from_utf8_lossy(&status.stdout).lines().any(|line|line.trim_start().starts_with("nvidia/")&&line.contains(&kernel)&&line.to_ascii_lowercase().contains(": installed"))
+            }else{true};
+            let all_packages_installed=installed_count==p.packages.len()&&headers_ready&&dkms_ready;
             let any_package_installed=installed_count>0;
             let module_active=!p.module.is_empty() && (
                 modules.lines().any(|line|line.split_whitespace().next()==Some(p.module))
