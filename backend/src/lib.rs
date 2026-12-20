@@ -47,6 +47,23 @@ fn output_text(o: &Output) -> String { String::from_utf8_lossy(&o.stdout).trim()
 fn host_command(program:&str,args:&[&str])->Output {
     if std::env::var_os("FLATPAK_ID").is_some(){let mut a=vec!["--host",program];a.extend_from_slice(args);run("flatpak-spawn",&a)}else{run(program,args)}
 }
+fn host_path_exists(path:&str)->bool{
+    if std::env::var_os("FLATPAK_ID").is_some(){host_command("test",&["-e",path]).status.success()}
+    else{Path::new(path).exists()}
+}
+fn host_read_text_option(path:&str)->Option<String>{
+    if std::env::var_os("FLATPAK_ID").is_some(){
+        let output=host_command("cat",&[path]);
+        if output.status.success(){Some(String::from_utf8_lossy(&output.stdout).to_string())}else{None}
+    }else{fs::read_to_string(path).ok()}
+}
+fn host_read_text(path:&str)->String{host_read_text_option(path).unwrap_or_default()}
+fn host_read_bytes(path:&str)->Option<Vec<u8>>{
+    if std::env::var_os("FLATPAK_ID").is_some(){
+        let output=host_command("cat",&[path]);
+        if output.status.success(){Some(output.stdout)}else{None}
+    }else{fs::read(path).ok()}
+}
 fn host_command_timeout(program:&str,args:&[&str],seconds:u32)->Output{
     let duration=format!("{seconds}s");
     let mut timeout_args=vec!["--signal=TERM","--kill-after=2s",duration.as_str(),program];
