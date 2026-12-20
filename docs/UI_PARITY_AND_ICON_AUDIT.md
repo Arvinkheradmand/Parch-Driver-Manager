@@ -10,6 +10,7 @@ The following values intentionally mirror `src/parch_driver_manager/ui/window.py
 - Narrow-layout breakpoint: max-width 720 px, collapsing the sidebar.
 - Sidebar toolbar title: “Parch Drivers” / “Categories”.
 - Content toolbar title and subtitle pattern.
+- The application menu uses the native Gio.Menu / GtkPopoverMenu presentation used by the Python reference, with added settings kept in native submenus.
 - Sidebar list margins: 8 px on each side.
 - Sidebar row styling: 48 px minimum height, 6 px / 12 px padding, 8 px corner radius, 2 px / 6 px margins.
 - Page content uses Adw.Clamp with maximum width 840 px.
