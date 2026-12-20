@@ -728,12 +728,31 @@ fn ensure_package_space(packages: &[String]) -> Result<(), String> {
     // Leave a 15% safety margin for metadata, temporary files and package hooks.
     let required_download = download_bytes.saturating_mul(115) / 100;
     let required_install = installed_bytes.saturating_mul(115) / 100;
-    let cache_path = if host_command("test", &["-d", "/var/cache/pacman/pkg"]).status.success() {
-        "/var/cache/pacman/pkg"
+    let configured_cache = host_command("pacman-conf", &["CacheDir"]);
+    let mut cache_paths = if configured_cache.status.success() {
+        String::from_utf8_lossy(&configured_cache.stdout)
+            .lines()
+            .map(str::trim)
+            .filter(|path| !path.is_empty())
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
     } else {
-        "/var"
+        Vec::new()
     };
-    let cache_available = available_disk_bytes(cache_path)?;
+    if cache_paths.is_empty() {
+        cache_paths.push("/var/cache/pacman/pkg".into());
+    }
+    let mut cache_available = None;
+    for path in cache_paths {
+        if host_command("test", &["-d", &path]).status.success() {
+            let available = available_disk_bytes(&path)?;
+            cache_available = Some(cache_available.map_or(available, |current: u64| current.max(available)));
+        }
+    }
+    let cache_available = match cache_available {
+        Some(value) => value,
+        None => available_disk_bytes("/var")?,
+    };
     let root_available = available_disk_bytes("/")?;
     if cache_available < required_download {
         return Err(format!("Insufficient free space in the package cache: approximately {required_download} bytes are needed, but only {cache_available} bytes are available."));
