@@ -552,7 +552,7 @@ fn installed_package_conflicts(packages: &[String], installed: &HashSet<String>)
                 reading_conflicts = field == "Conflicts With" || field == "Replaces";
                 if reading_conflicts {
                     for entry in value.split_whitespace() {
-                        let name = entry.split(['<', '>', '=']).next().unwrap_or("").trim();
+                        let name = entry.split(|character| matches!(character, '<' | '>' | '=')).next().unwrap_or("").trim();
                         if valid_package_name(name) && installed.contains(name) && name != package.as_str() {
                             conflicts.insert(name.to_owned());
                         }
@@ -560,7 +560,7 @@ fn installed_package_conflicts(packages: &[String], installed: &HashSet<String>)
                 }
             } else if reading_conflicts {
                 for entry in line.split_whitespace() {
-                    let name = entry.split(['<', '>', '=']).next().unwrap_or("").trim();
+                    let name = entry.split(|character| matches!(character, '<' | '>' | '=')).next().unwrap_or("").trim();
                     if valid_package_name(name) && installed.contains(name) && name != package.as_str() {
                         conflicts.insert(name.to_owned());
                     }
