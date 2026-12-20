@@ -516,11 +516,104 @@ fn backup_list()->String{
     }}
     rows.sort();format!("[{}]",rows.into_iter().rev().collect::<Vec<_>>().join(","))
 }
-fn backup_action(action:&str,path:&str)->String{
-    let root=backup_dir();let candidate=Path::new(path);if !candidate.starts_with(&root)||!candidate.file_name().map(|x|x.to_string_lossy().starts_with(BACKUP_PREFIX)).unwrap_or(false){return result(false,"Invalid backup path")};
-    if action=="delete"{return match fs::remove_dir_all(candidate){Ok(_)=>result(true,"Backup deleted"),Err(e)=>result(false,&e.to_string())};}
-    if action=="restore"{let data=match fs::read_to_string(candidate.join("pkglist.txt")){Ok(v)=>v,Err(e)=>return result(false,&e.to_string())};let mut args=vec!["/usr/bin/pacman","-S","--needed","--noconfirm"];let pkgs:Vec<&str>=data.lines().filter(|p|!p.is_empty()&&p.chars().all(|c|c.is_ascii_alphanumeric()||"@._+-".contains(c))).collect();if pkgs.is_empty(){return result(true,"No packages to restore")};args.extend(pkgs);return match privileged(&args,None){Ok(_)=>result(true,"Backup restored"),Err(e)=>result(false,&e)}}
-    result(false,"Unsupported backup action")
+fn verify_backup(candidate: &Path) -> Result<Vec<String>, String> {
+    let metadata = fs::read_to_string(candidate.join("metadata.json"))
+        .map_err(|error| format!("Backup metadata is missing: {error}"))?;
+    if !metadata.contains("\"schema_version\":2") {
+        return Err("Unsupported or legacy backup format. This backup cannot be safely restored by this version.".into());
+    }
+    let expected_architecture = format!("\"architecture\":{}", quote(std::env::consts::ARCH));
+    if !metadata.contains(&expected_architecture) {
+        return Err(format!("Backup architecture does not match this system (expected {}).", std::env::consts::ARCH));
+    }
+
+    let checksum_data = fs::read_to_string(candidate.join("SHA256SUMS"))
+        .map_err(|error| format!("Backup checksum manifest is missing: {error}"))?;
+    let allowed = ["pkglist.txt", "packages-full.txt", "modules.txt", "hardware.json", "metadata.json"];
+    let mut verified = HashSet::new();
+    for line in checksum_data.lines() {
+        let Some((expected, name)) = line.split_once("  ") else {
+            return Err("Backup checksum manifest has an invalid entry".into());
+        };
+        if !allowed.contains(&name) || expected.len() != 64 || !expected.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err("Backup checksum manifest contains an unsupported entry".into());
+        }
+        let actual = sha256_file(&candidate.join(name))?;
+        if actual != expected {
+            return Err(format!("Backup integrity check failed for {name}; restore was cancelled"));
+        }
+        verified.insert(name.to_owned());
+    }
+    if allowed.iter().any(|name| !verified.contains(*name)) {
+        return Err("Backup is incomplete; one or more required files are not checksummed".into());
+    }
+
+    let data = fs::read_to_string(candidate.join("pkglist.txt"))
+        .map_err(|error| format!("Driver package list is missing: {error}"))?;
+    let packages = data.lines().map(str::trim).filter(|name| !name.is_empty()).collect::<Vec<_>>();
+    if packages.iter().any(|name| !valid_package_name(name)) {
+        return Err("Backup contains an invalid package name".into());
+    }
+    for package in &packages {
+        let info = host_command("pacman", &["-Si", package]);
+        if !info.status.success() {
+            return Err(format!("Package {package} is unavailable in the configured repositories; no packages were restored"));
+        }
+    }
+    Ok(packages.into_iter().map(str::to_owned).collect())
+}
+
+fn backup_action(action: &str, path: &str) -> String {
+    let root = match backup_dir().canonicalize() {
+        Ok(value) => value,
+        Err(error) => return result(false, &format!("Backup directory is unavailable: {error}")),
+    };
+    let requested = Path::new(path);
+    let candidate = match requested.canonicalize() {
+        Ok(value) => value,
+        Err(error) => return result(false, &format!("Backup path is unavailable: {error}")),
+    };
+    if !candidate.starts_with(&root)
+        || candidate.parent() != Some(root.as_path())
+        || !candidate.file_name().map(|name| name.to_string_lossy().starts_with(BACKUP_PREFIX)).unwrap_or(false)
+        || !candidate.is_dir()
+    {
+        return result(false, "Invalid backup path");
+    }
+
+    if action == "delete" {
+        return match fs::remove_dir_all(&candidate) {
+            Ok(_) => result(true, "Backup deleted"),
+            Err(error) => result(false, &error.to_string()),
+        };
+    }
+
+    if action == "restore" {
+        let packages = match verify_backup(&candidate) {
+            Ok(value) => value,
+            Err(error) => return result(false, &error),
+        };
+        if packages.is_empty() {
+            return result(true, "This backup contains no recognized driver packages");
+        }
+        let mut args = vec!["/usr/bin/pacman", "-S", "--needed", "--noconfirm"];
+        args.extend(packages.iter().map(String::as_str));
+        if let Err(error) = privileged(&args, None) {
+            return result(false, &error);
+        }
+        let installed = installed_packages();
+        if !packages.iter().all(|package| installed.contains(package)) {
+            return result(false, "Package manager returned success, but restored packages could not all be verified");
+        }
+        let previous_kernel = fs::read_to_string(candidate.join("metadata.json")).unwrap_or_default();
+        let current_kernel = host_file_text("/proc/sys/kernel/osrelease");
+        if !previous_kernel.contains(&format!("\"kernel\":{}", quote(current_kernel.trim()))) {
+            return result(true, "Driver packages restored and verified. The kernel differs from the backup; rebuild DKMS modules and verify the initramfs before rebooting.");
+        }
+        return result(true, "Driver packages restored and verified");
+    }
+
+    result(false, "Unsupported backup action")
 }
 
 fn c_string(s:String)->*mut c_char{CString::new(s.replace('\0',"")).map(CString::into_raw).unwrap_or(ptr::null_mut())}
