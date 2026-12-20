@@ -899,3 +899,6 @@ msgstr "بسته‌های موردنیاز نصب و سرویس‌های کار�
 
 msgid "Required packages will be installed and bluetooth.service enabled."
 msgstr "بسته‌های موردنیاز نصب و سرویس bluetooth.service فعال می‌شود."
+
+msgid "Search driver profiles or package names"
+msgstr "جست‌وجوی پروفایل درایور یا نام بسته‌ها"
