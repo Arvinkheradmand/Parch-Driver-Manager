@@ -28,6 +28,7 @@ struct AppState {
     GtkListBox* sidebar{};
     GtkStack* stack{};
     GtkProgressBar* progress{};
+    GtkWidget* cancel_queue_button{};
     GtkTextBuffer* log_buffer{};
     GtkListBox* backup_list{};
     std::string selected_backup;
@@ -147,19 +148,27 @@ void toast(const std::string& text) {
     if(!parent || !ADW_IS_TOAST_OVERLAY(parent)) return;
     adw_toast_overlay_add_toast(ADW_TOAST_OVERLAY(parent),adw_toast_new(text.c_str()));
 }
+void update_queue_controls() {
+    const guint queued=static_cast<guint>(state.package_queue.size());
+    const guint visible_operations=state.active_operations+queued;
+    if(state.progress) {
+        gtk_widget_set_visible(GTK_WIDGET(state.progress),visible_operations>0);
+        const std::string label=std::to_string(visible_operations)+" "+(visible_operations==1?_("operation running"):_("operations running"));
+        gtk_widget_set_tooltip_text(GTK_WIDGET(state.progress),label.c_str());
+    }
+    if(state.cancel_queue_button) {
+        gtk_widget_set_visible(state.cancel_queue_button,queued>0);
+        gtk_widget_set_sensitive(state.cancel_queue_button,queued>0);
+        gtk_widget_set_tooltip_text(state.cancel_queue_button,queued?_("Cancel all queued package transactions"):"");
+    }
+}
 void set_busy(bool started) {
     if(started) ++state.active_operations;
     else if(state.active_operations>0) --state.active_operations;
     const guint visible_operations=state.active_operations+static_cast<guint>(state.package_queue.size());
     const bool active=visible_operations>0;
-    if(state.progress) {
-        gtk_widget_set_visible(GTK_WIDGET(state.progress),active);
-        if(active) {
-            const std::string label=std::to_string(visible_operations)+" "+(visible_operations==1?_("operation running"):_("operations running"));
-            gtk_progress_bar_set_show_text(state.progress,FALSE);
-            gtk_widget_set_tooltip_text(GTK_WIDGET(state.progress),label.c_str());
-        }
-    }
+    update_queue_controls();
+    if(state.progress) gtk_progress_bar_set_show_text(state.progress,FALSE);
     if(active) {
         if(state.progress) gtk_progress_bar_pulse(state.progress);
         if(!state.pulse_id) state.pulse_id=g_timeout_add(120,+[](gpointer)->gboolean {
@@ -221,11 +230,7 @@ void run_async(std::function<char*()> work,const std::string& prefix,bool refres
             return;
         }
         state.package_queue.push_back(PackageTask{std::move(work),prefix,refresh});
-        if(state.progress) {
-            const guint count=state.active_operations+static_cast<guint>(state.package_queue.size());
-            const std::string label=std::to_string(count)+" "+(count==1?_("operation running"):_("operations running"));
-            gtk_widget_set_tooltip_text(GTK_WIDGET(state.progress),label.c_str());
-        }
+        update_queue_controls();
         toast(_("Package transaction queued. It will start after the current transaction."));
         return;
     }
