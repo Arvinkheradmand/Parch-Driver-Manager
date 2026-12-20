@@ -509,7 +509,7 @@ fn active_gpu_module(raw:&str,vendor:&str,blacklist:&str)->String{
         else if vendor=="AMD"{
             if let Some(preferred)=candidates.first(){fallback=(*preferred).to_string();}
         }else if vendor=="Intel"{
-            let preferred=if ["arc","dg1","dg2","meteor lake","lunar lake","panther lake","alchemist","battlemage"].iter().any(|token|lower.contains(token)){"xe"}else{"i915"};
+            let preferred=if ["arc","dg1","dg2","meteor lake","lunar lake","panther lake","alchemist","battlemage"].iter().any(|token|lower.contains(*token)){"xe"}else{"i915"};
             if candidates.contains(&preferred){fallback=preferred.to_string();}
             else if let Some(available)=candidates.first(){fallback=(*available).to_string();}
         }
@@ -545,7 +545,7 @@ fn nvidia_model_has(raw:&str,tokens:&[&str])->bool{
         let lower=line.to_ascii_lowercase();
         let is_gpu=(lower.contains("vga compatible controller")||lower.contains("3d controller")||lower.contains("display controller"))
             &&(lower.contains("nvidia")||lower.contains("[10de:"));
-        is_gpu&&tokens.iter().any(|token|lower.contains(token))
+        is_gpu&&tokens.iter().any(|token|lower.contains(*token))
     })
 }
 fn nvidia_legacy_390(raw:&str)->bool{
@@ -563,14 +563,14 @@ fn network_device_matches(raw:&str,vendor_tokens:&[&str])->bool{
     raw.lines().any(|line|{
         let lower=line.to_ascii_lowercase();
         let is_network=lower.contains("network controller")||lower.contains("ethernet controller")||lower.contains("wireless")||lower.contains("wi-fi");
-        is_network&&vendor_tokens.iter().any(|token|lower.contains(token))
+        is_network&&vendor_tokens.iter().any(|token|lower.contains(*token))
     })
 }
 fn profiles_json(category:&str)->String {
     let raw=cached_lspci().to_ascii_lowercase();
     let has_intel_sof_audio=raw.lines().any(|line|{
         let audio=line.contains("audio device")||line.contains("audio controller")||line.contains("multimedia audio");
-        let sof_generation=["smart sound technology","cavs","audio dsp","sof","sst","tiger lake","alder lake","raptor lake","meteor lake","lunar lake","panther lake"].iter().any(|token|line.contains(token));
+        let sof_generation=["smart sound technology","cavs","audio dsp","sof","sst","tiger lake","alder lake","raptor lake","meteor lake","lunar lake","panther lake"].iter().any(|token|line.contains(*token));
         audio&&line.contains("intel")&&sof_generation
     });
     let installed=installed_packages();
@@ -1039,7 +1039,7 @@ fn gpu_repair()->String{
             let active=block.lines().find_map(|entry|entry.trim().strip_prefix("Kernel driver in use:").map(str::trim)).unwrap_or("");
             let advertised=block.lines().find_map(|entry|entry.trim().strip_prefix("Kernel modules:").map(str::trim)).unwrap_or("");
             let candidates:Vec<&str>=advertised.split(',').map(str::trim).filter(|module|*module=="i915"||*module=="xe").collect();
-            let preferred=if ["arc","dg1","dg2","meteor lake","lunar lake","panther lake","alchemist","battlemage"].iter().any(|token|lower.contains(token)){"xe"}else{"i915"};
+            let preferred=if ["arc","dg1","dg2","meteor lake","lunar lake","panther lake","alchemist","battlemage"].iter().any(|token|lower.contains(*token)){"xe"}else{"i915"};
             let chosen=if active=="xe"||active=="i915"{active}else if candidates.contains(&preferred){preferred}else if let Some(candidate)=candidates.first(){*candidate}else{return result(false,"The Intel adapter did not advertise a supported i915 or xe kernel module. No module was loaded.");};
             if !host_command("modinfo",&[chosen]).status.success(){return result(false,&format!("The selected Intel graphics module {chosen} is unavailable for this kernel."));}
             if !modules.iter().any(|module|module==chosen){modules.push(chosen.to_string());}
