@@ -854,7 +854,14 @@ fn gpu_repair()->String{
             if !modules.contains(&chosen){modules.push(chosen);}
         }else if lower.contains("[8086:")||lower.contains("intel"){
             let active=block.lines().find_map(|entry|entry.trim().strip_prefix("Kernel driver in use:").map(str::trim)).unwrap_or("");
-            let preferred=if active=="xe"||active=="i915"{active}else if ["arc","dg1","dg2","meteor lake","alchemist","battlemage"].iter().any(|token|lower.contains(token)){"xe"}else{"i915"};
+            let advertised=block.lines().find_map(|entry|entry.trim().strip_prefix("Kernel modules:").map(str::trim)).unwrap_or("");
+            let has_i915=advertised.split(',').any(|module|module.trim()=="i915");
+            let has_xe=advertised.split(',').any(|module|module.trim()=="xe");
+            let preferred=if active=="xe"||active=="i915"{active}
+                else if has_xe&&!has_i915{"xe"}
+                else if has_i915&&!has_xe{"i915"}
+                else if ["arc","dg1","dg2","meteor lake","lunar lake","panther lake","alchemist","battlemage"].iter().any(|token|lower.contains(token)){"xe"}
+                else{"i915"};
             let fallback=if preferred=="xe"{"i915"}else{"xe"};
             let chosen=if host_command("modinfo",&[preferred]).status.success(){preferred}else{fallback};
             if !host_command("modinfo",&[chosen]).status.success(){return result(false,&format!("Neither supported Intel graphics module is available for this kernel (tried {preferred} and {fallback})."));}
