@@ -313,8 +313,12 @@ void info_page(JsonObject* root){
         if(nvidia&&member(nvidia,"detected","false")=="true"){
             GtkWidget* diagnostics=adw_preferences_group_new();
             adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(diagnostics),_("NVIDIA Driver Diagnostics"));
-            add_info_row(diagnostics,_("nvidia-smi"),member(nvidia,"nvidia_smi",_("Not available")));
-            add_info_row(diagnostics,_("nvidia-smi error"),member(nvidia,"nvidia_smi_error",_("None")));
+            std::string smi=member(nvidia,"nvidia_smi","");
+            std::string smi_error=member(nvidia,"nvidia_smi_error","");
+            if(smi.empty())smi=_("Not available");
+            if(smi_error.empty())smi_error=_("None");
+            add_info_row(diagnostics,_("nvidia-smi"),smi);
+            add_info_row(diagnostics,_("nvidia-smi error"),smi_error);
             add_info_row(diagnostics,_("NVIDIA module loaded"),member(nvidia,"nvidia_module_loaded"));
             add_info_row(diagnostics,_("Nouveau module loaded"),member(nvidia,"nouveau_module_loaded"));
             add_info_row(diagnostics,_("NVIDIA DRM modeset"),member(nvidia,"nvidia_drm_modeset",_("Not available")));
