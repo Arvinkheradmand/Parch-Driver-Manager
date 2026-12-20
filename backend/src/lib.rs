@@ -181,20 +181,22 @@ fn hardware_json_from(raw:&str)->String {
         if !id.contains(':'){continue;}
         let product=fields.collect::<Vec<_>>().join(" ");
         let lower=product.to_ascii_lowercase();
+        let driver=usb_drivers.get(&id).cloned().unwrap_or_default();
+        let driver_lower=driver.to_ascii_lowercase();
         if lower.contains("root hub"){continue;}
-        let (kind,icon)=if ["android","iphone","ipad","smartphone","mobile","mtp","ptp","galaxy","redmi","poco","oneplus","huawei mobile","honor","oppo","vivo","realme","pixel","xperia","nokia mobile","motorola mobile"].iter().any(|v|lower.contains(v)){
+        let (kind,icon)=if ["android","iphone","ipad","smartphone","mobile","mtp","ptp","galaxy","redmi","poco","oneplus","huawei mobile","honor","oppo","vivo","realme","pixel","xperia","nokia mobile","motorola mobile"].iter().any(|v|lower.contains(v))||driver_lower.contains("mtp"){
             ("Phone","phone-symbolic")
-        }else if ["mass storage","flash disk","usb drive","thumb drive","storage"].iter().any(|v|lower.contains(v)){
+        }else if ["mass storage","flash disk","usb drive","thumb drive","storage"].iter().any(|v|lower.contains(v))||driver_lower=="usb-storage"||driver_lower=="uas"{
             ("Storage","drive-removable-media-symbolic")
-        }else if lower.contains("keyboard")||lower.contains("mouse")||lower.contains("hid"){
+        }else if lower.contains("keyboard")||lower.contains("mouse")||lower.contains("hid")||driver_lower=="usbhid"{
             ("Input","input-keyboard-symbolic")
-        }else if lower.contains("webcam")||lower.contains("camera"){
+        }else if lower.contains("webcam")||lower.contains("camera")||driver_lower=="uvcvideo"{
             ("Camera","camera-web-symbolic")
-        }else if lower.contains("audio")||lower.contains("headset")||lower.contains("sound"){
+        }else if lower.contains("audio")||lower.contains("headset")||lower.contains("sound")||driver_lower=="snd-usb-audio"{
             ("Audio","audio-card-symbolic")
-        }else if lower.contains("bluetooth")||lower.contains("bt adapter"){
+        }else if lower.contains("bluetooth")||lower.contains("bt adapter")||driver_lower=="btusb"{
             ("Bluetooth","bluetooth-symbolic")
-        }else if lower.contains("wireless")||lower.contains("wifi")||lower.contains("wlan")||lower.contains("ethernet"){
+        }else if lower.contains("wireless")||lower.contains("wifi")||lower.contains("wlan")||lower.contains("ethernet")||["r8152","rtl8xxxu","cdc_ether","rndis_host","asix","ax88179_178a"].iter().any(|v|driver_lower.contains(v)){
             ("Network","network-wireless-symbolic")
         }else if lower.contains("printer"){
             ("Printer","printer-symbolic")
@@ -211,7 +213,6 @@ fn hardware_json_from(raw:&str)->String {
         let bus=parts.get(1).copied().unwrap_or("");
         let device=parts.get(3).copied().unwrap_or("");
         let location=format!("Bus {} Device {}",bus.trim_end_matches(','),device.trim_end_matches(':'));
-        let driver=usb_drivers.get(&id).cloned().unwrap_or_default();
         let modules=if driver.is_empty(){String::new()}else{format!("[{}]",quote(&driver))};
         devices.push(format!("{{\"pci\":null,\"name\":{},\"category\":\"USB\",\"function_category\":{},\"driver\":{},\"modules\":{},\"bus\":\"usb\",\"device_type\":{},\"icon\":{},\"usb_id\":{},\"location\":{}}}",
             quote(if product.is_empty(){"USB device"}else{&product}),quote(match kind{"Bluetooth"=>"Bluetooth","Network"=>"Network","Audio"=>"Audio",_=>"USB"}),if driver.is_empty(){"null".into()}else{quote(&driver)},modules,
