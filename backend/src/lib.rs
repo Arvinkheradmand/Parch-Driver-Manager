@@ -332,7 +332,9 @@ fn profiles_json_from(raw_text:&str,category:&str,devices_json:&str)->String {
             // A profile is removable only when its complete declared package set
             // is installed. Runtime services and loaded modules are not proof
             // that this particular package profile is installed.
-            let all_packages_installed=p.packages.iter().all(|pkg|installed.contains(*pkg));
+            let installed_count=p.packages.iter().filter(|pkg|installed.contains(**pkg)).count();
+            let all_packages_installed=installed_count==p.packages.len();
+            let any_package_installed=installed_count>0;
             let module_active=!p.module.is_empty() && (
                 modules.lines().any(|line|line.split_whitespace().next()==Some(p.module))
                 || raw.contains(format!("kernel driver in use: {}",p.module).as_str())
@@ -340,8 +342,8 @@ fn profiles_json_from(raw_text:&str,category:&str,devices_json:&str)->String {
             let module_disabled=if p.module.is_empty(){false}else{
                 host_file_text("/etc/modprobe.d/parch-driver-manager.conf").lines().any(|line|line.trim()==format!("blacklist {}",p.module))
             };
-            format!("{{\"id\":{},\"category\":{},\"name\":{},\"description\":{},\"module\":{},\"packages\":[{}],\"installed\":{},\"module_active\":{},\"module_disabled\":{}}}",
-                i,quote(p.category),quote(p.name),quote(p.description),quote(p.module),packages_json(p.packages),all_packages_installed,module_active,module_disabled)
+            format!("{{\"id\":{},\"category\":{},\"name\":{},\"description\":{},\"module\":{},\"packages\":[{}],\"installed\":{},\"any_installed\":{},\"installed_count\":{},\"module_active\":{},\"module_disabled\":{}}}",
+                i,quote(p.category),quote(p.name),quote(p.description),quote(p.module),packages_json(p.packages),all_packages_installed,any_package_installed,installed_count,module_active,module_disabled)
         }).collect();
     format!("[{}]",rows.join(","))
 }
