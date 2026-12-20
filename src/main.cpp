@@ -56,8 +56,12 @@ const char* resolve_icon_name(const char* requested,const char* fallback="image-
     if(!display) return nullptr;
     GtkIconTheme* theme=gtk_icon_theme_get_for_display(display);
     if(requested && gtk_icon_theme_has_icon(theme,requested)) return requested;
-    if(requested && g_str_equal(requested,"preferences-system-bluetooth-symbolic") &&
-       gtk_icon_theme_has_icon(theme,"bluetooth-symbolic")) return "bluetooth-symbolic";
+    const char* semantic_fallback=nullptr;
+    if(requested && g_str_equal(requested,"preferences-system-bluetooth-symbolic")) semantic_fallback="bluetooth-symbolic";
+    else if(requested && g_str_equal(requested,"applications-system-symbolic")) semantic_fallback="preferences-system-symbolic";
+    else if(requested && g_str_equal(requested,"software-update-available-symbolic")) semantic_fallback="view-refresh-symbolic";
+    else if(requested && g_str_equal(requested,"computer-symbolic")) semantic_fallback="applications-system-symbolic";
+    if(semantic_fallback && gtk_icon_theme_has_icon(theme,semantic_fallback)) return semantic_fallback;
     if(requested) g_warning("Parch Driver Manager: icon '%s' is not present in the active icon theme",requested);
     if(fallback && gtk_icon_theme_has_icon(theme,fallback)) return fallback;
     if(gtk_icon_theme_has_icon(theme,"image-missing-symbolic")) return "image-missing-symbolic";
