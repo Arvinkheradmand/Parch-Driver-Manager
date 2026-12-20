@@ -58,6 +58,7 @@ const char* resolve_icon_name(const char* requested,const char* fallback="image-
     if(requested && gtk_icon_theme_has_icon(theme,requested)) return requested;
     const char* semantic_fallback=nullptr;
     if(requested && g_str_equal(requested,"preferences-system-bluetooth-symbolic")) semantic_fallback="bluetooth-symbolic";
+    else if(requested && g_str_equal(requested,"emblem-ok-symbolic")) semantic_fallback="changes-allow-symbolic";
     else if(requested && g_str_equal(requested,"applications-system-symbolic")) semantic_fallback="preferences-system-symbolic";
     else if(requested && g_str_equal(requested,"software-update-available-symbolic")) semantic_fallback="view-refresh-symbolic";
     else if(requested && g_str_equal(requested,"computer-symbolic")) semantic_fallback="applications-system-symbolic";
