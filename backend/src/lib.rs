@@ -754,11 +754,16 @@ fn ensure_package_space(packages: &[String]) -> Result<(), String> {
         None => available_disk_bytes("/var")?,
     };
     let root_available = available_disk_bytes("/")?;
+    let usr_available = available_disk_bytes("/usr")?;
     if cache_available < required_download {
-        return Err(format!("Insufficient free space in the package cache: approximately {required_download} bytes are needed, but only {cache_available} bytes are available."));
+        return Err(format!("Insufficient free space in the configured package cache: approximately {required_download} bytes are needed, but only {cache_available} bytes are available."));
     }
-    if root_available < required_install {
-        return Err(format!("Insufficient free space on the system filesystem: approximately {required_install} bytes are needed, but only {root_available} bytes are available."));
+    if usr_available < required_install {
+        return Err(format!("Insufficient free space on the /usr filesystem: approximately {required_install} bytes are needed, but only {usr_available} bytes are available."));
+    }
+    const ROOT_RESERVE: u64 = 64 * 1024 * 1024;
+    if root_available < ROOT_RESERVE {
+        return Err(format!("Insufficient free space on the root filesystem for package metadata and hooks: at least {ROOT_RESERVE} bytes are required, but only {root_available} bytes are available."));
     }
     Ok(())
 }
