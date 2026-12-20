@@ -14,5 +14,7 @@ char* pdm_operation_commit_json(const char* action, std::uint32_t id, const char
 char* pdm_backup_create_json();
 char* pdm_backup_list_json();
 char* pdm_backup_action_json(const char* action, const char* path);
+char* pdm_backup_plan_json(const char* path);
+char* pdm_backup_restore_commit_json(const char* path, const char* token);
 void pdm_free_string(char* value);
 }
