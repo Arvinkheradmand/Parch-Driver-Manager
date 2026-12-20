@@ -1046,3 +1046,9 @@ msgstr "بسته‌های PipeWire نصب شدند، اما فعال‌سازی 
 
 msgid "This will remove only packages installed by Parch Driver Manager for this profile."
 msgstr "فقط بسته‌هایی حذف می‌شوند که خود برنامه برای این پروفایل نصب کرده است."
+
+msgid "NVIDIA setup may also install matching kernel headers and the PRIME helper on hybrid systems."
+msgstr "راه‌اندازی NVIDIA ممکن است Header هماهنگ با کرنل و در سیستم‌های چندگرافیکه ابزار PRIME را هم نصب کند."
+
+msgid "Managed NVIDIA boot configuration is removed only when no other NVIDIA driver profile remains."
+msgstr "پیکربندی بوت NVIDIA فقط زمانی حذف می‌شود که هیچ پروفایل درایور NVIDIA دیگری باقی نمانده باشد."
