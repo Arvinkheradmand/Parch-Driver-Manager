@@ -1123,6 +1123,8 @@ unsafe fn arg<'a>(p:*const c_char)->&'a str{if p.is_null(){""}else{CStr::from_pt
 #[no_mangle] pub extern "C" fn pdm_backup_create_json()->*mut c_char{c_string(backup_create())}
 #[no_mangle] pub extern "C" fn pdm_backup_list_json()->*mut c_char{c_string(backup_list())}
 #[no_mangle] pub unsafe extern "C" fn pdm_backup_action_json(action:*const c_char,path:*const c_char)->*mut c_char{c_string(backup_action(arg(action),arg(path)))}
+#[no_mangle] pub unsafe extern "C" fn pdm_backup_plan_json(path:*const c_char)->*mut c_char{c_string(backup_restore_plan(arg(path)))}
+#[no_mangle] pub unsafe extern "C" fn pdm_backup_restore_commit_json(path:*const c_char,token:*const c_char)->*mut c_char{c_string(backup_restore_commit(arg(path),arg(token)))}
 
 #[cfg(test)]
 mod tests {
