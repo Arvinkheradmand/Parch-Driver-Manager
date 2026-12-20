@@ -450,6 +450,7 @@ fn operate(action:&str,id:usize)->String {
     if action=="install"||action=="remove"{
         if action=="install"{
             let mut packages:Vec<String>=profile.packages.iter().map(|p|(*p).to_string()).collect();
+            let mut install_prime=false;
             if profile.name.starts_with("NVIDIA"){
                 let raw=get_lspci();
                 if !nvidia_detected(&raw){return result(false,"No NVIDIA GPU was detected. Installation was stopped.");}
@@ -464,11 +465,12 @@ fn operate(action:&str,id:usize)->String {
                 if profile.packages.iter().any(|p|p.contains("dkms")){
                     match matching_kernel_headers(){Ok(headers)=>packages.extend(headers),Err(error)=>return result(false,&error)}
                 }
-                if hybrid_graphics(&raw){packages.push("nvidia-prime".into());}
+                if hybrid_graphics(&raw)&&!installed.contains("nvidia-prime"){packages.push("nvidia-prime".into());install_prime=true;}
                 packages.sort();packages.dedup();
             }
             packages.retain(|package|!installed.contains(package));
             if let Err(error)=install_packages(&packages){return result(false,&error);}
+            if install_prime{let _=mark_nvidia_prime_managed();}
             if profile.name.starts_with("NVIDIA"){
                 let kernel=kernel_release();
                 if profile.packages.iter().any(|p|p.contains("dkms")){
@@ -486,7 +488,8 @@ fn operate(action:&str,id:usize)->String {
             }
         }else{
             let mut packages:Vec<String>=profile.packages.iter().filter(|p|installed.contains(**p)).map(|p|(*p).to_string()).collect();
-            if profile.name.starts_with("NVIDIA")&&installed.contains("nvidia-prime"){packages.push("nvidia-prime".into());}
+            let remove_prime=profile.name.starts_with("NVIDIA")&&nvidia_prime_is_managed()&&installed.contains("nvidia-prime");
+            if remove_prime{packages.push("nvidia-prime".into());}
             packages.sort_unstable();packages.dedup();
             if profile.name.starts_with("NVIDIA")&&!executable_exists("mkinitcpio")&&!executable_exists("dracut"){
                 return result(false,"Neither mkinitcpio nor dracut is available. NVIDIA packages were not removed because the initramfs cannot be updated safely.");
@@ -502,6 +505,7 @@ fn operate(action:&str,id:usize)->String {
                     let suffix=if rollback.is_ok(){" Driver packages were restored."}else{" WARNING: package rollback also failed; do not reboot until the NVIDIA configuration is repaired."};
                     return result(false,&format!("NVIDIA boot configuration cleanup failed: {error}.{suffix}"));
                 }
+                if nvidia_prime_is_managed(){clear_nvidia_prime_managed();}
             }
         }
         if profile.category=="Bluetooth"{
@@ -579,6 +583,22 @@ fn nvidia_repair()->String{
         return result(false,&format!("Kernel modules were rebuilt and loaded, but nvidia-smi failed: {error}"));
     }
     result(true,"NVIDIA modules were rebuilt, the initramfs was updated, and nvidia-smi responded. Reboot if the desktop still uses the previous graphics stack.")
+}
+fn managed_nvidia_prime_path()->PathBuf{
+    let base=std::env::var_os("XDG_DATA_HOME").filter(|value|!value.is_empty()).map(PathBuf::from)
+        .or_else(||std::env::var_os("HOME").map(|home|PathBuf::from(home).join(".local/share")))
+        .unwrap_or_else(||PathBuf::from("/tmp"));
+    base.join("parch-driver-manager").join("nvidia-prime-managed")
+}
+fn nvidia_prime_is_managed()->bool{managed_nvidia_prime_path().is_file()}
+fn mark_nvidia_prime_managed()->Result<(),String>{
+    let path=managed_nvidia_prime_path();
+    let parent=path.parent().ok_or_else(||"Invalid application data directory".to_string())?;
+    fs::create_dir_all(parent).map_err(|e|e.to_string())?;
+    fs::write(path,"nvidia-prime\n").map_err(|e|e.to_string())
+}
+fn clear_nvidia_prime_managed(){
+    let _=fs::remove_file(managed_nvidia_prime_path());
 }
 fn backup_dir()->PathBuf{std::env::var_os("PARCH_DM_BACKUP_DIR").filter(|value|!value.is_empty()).map(PathBuf::from).unwrap_or_else(||std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(||PathBuf::from("/tmp")).join("ParchDriverBackups"))}
 fn backup_create()->String{
