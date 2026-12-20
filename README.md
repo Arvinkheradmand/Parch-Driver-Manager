@@ -32,7 +32,7 @@ On hybrid Intel/AMD + NVIDIA systems, the PRIME helper is added. NVIDIA configur
 
 - Privileged operations use fixed executable paths and argument arrays; no user-supplied shell command is evaluated.
 - `PARCH_DM_BACKEND` accepts `pkexec` (default), `sudo`, `doas`, or `none`. The `none` mode is accepted only when the process is already root.
-- Packages in configured pacman repositories are installed through pacman. AUR-only packages require `paru` or `yay` on the host.
+- Packages in configured pacman repositories are installed through pacman. AUR-only packages require `paru` or `yay` on the host, with authentication configured to work from a graphical session.
 - Driver backups are canonicalized against the configured backup directory, package names are validated against known profiles, and symbolic links are not followed when calculating backup size.
 - Long-running operations use a managed worker thread; application shutdown joins the worker instead of leaving a detached thread accessing application state.
 
