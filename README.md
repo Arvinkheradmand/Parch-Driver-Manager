@@ -50,3 +50,6 @@ cargo test --manifest-path backend/Cargo.toml --offline
 ## License
 
 GPL-3.0-only. See [LICENSE](LICENSE).
+
+
+Build verification branch for native v2 CI.
