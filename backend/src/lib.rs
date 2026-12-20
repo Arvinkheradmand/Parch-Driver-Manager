@@ -461,9 +461,13 @@ fn backup_create() -> String {
 
     for (name, contents) in &files {
         let path = temp_path.join(name);
-        if let Err(error) = fs::write(&path, contents).and_then(|_| sync_file(&path).map_err(std::io::Error::other)) {
+        if let Err(error) = fs::write(&path, contents) {
             let _ = fs::remove_dir_all(&temp_path);
             return result(false, &format!("Backup write failed for {name}: {error}"));
+        }
+        if let Err(error) = sync_file(&path) {
+            let _ = fs::remove_dir_all(&temp_path);
+            return result(false, &format!("Backup sync failed for {name}: {error}"));
         }
     }
 
@@ -478,11 +482,13 @@ fn backup_create() -> String {
         }
     }
     let checksum_path = temp_path.join("SHA256SUMS");
-    if let Err(error) = fs::write(&checksum_path, checksums)
-        .and_then(|_| sync_file(&checksum_path).map_err(std::io::Error::other))
-    {
+    if let Err(error) = fs::write(&checksum_path, checksums) {
         let _ = fs::remove_dir_all(&temp_path);
         return result(false, &format!("Cannot write backup checksums: {error}"));
+    }
+    if let Err(error) = sync_file(&checksum_path) {
+        let _ = fs::remove_dir_all(&temp_path);
+        return result(false, &format!("Cannot sync backup checksums: {error}"));
     }
     if let Ok(directory) = File::open(&temp_path) {
         let _ = directory.sync_all();
