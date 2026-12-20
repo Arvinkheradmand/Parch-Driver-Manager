@@ -293,7 +293,8 @@ fn privileged(args:&[&str],input:Option<&str>)->Result<String,String>{
         "none"=>{
             let uid=host_command("id",&["-u"]);
             if !uid.status.success()||output_text(&uid).trim()!="0"{return Err("PARCH_DM_BACKEND=none is allowed only when the application already runs as root.".into());}
-            let mut cmd=Command::new(args[0]);cmd.args(&args[1..]);cmd
+            if flatpak{let mut cmd=Command::new("flatpak-spawn");cmd.arg("--host").arg(args[0]).args(&args[1..]);cmd}
+            else{let mut cmd=Command::new(args[0]);cmd.args(&args[1..]);cmd}
         }
         _=>return Err("PARCH_DM_BACKEND must be pkexec, sudo, doas or none.".into()),
     };
