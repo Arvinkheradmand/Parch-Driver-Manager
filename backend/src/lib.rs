@@ -1064,6 +1064,24 @@ fn backup_create()->String{
             }
         }
     }
+    let mut ownership=String::new();
+    for (id,profile) in PROFILES.iter().enumerate(){
+        for package in profile_owned_packages(id){
+            ownership.push_str(profile.name);
+            ownership.push('\t');
+            ownership.push_str(&package);
+            ownership.push('\n');
+        }
+    }
+    if let Err(error)=fs::write(path.join("managed-profiles.txt"),ownership){
+        let _=fs::remove_dir_all(&path);
+        return result(false,&format!("Unable to save profile ownership metadata: {error}"));
+    }
+    let prime_ownership=if nvidia_prime_is_managed(){"nvidia-prime\n"}else{""};
+    if let Err(error)=fs::write(path.join("managed-nvidia-prime.txt"),prime_ownership){
+        let _=fs::remove_dir_all(&path);
+        return result(false,&format!("Unable to save PRIME ownership metadata: {error}"));
+    }
     let write=fs::write(path.join("pkglist.txt"),format!("{}\n",pkgs.join("\n")))
         .and_then(|_|fs::write(path.join("package-versions.txt"),versions))
         .and_then(|_|fs::write(path.join("dkms-status.txt"),command_text("dkms",&["status"])))
@@ -1169,7 +1187,31 @@ fn backup_action(action:&str,path:&str)->String{
             let suffix=if rollback.is_ok(){" Newly installed packages were rolled back."}else{" WARNING: package rollback failed."};
             return result(false,&format!("Unable to restore managed driver configuration: {error}.{suffix}"));
         }
-        return result(true,if packages.is_empty(){"Managed driver configuration restored; no packages needed installation."}else{"Backup packages and managed configuration restored."});
+        let ownership_file=candidate.join("managed-profiles.txt");
+        if let Ok(contents)=fs::read_to_string(&ownership_file){
+            let installed_now=installed_packages();
+            let mut restored:HashMap<usize,HashSet<String>>=HashMap::new();
+            for line in contents.lines(){
+                let Some((profile_name,package))=line.split_once('\t') else{return result(false,"Backup contains an invalid profile ownership record.");};
+                let Some((profile_id,profile))=PROFILES.iter().enumerate().find(|(_,profile)|profile.name==profile_name) else{return result(false,"Backup references an unknown driver profile.");};
+                if !profile.packages.contains(&package)||!package.chars().all(|c|c.is_ascii_alphanumeric()||"@._+-".contains(c)){
+                    return result(false,"Backup contains an invalid owned package name.");
+                }
+                if installed_now.contains(package){restored.entry(profile_id).or_default().insert(package.to_string());}
+            }
+            for (profile_id,_) in PROFILES.iter().enumerate(){
+                if let Err(error)=save_profile_owned_packages(profile_id,&restored.remove(&profile_id).unwrap_or_default()){
+                    return result(false,&format!("Packages and configuration were restored, but ownership metadata could not be restored: {error}"));
+                }
+            }
+        }
+        let prime_ownership_file=candidate.join("managed-nvidia-prime.txt");
+        if let Ok(ownership)=fs::read_to_string(prime_ownership_file){
+            if ownership.lines().any(|line|line.trim()=="nvidia-prime")&&installed_packages().contains("nvidia-prime"){
+                if let Err(error)=mark_nvidia_prime_managed(){return result(false,&format!("Backup restored, but PRIME ownership metadata could not be saved: {error}"));}
+            }else{clear_nvidia_prime_managed();}
+        }
+        return result(true,if packages.is_empty(){"Managed driver configuration restored; no packages needed installation."}else{"Backup packages, configuration and ownership metadata restored."});
     }
     result(false,"Unsupported backup action")
 }
