@@ -334,6 +334,7 @@ fn operate(action:&str,id:usize)->String {
                 if hybrid_graphics(&raw){packages.push("nvidia-prime".into());}
                 packages.sort();packages.dedup();
             }
+            packages.retain(|package|!installed.contains(package));
             if let Err(error)=install_packages(&packages){return result(false,&error);}
             if profile.name.starts_with("NVIDIA"){
                 let kernel=kernel_release();
