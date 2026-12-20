@@ -277,20 +277,26 @@ fn download_database(name: &str, url: &str) -> Result<usize, String> {
 }
 
 fn database_metadata(name: &str, source: &str) -> String {
-    let path = cached_database_path(name).unwrap_or_else(|| cache_dir().join(name));
+    let cached_path = cached_database_path(name);
+    let available = cached_path.is_some();
+    let path = cached_path.unwrap_or_else(|| cache_dir().join(name));
     let size = fs::metadata(&path).map(|metadata| metadata.len()).unwrap_or(0);
     let modified = fs::metadata(&path).ok()
         .and_then(|metadata| metadata.modified().ok())
         .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
         .map(|duration| duration.as_secs())
         .unwrap_or(0);
-    let digest = fs::read_to_string(PathBuf::from(format!("{}.sha256", path.display())))
-        .ok()
-        .and_then(|value| value.split_whitespace().next().map(str::to_owned))
-        .unwrap_or_default();
+    let digest = if available {
+        fs::read_to_string(PathBuf::from(format!("{}.sha256", path.display())))
+            .ok()
+            .and_then(|value| value.split_whitespace().next().map(str::to_owned))
+            .unwrap_or_default()
+    } else {
+        String::new()
+    };
     format!(
         "{{\"name\":{},\"source\":{},\"size_bytes\":{},\"updated_at\":{},\"sha256\":{},\"available\":{}}}",
-        quote(name), quote(source), size, modified, quote(&digest), cached_database(name).is_some()
+        quote(name), quote(source), size, modified, quote(&digest), available
     )
 }
 
