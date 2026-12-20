@@ -44,7 +44,7 @@ The application targets Arch-based systems using pacman. Host package databases,
 
 ### Native development build
 
-Requirements: Rust/Cargo, CMake, a C++20 compiler, GTK4, Libadwaita and JSON-GLib development files.
+Requirements: Rust/Cargo, CMake, a C++20 compiler, GTK4, Libadwaita and JSON-GLib development files, plus gettext tools (`msgfmt`).
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
