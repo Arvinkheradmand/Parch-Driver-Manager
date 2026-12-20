@@ -94,11 +94,25 @@ fn hardware_json()->String{hardware_json_from(&get_lspci())}
 fn gpu_json()->String{gpu_json_from(&get_lspci())}
 fn system_json()->String{system_json_from(&get_lspci())}
 fn snapshot()->String { let raw=get_lspci();let devices=hardware_json_from(&raw);let gpu=gpu_json_from(&raw);let sys=system_json_from(&raw);format!("{{\"devices\":{},\"gpu\":{},\"system\":{}}}",devices,gpu,sys) }
+fn gpu_vendor_present(raw:&str,vendor:&str)->bool {
+    raw.lines().filter(|line| {
+        let lower=line.to_ascii_lowercase();
+        lower.contains("vga compatible controller") || lower.contains("3d controller") || lower.contains("display controller")
+    }).any(|line| {
+        let lower=line.to_ascii_lowercase();
+        match vendor {
+            "NVIDIA" => lower.contains("nvidia") || lower.contains("[10de:"),
+            "AMD" => lower.contains("amd") || lower.contains("ati") || lower.contains("[1002:"),
+            "Intel" => lower.contains("intel") || lower.contains("[8086:"),
+            _ => false,
+        }
+    })
+}
 fn profiles_json(category:&str)->String {
     let raw=get_lspci().to_ascii_lowercase();
     let installed=installed_packages();
     let rows:Vec<String>=PROFILES.iter().enumerate()
-        .filter(|(_,p)|(category=="ALL" || p.category==category) && (p.category!="GPU" || (p.name.starts_with("NVIDIA")&&raw.contains("nvidia")) || (p.name.starts_with("AMD")&&(raw.contains("amd")||raw.contains("ati")||raw.contains("[1002:"))) || (p.name.starts_with("Intel")&&(raw.contains("intel")||raw.contains("[8086:")))))
+        .filter(|(_,p)|(category=="ALL" || p.category==category) && (p.category!="GPU" || gpu_vendor_present(&raw,p.name.split_whitespace().next().unwrap_or(""))))
         .map(|(i,p)|{
             let all_packages_installed=p.packages.iter().all(|pkg|installed.contains(*pkg));
             let any_package_installed=p.packages.iter().any(|pkg|installed.contains(*pkg));
@@ -120,20 +134,25 @@ fn privileged(args:&[&str],input:Option<&str>)->Result<String,String>{
 fn result(ok:bool,message:&str)->String{format!("{{\"ok\":{},\"message\":{}}}",ok,quote(message))}
 fn operate(action:&str,id:usize)->String {
     let Some(p)=PROFILES.get(id) else{return result(false,"Unknown driver profile")};
-    let installed=installed_packages();let pkgs:Vec<&str>=p.packages.iter().copied().filter(|x|installed.contains(*x)==(action=="remove")).collect();
+    let installed=installed_packages();
+    let pkgs:Vec<&str>=if action=="install" {
+        p.packages.iter().copied().filter(|pkg|!installed.contains(*pkg)).collect()
+    } else {
+        p.packages.iter().copied().filter(|pkg| {
+            installed.contains(*pkg) && !PROFILES.iter().enumerate().any(|(other_id,other)| {
+                other_id!=id && other.packages.contains(pkg)
+                    && other.packages.iter().any(|other_pkg| other_pkg!=pkg && installed.contains(*other_pkg))
+            })
+        }).collect()
+    };
     if action=="install"||action=="remove"{
-        if !pkgs.is_empty(){let mut args=vec!["/usr/bin/pacman",if action=="install"{"-S"}else{"-Rns"},"--noconfirm"];if action=="install"{args.push("--needed");}args.extend(pkgs.iter().copied());if let Err(e)=privileged(&args,None){return result(false,&e);}}
-        if p.name.starts_with("NVIDIA")&&action=="remove"{
-            if let Err(e)=privileged(&["/usr/bin/rm","-f","/etc/modprobe.d/blacklist-nouveau.conf"],None){return result(false,&e)}
-            if let Err(e)=privileged(&["/usr/bin/mkinitcpio","-P"],None){return result(false,&e)}
-        }
-        if p.name.starts_with("NVIDIA")&&action=="install"{
-            if let Err(e)=privileged(&["/usr/bin/tee","/etc/modprobe.d/blacklist-nouveau.conf"],Some("blacklist nouveau\noptions nouveau modeset=0\n")){return result(false,&e)}
-            if let Err(e)=privileged(&["/usr/bin/mkinitcpio","-P"],None){return result(false,&e)}
-        }
-        if p.category=="Bluetooth"{
-            let args=if action=="install"{["/usr/bin/systemctl","enable","--now","bluetooth.service"]}else{["/usr/bin/systemctl","disable","--now","bluetooth.service"]};
-            if let Err(e)=privileged(&args,None){return result(false,&e)}
+        if !pkgs.is_empty(){let mut args=vec!["/usr/bin/pacman",if action=="install"{"-S"}else{"-R"},"--noconfirm"];if action=="install"{args.push("--needed");}args.extend(pkgs.iter().copied());if let Err(e)=privileged(&args,None){return result(false,&e);}}
+        if p.category=="Bluetooth" {
+            let bluetooth_remains=installed_packages().contains("bluez");
+            if action=="install" || !bluetooth_remains {
+                let args=if action=="install"{["/usr/bin/systemctl","enable","--now","bluetooth.service"]}else{["/usr/bin/systemctl","disable","--now","bluetooth.service"]};
+                if let Err(e)=privileged(&args,None){return result(false,&e)}
+            }
         }
         return result(true,if action=="install"{"Driver profile installed"}else{"Driver profile removed"});
     }
@@ -252,6 +271,21 @@ mod tests {
             assert!(!p.packages.is_empty());
             assert!(p.packages.iter().all(|pkg| pkg.chars().all(|c| c.is_ascii_alphanumeric() || "@._+-".contains(c))));
         }
+    }
+
+    #[test]
+    fn gpu_profiles_match_only_gpu_controller_lines() {
+        let raw="00:02.0 VGA compatible controller: Intel Corporation UHD Graphics [8086:9a49]\n03:00.0 Network controller: Intel Corporation Wi-Fi [8086:2725]";
+        assert!(gpu_vendor_present(raw,"Intel"));
+        assert!(!gpu_vendor_present(raw,"NVIDIA"));
+        assert!(!gpu_vendor_present("03:00.0 Network controller: Intel Corporation Wi-Fi [8086:2725]","Intel"));
+        assert!(gpu_vendor_present("01:00.0 3D controller: NVIDIA Corporation [10de:2684]","NVIDIA"));
+    }
+
+    #[test]
+    fn shared_packages_are_referenced_by_multiple_profiles() {
+        assert!(PROFILES.iter().filter(|p|p.packages.contains(&"bluez")).count() >= 3);
+        assert!(PROFILES.iter().filter(|p|p.packages.contains(&"mesa")).count() >= 2);
     }
 
     #[test]
