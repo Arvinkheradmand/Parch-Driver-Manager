@@ -55,7 +55,7 @@ These are standard symbolic names in the Adwaita icon set. Do not fetch random i
 
 All icon names must pass through `resolve_icon_name()`, which checks the active `GtkIconTheme` using `gtk_icon_theme_has_icon()`. This matters because themes and installed icon packages differ between systems.
 
-The Python Bluetooth icon name is retained as the first choice. If a theme does not provide `preferences-system-bluetooth-symbolic`, the implementation falls back to the standard `bluetooth-symbolic` icon. If an icon is still unavailable, use a known available fallback and log a warning; never leave a broken icon or silently substitute an unrelated graphic.
+The Python Bluetooth and success-state icon names are retained as first choices. If a theme does not provide `preferences-system-bluetooth-symbolic`, the implementation falls back to `bluetooth-symbolic`; if `emblem-ok-symbolic` is unavailable, it falls back to Adwaita's `changes-allow-symbolic`. If another icon is unavailable, use a known available semantic fallback and log a warning; never leave a broken icon or silently substitute an unrelated graphic.
 
 When adding a new icon:
 1. Prefer an existing icon already used by the Python reference.
