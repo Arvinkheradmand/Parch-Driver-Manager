@@ -58,17 +58,97 @@ fn installed_packages()->HashSet<String> { let out=host_command("pacman", &["-Qq
 fn packages_json(pkgs:&[&str])->String { pkgs.iter().map(|p|quote(p)).collect::<Vec<_>>().join(",") }
 fn get_lspci()->String { command_text("lspci", &["-nnk"]) }
 fn device_category(line:&str)->&'static str { let s=line.to_ascii_lowercase(); if s.contains("vga compatible controller")||s.contains("3d controller")||s.contains("display controller"){"GPU"}else if s.contains("audio device")||s.contains("audio controller")||s.contains("multimedia audio"){"Audio"}else if s.contains("network controller")||s.contains("ethernet controller")||s.contains("wireless"){"Network"}else if s.contains("bluetooth"){"Bluetooth"}else{"Other"} }
-fn hardware_json_from(raw:&str)->String { let mut devices=Vec::new();let bt_service=host_command("systemctl", &["is-active","bluetooth"]).status.success();let rfkill=command_text("rfkill", &["list"]).to_ascii_lowercase();let bt_rfkill=if rfkill.contains("hard blocked: yes"){"hard-blocked"}else if rfkill.contains("soft blocked: yes"){"soft-blocked"}else{"unblocked"}; let mut current:Option<(String,String,String,String)>=None;
+fn bluetooth_rfkill_status(raw:&str)->Option<&'static str>{
+    if raw.trim().is_empty(){return None;}
+    let mut in_bluetooth=false;
+    let mut soft_blocked=false;
+    let mut hard_blocked=false;
     for line in raw.lines(){
-        if !line.starts_with(' ') && !line.starts_with('\t') && !line.trim().is_empty(){
-            if let Some((pci,name,cat,driver))=current.take(){devices.push(format!("{{\"pci\":{},\"name\":{},\"category\":{},\"driver\":{}{} }}",quote(&pci),quote(&name),quote(&cat),if driver.is_empty(){"null".into()}else{quote(&driver)},if cat=="Bluetooth"{format!(",\"service_active\":{},\"rfkill_status\":{}",bt_service,quote(bt_rfkill))}else{String::new()}));}
-            let mut parts=line.splitn(2,": "); let left=parts.next().unwrap_or(""); let name=parts.next().unwrap_or(line);
-            let pci=left.split_whitespace().next().unwrap_or("").to_string(); current=Some((pci,name.to_string(),device_category(line).to_string(),String::new()));
-        } else if let Some((_,_,_,driver))=current.as_mut(){let t=line.trim();if let Some(v)=t.strip_prefix("Kernel driver in use:"){*driver=v.trim().to_string();}}
+        let trimmed=line.trim();
+        let lower=trimmed.to_ascii_lowercase();
+        if lower.contains("bluetooth")&&trimmed.contains(':')&&!lower.starts_with("soft blocked")&&!lower.starts_with("hard blocked"){
+            in_bluetooth=true;
+            continue;
+        }
+        if !in_bluetooth{continue;}
+        if let Some(value)=lower.strip_prefix("soft blocked:"){
+            if value.trim()=="yes"{soft_blocked=true;}
+        }else if let Some(value)=lower.strip_prefix("hard blocked:"){
+            if value.trim()=="yes"{hard_blocked=true;}
+            in_bluetooth=false;
+        }else if !line.starts_with(' ')&&!line.starts_with('\t')&&!trimmed.is_empty(){
+            in_bluetooth=false;
+        }
     }
-    if let Some((pci,name,cat,driver))=current{devices.push(format!("{{\"pci\":{},\"name\":{},\"category\":{},\"driver\":{}{} }}",quote(&pci),quote(&name),quote(&cat),if driver.is_empty(){"null".into()}else{quote(&driver)},if cat=="Bluetooth"{format!(",\"service_active\":{},\"rfkill_status\":{}",bt_service,quote(bt_rfkill))}else{String::new()}));}
-    let usb=command_text("lsusb", &[]); for line in usb.lines(){let l=line.to_ascii_lowercase();let cat=if l.contains("bluetooth"){"Bluetooth"}else if l.contains("wireless")||l.contains("wifi")||l.contains("wlan"){"Network"}else{continue};devices.push(format!("{{\"pci\":\"\",\"name\":{},\"category\":{},\"driver\":null{}}}",quote(line),quote(cat),if cat=="Bluetooth"{format!(",\"service_active\":{},\"rfkill_status\":{}",bt_service,quote(bt_rfkill))}else{String::new()}));}
-    if !devices.iter().any(|d|d.contains("Bluetooth")) && fs::read_dir("/sys/class/bluetooth").map(|mut x|x.next().is_some()).unwrap_or(false){devices.push(format!("{{\"pci\":\"\",\"name\":{},\"category\":\"Bluetooth\",\"driver\":null,\"service_active\":{},\"rfkill_status\":{}}}",quote("Bluetooth Adapter"),bt_service,quote(bt_rfkill)));}
+    Some(if hard_blocked{"hard-blocked"}else if soft_blocked{"soft-blocked"}else{"unblocked"})
+}
+fn hardware_json_from(raw:&str)->String {
+    let bt_service=host_command("systemctl",&["is-active","bluetooth"]).status.success();
+    let rfkill_text=command_text("rfkill",&["list"]);
+    let rfkill=bluetooth_rfkill_status(&rfkill_text);
+    let lsmod=command_text("lsmod",&[]);
+    let bt_module=lsmod.lines().any(|line|line.starts_with("btusb ")||line.starts_with("bluetooth "));
+    let mut devices:Vec<String>=Vec::new();
+    let mut current:Option<(String,String,String,String,Vec<String>)>=None;
+    let push_device=|devices:&mut Vec<String>,pci:&str,name:&str,category:&str,driver:&str,modules:&[String],bus:&str|{
+        let module_json=modules.iter().map(|module|quote(module)).collect::<Vec<_>>().join(",");
+        let driver_json=if driver.is_empty(){"null".to_string()}else{quote(driver)};
+        let bluetooth_fields=if category=="Bluetooth"{
+            format!(",\"service_active\":{},\"rfkill_status\":{}",bt_service,rfkill.map(quote).unwrap_or_else(||"null".into()))
+        }else{String::new()};
+        devices.push(format!("{{\"pci\":{},\"name\":{},\"category\":{},\"driver\":{},\"modules\":[{}],\"bus\":{}{} }}",
+            quote(pci),quote(name),quote(category),driver_json,module_json,quote(bus),bluetooth_fields));
+    };
+    for line in raw.lines(){
+        if !line.starts_with(' ')&&!line.starts_with('\t')&&!line.trim().is_empty(){
+            if let Some((pci,name,category,driver,modules))=current.take(){
+                push_device(&mut devices,&pci,&name,&category,&driver,&modules,"pci");
+            }
+            let mut parts=line.splitn(2,": ");
+            let left=parts.next().unwrap_or("");
+            let name=parts.next().unwrap_or(line);
+            let pci=left.split_whitespace().next().unwrap_or("").to_string();
+            current=Some((pci,name.to_string(),device_category(line).to_string(),String::new(),Vec::new()));
+        }else if let Some((_,_,_,driver,modules))=current.as_mut(){
+            let value=line.trim();
+            if let Some(found)=value.strip_prefix("Kernel driver in use:"){
+                *driver=found.trim().to_string();
+            }else if let Some(found)=value.strip_prefix("Kernel modules:"){
+                *modules=found.split(',').map(str::trim).filter(|module|!module.is_empty()).map(str::to_owned).collect();
+            }
+        }
+    }
+    if let Some((pci,name,category,driver,modules))=current.take(){
+        push_device(&mut devices,&pci,&name,&category,&driver,&modules,"pci");
+    }
+    let mut usb_seen=HashSet::new();
+    let usb=command_text("lsusb",&[]);
+    let mut existing_categories:HashSet<String>=devices.iter().filter_map(|entry|{
+        let marker="\"category\":\"";
+        entry.find(marker).and_then(|start|{
+            let value=&entry[start+marker.len()..];
+            value.find('"').map(|end|value[..end].to_string())
+        })
+    }).collect();
+    for line in usb.lines(){
+        let tokens:Vec<&str>=line.split_whitespace().collect();
+        if tokens.len()<6{continue;}
+        let name=if tokens.len()>6{tokens[6..].join(" ")}else{tokens[5].to_string()};
+        let lower=name.to_ascii_lowercase();
+        let category=if lower.contains("bluetooth")||lower.ends_with("bt"){"Bluetooth"}
+            else if lower.contains("wireless")||lower.contains("wifi")||lower.contains("wlan"){"Network"}
+            else{continue};
+        if !usb_seen.insert(format!("{category}:{name}"))||existing_categories.contains(category){continue;}
+        let modules=if category=="Bluetooth"&&bt_module{vec!["btusb".to_string()]}else{Vec::new()};
+        let driver=if category=="Bluetooth"&&bt_module{"btusb"}else{""};
+        push_device(&mut devices,"",&name,category,driver,&modules,"usb");
+        existing_categories.insert(category.to_string());
+    }
+    if !existing_categories.contains("Bluetooth")&&fs::read_dir("/sys/class/bluetooth").map(|mut entries|entries.next().is_some()).unwrap_or(false){
+        let modules=if bt_module{vec!["btusb".to_string()]}else{Vec::new()};
+        let driver=if bt_module{"btusb"}else{""};
+        push_device(&mut devices,"","Bluetooth Adapter","Bluetooth",driver,&modules,"sysfs");
+    }
     format!("[{}]",devices.join(","))
 }
 fn gpu_json_from(raw:&str)->String { let mut vendors=Vec::new();let mut models=Vec::new();
