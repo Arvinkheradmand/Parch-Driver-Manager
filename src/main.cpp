@@ -907,9 +907,9 @@ void backup_page(){
     gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(actions),GTK_SELECTION_NONE);
     gtk_flow_box_set_min_children_per_line(GTK_FLOW_BOX(actions),1);
     gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(actions),3);
-    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(actions),8);
-    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(actions),8);
-    gtk_flow_box_set_homogeneous(GTK_FLOW_BOX(actions),TRUE);
+    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(actions),12);
+    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(actions),12);
+    gtk_flow_box_set_homogeneous(GTK_FLOW_BOX(actions),TRUE);gtk_widget_set_margin_top(actions,12);gtk_widget_set_margin_bottom(actions,12);gtk_widget_set_margin_start(actions,12);gtk_widget_set_margin_end(actions,12);
     GtkWidget* create=gtk_button_new_with_label(_("Create Backup"));
     gtk_widget_add_css_class(create,"suggested-action");
     g_signal_connect(create,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){run_async([](){return pdm_backup_create_json();},_("Backup created: "),false,true);}),nullptr);
