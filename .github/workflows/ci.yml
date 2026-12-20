@@ -134,6 +134,9 @@ jobs:
       - name: Validate PKGBUILD shell syntax and required fields
         run: |
           bash -n PKGBUILD
-          grep -q '^pkgname=parch-driver-manager PKGBUILD
+          grep -q '^pkgname=parch-driver-manager
+          grep -q '^pkgver=' PKGBUILD
+          grep -q '^depends=' PKGBUILD
+ PKGBUILD
           grep -q '^pkgver=' PKGBUILD
           grep -q '^depends=' PKGBUILD
