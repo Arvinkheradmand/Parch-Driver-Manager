@@ -905,3 +905,6 @@ msgstr "جست‌وجوی پروفایل درایور یا نام بسته‌ه�
  
 msgid "All packages are shared with other installed profiles."
 msgstr "تمام بسته‌های این پروفایل با پروفایل‌های نصب‌شده دیگر مشترک هستند."
+ 
+msgid "Partially installed"
+msgstr "نصب‌شده به‌صورت ناقص"
