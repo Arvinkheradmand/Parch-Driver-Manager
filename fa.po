@@ -1013,3 +1013,6 @@ msgstr "سرویس‌ها غیرفعال شدند: "
  
 msgid "packages"
 msgstr "بسته‌ها"
+ 
+msgid "Unknown / not supported"
+msgstr "نامشخص یا پشتیبانی‌نشده"
