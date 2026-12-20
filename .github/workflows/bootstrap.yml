@@ -15,6 +15,7 @@ jobs:
           cat pdm-v2.tar.xz.b64.part* | base64 -d > /tmp/pdm-v2.tar.xz
           tar -xJf /tmp/pdm-v2.tar.xz -C .
           rm -f pdm-v2.tar.xz.b64.part* .github/workflows/bootstrap.yml
+          rm -f .github/workflows/ci.yml .github/workflows/flatpak.yml
       - name: Commit complete source tree
         run: |
           git config user.name "github-actions[bot]"
