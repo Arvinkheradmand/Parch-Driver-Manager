@@ -1402,7 +1402,7 @@ fn backup_list()->String{
         let count=pkgs.lines().filter(|x|!x.trim().is_empty()).count();
         let metadata=fs::read_to_string(path.join("metadata.json")).unwrap_or_default();
         let date=metadata.split("\"date\":\"").nth(1).and_then(|v|v.split('"').next()).unwrap_or_else(||name.trim_start_matches(BACKUP_PREFIX));
-        rows.push(format!("{{\"name\":{},\"path\":{},\"date\":{},\"driver_count\":{},\"size_bytes\":{}}}",quote(&name),quote(&path.to_string_lossy()),quote(date),count,dir_size(&path)));
+        rows.push(format!("{{\"name\":{},\"path\":{},\"date\":{},\"package_count\":{},\"size_bytes\":{}}}",quote(&name),quote(&path.to_string_lossy()),quote(date),count,dir_size(&path)));
     }}
     rows.sort();format!("[{}]",rows.into_iter().rev().collect::<Vec<_>>().join(","))
 }
