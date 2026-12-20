@@ -17,40 +17,40 @@ Native driver-management application for Parch Linux and compatible Arch-based s
 
 The NVIDIA profiles cover:
 
-- Prebuilt proprietary module for the standard \`linux\` kernel
-- Prebuilt open module for supported GPUs on the standard \`linux\` kernel
-- Prebuilt proprietary module for \`linux-lts\`
+- Prebuilt proprietary module for the standard `linux` kernel
+- Prebuilt open module for supported GPUs on the standard `linux` kernel
+- Prebuilt proprietary module for `linux-lts`
 - Proprietary DKMS
 - Open DKMS for supported Turing-generation and newer GPUs
 - Legacy 470xx (Kepler) and 390xx DKMS branches where the configured repositories/AUR helper provide them
 
 Before installing an NVIDIA profile, the backend verifies that an NVIDIA GPU is detected and that Secure Boot is verifiably disabled. An enabled or unreadable Secure Boot state is treated as unsafe; module signing and key enrollment are not automated. Prebuilt profiles are restricted to their matching running kernel. DKMS profiles require headers matching the active kernel; unknown/custom kernel layouts are not guessed.
 
-On hybrid Intel/AMD + NVIDIA systems, the PRIME helper is added. NVIDIA configuration stages a Nouveau blacklist and \`nvidia_drm modeset=1\`, then regenerates the initramfs. The recovery action checks the installed branch, rebuilds DKMS modules, refreshes \`depmod\`, regenerates the initramfs and attempts to load NVIDIA modules. It does not forcibly unload Nouveau or reboot the machine.
+On hybrid Intel/AMD + NVIDIA systems, the PRIME helper is added. NVIDIA configuration stages a Nouveau blacklist and `nvidia_drm modeset=1`, then regenerates the initramfs. The recovery action checks the installed branch, rebuilds DKMS modules, refreshes `depmod`, regenerates the initramfs and attempts to load NVIDIA modules. It does not forcibly unload Nouveau or reboot the machine.
 
 ## Privilege and package handling
 
 - Privileged operations use fixed executable paths and argument arrays; no user-supplied shell command is evaluated.
-- \`PARCH_DM_BACKEND\` accepts \`pkexec\` (default), \`sudo\`, \`doas\`, or \`none\`. The \`none\` mode is accepted only when the process is already root.
-- Packages in configured pacman repositories are installed through pacman. AUR-only packages require \`paru\` or \`yay\` on the host.
+- `PARCH_DM_BACKEND` accepts `pkexec` (default), `sudo`, `doas`, or `none`. The `none` mode is accepted only when the process is already root.
+- Packages in configured pacman repositories are installed through pacman. AUR-only packages require `paru` or `yay` on the host.
 - Driver backups are canonicalized against the configured backup directory, package names are validated against known profiles, and symbolic links are not followed when calculating backup size.
 - Long-running operations use a managed worker thread; application shutdown joins the worker instead of leaving a detached thread accessing application state.
 
 ## Runtime and packaging
 
-The backup directory defaults to \`~/ParchDriverBackups\` and can be overridden with \`PARCH_DM_BACKUP_DIR\`. Persistent application logs use \`~/.cache/parch-driver-manager/parch-dm.log\` by default and can be redirected with \`PARCH_DM_CACHE_DIR\`.
+The backup directory defaults to `~/ParchDriverBackups` and can be overridden with `PARCH_DM_BACKUP_DIR`. Persistent application logs use `~/.cache/parch-driver-manager/parch-dm.log` by default and can be redirected with `PARCH_DM_CACHE_DIR`. Language selection prefers `PARCH_DM_LANG`, then the saved preference, then the system locale.
 
-The application targets Arch-based systems using pacman. Host package databases, kernel modules, initramfs tools and PolicyKit remain host responsibilities. Flatpak host integration uses \`flatpak-spawn --host\`; a sandbox cannot independently manage the host kernel.
+The application targets Arch-based systems using pacman. Host package databases, kernel modules, initramfs tools and PolicyKit remain host responsibilities. Flatpak host integration uses `flatpak-spawn --host`; a sandbox cannot independently manage the host kernel.
 
 ### Native development build
 
 Requirements: Rust/Cargo, CMake, a C++20 compiler, GTK4, Libadwaita and JSON-GLib development files.
 
-\`\`\`sh
+```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
 sudo cmake --install build
-\`\`\`
+```
 
 The installed application does not require Python, Rust/Cargo or development headers at runtime.
 
