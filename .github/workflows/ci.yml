@@ -1,4 +1,4 @@
-name: build-and-test
+name: build-and-test-native-v2
 on:
   push:
     branches: [main, master]
@@ -35,7 +35,7 @@ jobs:
       - name: Install build dependencies
         run: sudo apt-get update && sudo apt-get install -y cmake g++ cargo gettext libgtk-4-dev libadwaita-1-dev libjson-glib-dev file wget
       - name: Build
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build --parallel 2 && DESTDIR="$PWD/AppDir" cmake --install build
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr && cmake --build build --parallel 2 && DESTDIR="$PWD/AppDir" cmake --install build
       - name: Bundle GTK runtime
         run: |
           wget -q https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage -O linuxdeploy
