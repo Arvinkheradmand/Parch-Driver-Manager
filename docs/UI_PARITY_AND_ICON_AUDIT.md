@@ -51,6 +51,8 @@ The following values intentionally mirror `src/parch_driver_manager/ui/window.py
 
 These are standard symbolic names in the Adwaita icon set. Do not fetch random icon images from search results or embed third-party raster icons for these native GTK controls.
 
+Icon references: [GNOME Adwaita icon theme](https://github.com/GNOME/adwaita-icon-theme) and the [GNOME 48 Adwaita symbolic icon inventory](https://github.com/StorageB/icons/blob/main/GNOME48Adwaita/icons.md). Names are still checked against the actual icon theme active on the user's system at runtime.
+
 ## Runtime validation and fallback
 
 All icon names must pass through `resolve_icon_name()`, which checks the active `GtkIconTheme` using `gtk_icon_theme_has_icon()`. This matters because themes and installed icon packages differ between systems.
