@@ -401,6 +401,12 @@ void info_page(JsonObject* root){
         }
         report+="Kernel headers: "+member(sys,"kernel_headers_available")+"\\nSecure Boot: "+member(sys,"secure_boot")+"\\n";
         report+="USB devices: "+member(json_object_get_object_member(root,"usb"),"count","0")+"\\n";
+        JsonArray* all_devices=json_object_get_array_member(root,"devices");
+        if(all_devices)for(guint i=0;i<json_array_get_length(all_devices);++i){
+            JsonObject* device=json_array_get_object_element(all_devices,i);
+            report+="Device: "+member(device,"category")+" | "+member(device,"name")+" | "+member(device,"driver",_("Unknown"))+"\\n";
+        }
+        report+="OpenGL: "+member(gpu,"opengl",_("Not available"))+"\\nVulkan: "+member(gpu,"vulkan",_("Not available"))+"\\n";
         GtkWidget* copy_report=gtk_button_new_with_label(_("Copy diagnostic report"));
         gtk_widget_add_css_class(copy_report,"pill");
         g_signal_connect_data(copy_report,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){
