@@ -81,8 +81,8 @@ void update_databases_async(bool force) {
     state.database_update_running = true;
     std::thread([force]() {
         char* raw = pdm_database_update_json(force ? 1 : 0);
-        struct UpdateResult { char* raw; };
-        auto* result = new UpdateResult{raw};
+        struct UpdateResult { char* raw; bool force; };
+        auto* result = new UpdateResult{raw,force};
         g_main_context_invoke(nullptr, +[](gpointer data) -> gboolean {
             auto* result = static_cast<UpdateResult*>(data);
             state.database_update_running = false;
@@ -93,7 +93,9 @@ void update_databases_async(bool force) {
                 const bool updated = json_object_get_boolean_member(object, "updated");
                 const std::string message = member(object, "message", _("Database update returned no details"));
                 if (state.window && state.split) {
-                    toast((ok ? std::string(_("Database status: ")) : std::string(_("Database update warning: "))) + message);
+                    if (result->force || updated || !ok) {
+                        toast((ok ? std::string(_("Database status: ")) : std::string(_("Database update warning: "))) + message);
+                    }
                     if (updated && state.stack) refresh_all();
                 }
             } else if (state.window && state.split) {
