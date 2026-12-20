@@ -857,13 +857,13 @@ fn restore_managed_configs(backup:&Path)->Result<(),String>{
     for (name,target) in managed{
         let old=host_read_text_option(target);
         let saved=config_dir.join(name);
-        let operation=if saved.is_file(){
-            match fs::read_to_string(&saved){
-                Ok(content)=>privileged(&["/usr/bin/tee",target],Some(&content)),
-                Err(error)=>Err(error.to_string()),
-            }
-        }else{
-            privileged(&["/usr/bin/rm","-f",target],None)
+        let saved_content=if saved.is_file(){
+            Some(fs::read_to_string(&saved).map_err(|error|error.to_string())?)
+        }else{None};
+        if saved_content==old{continue;}
+        let operation=match saved_content.as_ref(){
+            Some(content)=>privileged(&["/usr/bin/tee",target],Some(content)),
+            None=>privileged(&["/usr/bin/rm","-f",target],None),
         };
         if let Err(error)=operation{
             for (path,content) in previous.iter().rev(){
@@ -872,11 +872,12 @@ fn restore_managed_configs(backup:&Path)->Result<(),String>{
                     None=>{let _=privileged(&["/usr/bin/rm","-f",path],None);}
                 }
             }
-            let _=rebuild_initramfs();
+            if !previous.is_empty(){let _=rebuild_initramfs();}
             return Err(format!("Unable to restore managed configuration {target}: {error}"));
         }
         previous.push((target.to_string(),old));
     }
+    if previous.is_empty(){return Ok(());}
     if let Err(error)=rebuild_initramfs(){
         for (path,content) in previous.iter().rev(){
             match content{
