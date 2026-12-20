@@ -11,6 +11,7 @@
 #include <vector>
 #include <thread>
 #include <functional>
+#include <deque>
 #include <utility>
 #include <iomanip>
 #include <sstream>
@@ -18,6 +19,7 @@
 namespace {
 constexpr const char* APP_ID = "com.parchlinux.DriverManager";
 struct Profile { guint id{}; std::string category, name, description, module, packages; bool installed{}, module_disabled{}; };
+struct PackageTask { std::function<char*()> work; std::string prefix; bool refresh{}; };
 struct AppState {
     GtkApplication* app{};
     AdwApplicationWindow* window{};
@@ -34,8 +36,8 @@ struct AppState {
     std::array<std::string,10> sidebar_subtitles;
     guint active_operations{};
     bool package_transaction_running{};
+    std::deque<PackageTask> package_queue;
     bool database_update_running{};
-    bool operation_planning{};
     bool refresh_running{};
     guint pulse_id{};
     std::string logs;
@@ -112,11 +114,12 @@ void toast(const std::string& text) {
 void set_busy(bool started) {
     if(started) ++state.active_operations;
     else if(state.active_operations>0) --state.active_operations;
-    const bool active=state.active_operations>0;
+    const guint visible_operations=state.active_operations+static_cast<guint>(state.package_queue.size());
+    const bool active=visible_operations>0;
     if(state.progress) {
         gtk_widget_set_visible(GTK_WIDGET(state.progress),active);
         if(active) {
-            const std::string label=std::to_string(state.active_operations)+" "+(state.active_operations==1?_("operation running"):_("operations running"));
+            const std::string label=std::to_string(visible_operations)+" "+(visible_operations==1?_("operation running"):_("operations running"));
             gtk_progress_bar_set_show_text(state.progress,FALSE);
             gtk_widget_set_tooltip_text(GTK_WIDGET(state.progress),label.c_str());
         }
@@ -124,14 +127,13 @@ void set_busy(bool started) {
     if(active) {
         if(state.progress) gtk_progress_bar_pulse(state.progress);
         if(!state.pulse_id) state.pulse_id=g_timeout_add(120,+[](gpointer)->gboolean {
-            if(state.active_operations==0 || !state.progress) { state.pulse_id=0; return G_SOURCE_REMOVE; }
+            if((state.active_operations+state.package_queue.size())==0 || !state.progress) { state.pulse_id=0; return G_SOURCE_REMOVE; }
             gtk_progress_bar_pulse(state.progress);
             return G_SOURCE_CONTINUE;
         },nullptr);
     } else if(state.pulse_id) {
         g_source_remove(state.pulse_id);
         state.pulse_id=0;
-        
     }
 }
 void show_result(char* raw,const std::string& success_prefix) {
@@ -178,14 +180,27 @@ void update_databases_async(bool force) {
 }
 void run_async(std::function<char*()> work,const std::string& prefix,bool refresh,bool package_transaction=false){
     if(package_transaction && state.package_transaction_running) {
-        toast(_("Another package transaction is already running. Other parts of the application remain available."));
+        if(state.package_queue.size()>=32) {
+            toast(_("The package operation queue is full. Wait for a queued task to finish."));
+            return;
+        }
+        state.package_queue.push_back(PackageTask{std::move(work),prefix,refresh});
+        if(state.progress) {
+            const guint count=state.active_operations+static_cast<guint>(state.package_queue.size());
+            const std::string label=std::to_string(count)+" "+(count==1?_("operation running"):_("operations running"));
+            gtk_widget_set_tooltip_text(GTK_WIDGET(state.progress),label.c_str());
+        }
+        toast(_("Package transaction queued. It will start after the current transaction."));
         return;
     }
     if(package_transaction) state.package_transaction_running=true;
     set_busy(true);
     g_application_hold(G_APPLICATION(state.app));
     std::thread([work=std::move(work),prefix,refresh,package_transaction]() {
-        char* raw=work();
+        char* raw=nullptr;
+        try { raw=work(); }
+        catch(const std::exception& error) { const std::string message=std::string("{\"ok\":false,\"message\":\"")+error.what()+"\"}"; raw=g_strdup(message.c_str()); }
+        catch(...) { raw=g_strdup("{\"ok\":false,\"message\":\"Unknown background operation failure\"}"); }
         struct Result { char* raw; std::string prefix; bool refresh; bool package_transaction; };
         auto* data=new Result{raw,prefix,refresh,package_transaction};
         g_main_context_invoke(nullptr,+[](gpointer ptr)->gboolean {
@@ -194,6 +209,11 @@ void run_async(std::function<char*()> work,const std::string& prefix,bool refres
             show_result(result->raw,result->prefix);
             if(result->refresh) refresh_all();
             else if(state.backup_list) refresh_backups();
+            if(result->package_transaction && !state.package_queue.empty()) {
+                PackageTask next=std::move(state.package_queue.front());
+                state.package_queue.pop_front();
+                run_async(std::move(next.work),next.prefix,next.refresh,true);
+            }
             delete result;
             g_application_release(G_APPLICATION(state.app));
             return G_SOURCE_REMOVE;
