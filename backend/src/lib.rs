@@ -974,7 +974,12 @@ fn backup_create()->String{
         ("/etc/modprobe.d/parch-dm-nvidia.conf","parch-dm-nvidia.conf"),
         ("/etc/modprobe.d/parch-dm-blacklist.conf","parch-dm-blacklist.conf"),
     ]{
-        if let Some(content)=host_read_text_option(source){let _=fs::write(config_dir.join(name),content);}
+        if let Some(content)=host_read_text_option(source){
+            if let Err(error)=fs::write(config_dir.join(name),content){
+                let _=fs::remove_dir_all(&path);
+                return result(false,&format!("Unable to save managed configuration {name}: {error}"));
+            }
+        }
     }
     let write=fs::write(path.join("pkglist.txt"),format!("{}\n",pkgs.join("\n")))
         .and_then(|_|fs::write(path.join("package-versions.txt"),versions))
