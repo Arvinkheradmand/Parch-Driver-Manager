@@ -472,9 +472,9 @@ void info_page(JsonObject* root){
         gtk_box_append(GTK_BOX(box),copy_report);
         GtkWidget* save_report=gtk_button_new_with_label(_("Save diagnostic report"));
         gtk_widget_add_css_class(save_report,"pill");
-        g_signal_connect(save_report,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){
+        g_signal_connect_data(save_report,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){
             save_text_dialog(_("Save diagnostic report"),"parch-driver-manager-diagnostics.txt",*static_cast<std::string*>(data));
-        }),new std::string(report));
+        }),new std::string(report),+[](gpointer data,GClosure*){delete static_cast<std::string*>(data);},G_CONNECT_DEFAULT);
         gtk_box_append(GTK_BOX(box),save_report);
 
     }
