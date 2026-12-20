@@ -112,6 +112,16 @@ fn hardware_json()->String{hardware_json_from(&get_lspci())}
 fn gpu_json()->String{gpu_json_from(&get_lspci())}
 fn system_json()->String{system_json_from(&get_lspci())}
 fn snapshot()->String { let raw=get_lspci();let devices=hardware_json_from(&raw);let gpu=gpu_json_from(&raw);let sys=system_json_from(&raw);format!("{{\"devices\":{},\"gpu\":{},\"system\":{}}}",devices,gpu,sys) }
+fn network_profile_supported(raw:&str,name:&str)->bool {
+    raw.lines().filter(|line|line.to_ascii_lowercase().contains("network controller")).any(|line| {
+        let lower=line.to_ascii_lowercase();
+        match name {
+            "Broadcom Wi-Fi (broadcom-wl)" => lower.contains("broadcom") || lower.contains("[14e4:"),
+            "RTL8821CE Wi-Fi" => lower.contains("rtl8821ce"),
+            _ => true,
+        }
+    })
+}
 fn gpu_vendor_present(raw:&str,vendor:&str)->bool {
     raw.lines().filter(|line| {
         let lower=line.to_ascii_lowercase();
@@ -133,7 +143,9 @@ fn profiles_json(category:&str)->String {
     let bluetooth_service_active=host_command("systemctl",&["is-active","bluetooth.service"]).status.success();
     let network_manager_active=host_command("systemctl",&["is-active","NetworkManager.service"]).status.success();
     let rows:Vec<String>=PROFILES.iter().enumerate()
-        .filter(|(_,p)|(category=="ALL" || p.category==category) && (p.category!="GPU" || gpu_vendor_present(&raw,p.name.split_whitespace().next().unwrap_or(""))))
+        .filter(|(_,p)|(category=="ALL" || p.category==category)
+            && (p.category!="GPU" || gpu_vendor_present(&raw,p.name.split_whitespace().next().unwrap_or("")))
+            && (p.category!="Network" || network_profile_supported(&raw,p.name)))
         .map(|(i,p)|{
             let all_packages_installed=p.packages.iter().all(|pkg|installed.contains(*pkg));
             let any_package_installed=p.packages.iter().any(|pkg|installed.contains(*pkg));
@@ -168,6 +180,11 @@ fn operate(action:&str,id:usize)->String {
     };
     if action=="install"||action=="remove"{
         if action=="install" {
+            if p.packages.iter().any(|pkg|pkg.ends_with("-dkms")||pkg.ends_with("-dkms-git")) {
+                let kernel=command_text("uname",&["-r"]);
+                let headers=Path::new("/usr/lib/modules").join(kernel).join("build");
+                if !headers.is_dir(){return result(false,"Kernel headers for the running kernel are missing; install the matching headers before installing this DKMS driver")}
+            }
             let available=repository_packages();
             let missing:Vec<&str>=p.packages.iter().copied().filter(|pkg|!installed.contains(*pkg)&&!available.contains(*pkg)).collect();
             if !missing.is_empty(){return result(false,&format!("Required packages are unavailable in configured repositories: {}",missing.join(", ")))}
@@ -335,6 +352,15 @@ mod tests {
             assert!(!p.packages.is_empty());
             assert!(p.packages.iter().all(|pkg| pkg.chars().all(|c| c.is_ascii_alphanumeric() || "@._+-".contains(c))));
         }
+    }
+
+    #[test]
+    fn network_profiles_match_only_their_hardware_family() {
+        let broadcom="03:00.0 Network controller: Broadcom Inc. BCM4360 [14e4:43a0]\n04:00.0 Ethernet controller: Broadcom Inc. NetXtreme";
+        assert!(network_profile_supported(broadcom,"Broadcom Wi-Fi (broadcom-wl)"));
+        assert!(!network_profile_supported("04:00.0 Ethernet controller: Broadcom Inc. NetXtreme","Broadcom Wi-Fi (broadcom-wl)"));
+        assert!(network_profile_supported("03:00.0 Network controller: Realtek RTL8821CE 802.11ac Wireless Adapter","RTL8821CE Wi-Fi"));
+        assert!(!network_profile_supported("03:00.0 Network controller: Intel Corporation Wi-Fi","RTL8821CE Wi-Fi"));
     }
 
     #[test]
