@@ -528,7 +528,7 @@ fn nvidia_model_has(raw:&str,tokens:&[&str])->bool{
     })
 }
 fn nvidia_legacy_390(raw:&str)->bool{
-    nvidia_model_has(raw,&["geforce gtx 4","geforce gtx 5","geforce gt 4","geforce gt 5","fermi","gf100","gf104","gf106","gf108","gf110","gf114","gf116","gf117","gf118","gf119"])
+    nvidia_model_has(raw,&["geforce gtx 4","geforce gtx 5","geforce gt 4","geforce gt 5","geforce 8","geforce 9","geforce 100","geforce 200","geforce 300","fermi","tesla","g80","g92","g94","gt200","gf100","gf104","gf106","gf108","gf110","gf114","gf116","gf117","gf118","gf119"])
 }
 fn nvidia_legacy_470(raw:&str)->bool{
     nvidia_model_has(raw,&["geforce gtx 6","geforce gtx 7","geforce gt 6","geforce gt 7","quadro k","tesla k","kepler","gk10","gk20"])
@@ -717,6 +717,13 @@ fn result(ok:bool,message:&str)->String{format!("{{\"ok\":{},\"message\":{}}}",o
 fn operate(action:&str,id:usize)->String {
     if !matches!(action,"install"|"update"|"remove"|"disable"|"enable"){return result(false,"Unsupported driver operation.");}
     let Some(profile)=PROFILES.get(id) else{return result(false,"Unknown driver profile")};
+    if profile.name.starts_with("NVIDIA"){
+        let gpu_raw=cached_lspci().to_ascii_lowercase();
+        if profile.name.starts_with("NVIDIA Legacy 390")&&!nvidia_legacy_390(&gpu_raw){return result(false,"The detected NVIDIA adapter is not identified as a supported 390-series legacy GPU.");}
+        if profile.name.starts_with("NVIDIA Legacy 470")&&!nvidia_legacy_470(&gpu_raw){return result(false,"The detected NVIDIA adapter is not identified as a supported 470-series Kepler GPU.");}
+        if profile.name.starts_with("NVIDIA Open")&&!nvidia_open_supported(&gpu_raw){return result(false,"NVIDIA open kernel modules require a detected Turing-generation or newer GPU.");}
+        if profile.name.starts_with("NVIDIA Proprietary")&&(nvidia_legacy_390(&gpu_raw)||nvidia_legacy_470(&gpu_raw)){return result(false,"The current proprietary NVIDIA profile does not match this legacy GPU. Choose the matching legacy profile shown for the detected adapter.");}
+    }
     let installed=installed_packages();
     if action=="install"||action=="update"||action=="remove"{
         if action=="install"||action=="update"{
