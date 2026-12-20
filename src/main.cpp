@@ -194,7 +194,7 @@ void profile_page(const char* category,const char* title,const char* description
         adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(hw),description);
         if(devices)for(guint i=0;i<json_array_get_length(devices);++i){
             JsonObject* d=json_array_get_object_element(devices,i);
-            if(member(d,"category","")!=category)continue;
+            if(member(d,"category","")!=category&&member(d,"function_category","")!=category)continue;
             ++device_count;
             const std::string driver=member(d,"driver",_("None"));
             std::string subtitle=std::string(_("Driver in use: "))+driver;
@@ -301,7 +301,7 @@ void usb_page(JsonObject* root){
         ++count;
         GtkWidget* row=adw_action_row_new();
         const std::string name=member(d,"name",_("Unknown USB device"));
-        const std::string type=member(d,"device_type",_("USB Device"));
+        const std::string type=gettext(member(d,"device_type","USB Device").c_str());
         const std::string id=member(d,"usb_id","");
         const std::string location=member(d,"location","");
         adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row),name.c_str());
