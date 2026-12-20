@@ -441,7 +441,6 @@ GtkWidget* page_shell() {
 GtkWidget* device_status_row(const std::string& title,const std::string& subtitle,bool ok=true,const std::string& modalias={}) {
     GtkWidget* row=adw_action_row_new();adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row),title.c_str());adw_action_row_set_subtitle(ADW_ACTION_ROW(row),subtitle.c_str());
     GtkWidget* icon=themed_icon(ok?"emblem-ok-symbolic":"dialog-warning-symbolic");gtk_widget_add_css_class(icon,ok?"success-icon":"warning-icon");adw_action_row_add_prefix(ADW_ACTION_ROW(row),icon);
-        if(i<4){GtkWidget* active_icon=themed_icon("emblem-ok-symbolic");gtk_widget_add_css_class(active_icon,"success-icon");adw_action_row_add_suffix(ADW_ACTION_ROW(row),active_icon);}
     if(!modalias.empty()){GtkWidget* details=gtk_button_new_with_label(_("Details"));gtk_widget_add_css_class(details,"flat");struct DetailsPayload{std::string name,modalias;};auto* payload=new DetailsPayload{title,modalias};g_signal_connect_data(details,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){auto* payload=static_cast<DetailsPayload*>(data);show_device_details_async(payload->name,payload->modalias);}),payload,+[](gpointer data,GClosure*){delete static_cast<DetailsPayload*>(data);},G_CONNECT_DEFAULT);adw_action_row_add_suffix(ADW_ACTION_ROW(row),details);}
     return row;
 }
@@ -907,6 +906,7 @@ void build_sidebar(){
         GtkWidget* icon=themed_icon(item[2]);
         gtk_widget_set_margin_end(icon,8);
         adw_action_row_add_prefix(ADW_ACTION_ROW(row),icon);
+        if(i<4){GtkWidget* active_icon=themed_icon("emblem-ok-symbolic");gtk_widget_add_css_class(active_icon,"success-icon");adw_action_row_add_suffix(ADW_ACTION_ROW(row),active_icon);}
         state.sidebar_rows.push_back(ADW_ACTION_ROW(row));
         gtk_list_box_append(state.sidebar,row);
         GtkListBoxRow* list_row=gtk_list_box_get_row_at_index(state.sidebar,static_cast<int>(i));
