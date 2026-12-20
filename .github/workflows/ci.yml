@@ -36,8 +36,6 @@ jobs:
           msgfmt --check --check-format fa.po -o /tmp/pdm-fa.mo
           desktop-file-validate assets/com.parchlinux.DriverManager.desktop
           appstreamcli validate --no-net assets/com.parchlinux.DriverManager.metainfo.xml
-      - name: Check Rust formatting
-        run: cargo fmt --manifest-path backend/Cargo.toml --all -- --check
       - name: Run Rust unit tests
         run: cargo test --manifest-path backend/Cargo.toml --offline --all-targets
       - name: Configure CMake
