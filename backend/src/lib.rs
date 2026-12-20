@@ -392,6 +392,26 @@ fn valid_package_name(value: &str) -> bool {
     !value.is_empty() && value.chars().all(|c| c.is_ascii_alphanumeric() || "@._+-".contains(c))
 }
 
+fn ensure_no_pending_system_upgrade() -> Result<(), String> {
+    let output = host_command("pacman", &["-Qu"]);
+    if !output.status.success() {
+        return Err("Could not check pending system upgrades. Package installation was blocked to avoid an unsafe partial upgrade.".into());
+    }
+    let pending = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .take(12)
+        .collect::<Vec<_>>();
+    if !pending.is_empty() {
+        return Err(format!(
+            "Pending system upgrades were detected ({}). Complete a full system upgrade before installing individual driver packages; partial upgrades are not supported.",
+            pending.join(", ")
+        ));
+    }
+    Ok(())
+}
+
 fn installed_package_conflicts(packages: &[String], installed: &HashSet<String>) -> Vec<String> {
     let mut conflicts = HashSet::new();
     for package in packages {
@@ -430,6 +450,7 @@ fn installed_package_conflicts(packages: &[String], installed: &HashSet<String>)
 fn resolve_package_plan(action: &str, profile: &Profile) -> Result<(Vec<String>, Vec<String>), String> {
     let installed = installed_packages();
     if action == "install" {
+        ensure_no_pending_system_upgrade()?;
         let mut targets = profile.packages.iter().map(|package| (*package).to_owned()).collect::<Vec<_>>();
         let requires_dkms = profile.packages.iter().any(|package| package.contains("dkms"));
         if requires_dkms {
@@ -491,6 +512,7 @@ fn resolve_package_plan(action: &str, profile: &Profile) -> Result<(Vec<String>,
 }
 
 fn resolve_single_package_plan(package: &str) -> Result<(Vec<String>, Vec<String>), String> {
+    ensure_no_pending_system_upgrade()?;
     if !valid_package_name(package) {
         return Err("Invalid package name".into());
     }
@@ -1026,6 +1048,7 @@ fn backup_candidate_path(path: &str) -> Result<PathBuf, String> {
 }
 
 fn resolve_backup_packages(packages: &[String]) -> Result<Vec<String>, String> {
+    ensure_no_pending_system_upgrade()?;
     if packages.is_empty() {
         return Ok(Vec::new());
     }
