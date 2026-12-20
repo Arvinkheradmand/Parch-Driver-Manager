@@ -311,7 +311,7 @@ fn profiles_json(category:&str)->String {
                 || raw.contains(format!("kernel driver in use: {}",p.module).as_str())
             );
             let module_disabled=if p.module.is_empty(){false}else{
-                host_file_text("/etc/modprobe.d/parch-dm-blacklist.conf").lines().any(|line|line.trim()==format!("blacklist {}",p.module))
+                host_file_text("/etc/modprobe.d/parch-driver-manager.conf").lines().any(|line|line.trim()==format!("blacklist {}",p.module))
             };
             format!("{{\"id\":{},\"category\":{},\"name\":{},\"description\":{},\"module\":{},\"packages\":[{}],\"installed\":{},\"module_active\":{},\"module_disabled\":{}}}",
                 i,quote(p.category),quote(p.name),quote(p.description),quote(p.module),packages_json(p.packages),all_packages_installed,module_active,module_disabled)
