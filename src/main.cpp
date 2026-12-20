@@ -538,7 +538,7 @@ int main(int argc,char** argv){preferences=g_key_file_new();gchar* config=g_buil
         if(!system_language||!*system_language)system_language=g_getenv("LANG");
         if(system_language)language=system_language;
     }
-    const auto separator=language.find_first_of("_.@");
+    const auto separator=language.find_first_of("_.@-");
     if(separator!=std::string::npos)language.resize(separator);
     if(language!="fa"&&language!="en"&&language!="ar"&&language!="he"&&language!="ur")language="en";
     g_setenv("LANGUAGE",language.c_str(),TRUE);
