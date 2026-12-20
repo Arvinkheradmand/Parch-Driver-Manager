@@ -684,9 +684,14 @@ fn install_packages(packages:&[String])->Result<(),String>{
         if !package.chars().all(|c|c.is_ascii_alphanumeric()||"@._+-".contains(c)){return Err(format!("Unsafe package name: {package}"));}
         if !host_command("pacman",&["-Si",package]).status.success(){aur.push(package.clone());}
     }
-    let helper=if executable_exists("paru"){Some("paru")}else if executable_exists("yay"){Some("yay")}else{None};
+    let running_as_root=String::from_utf8_lossy(&host_command("id",&["-u"]).stdout).trim()=="0";
+    let helper=if running_as_root{None}else if executable_exists("paru"){Some("paru")}else if executable_exists("yay"){Some("yay")}else{None};
     if !aur.is_empty()&&helper.is_none(){
-        return Err(format!("These packages are not available in configured pacman repositories: {}. Install paru or yay to use this profile.",aur.join(", ")));
+        return Err(if running_as_root{
+            format!("AUR packages require a regular user account; do not run the application as root. Missing AUR packages: {}",aur.join(", "))
+        }else{
+            format!("These packages are not available in configured pacman repositories: {}. Install paru or yay to use this profile.",aur.join(", "))
+        });
     }
     let operation=if let Some(helper)=helper{
         let mut args=vec!["-S","--needed","--noconfirm"];
