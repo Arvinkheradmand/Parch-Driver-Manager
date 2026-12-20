@@ -436,6 +436,7 @@ fn install_packages(packages:&[String])->Result<(),String>{
 
 fn result(ok:bool,message:&str)->String{format!("{{\"ok\":{},\"message\":{}}}",ok,quote(message))}
 fn operate(action:&str,id:usize)->String {
+    if !matches!(action,"install"|"remove"|"disable"|"enable"){return result(false,"Unsupported driver operation.");}
     let Some(profile)=PROFILES.get(id) else{return result(false,"Unknown driver profile")};
     let installed=installed_packages();
     if action=="install"||action=="remove"{
