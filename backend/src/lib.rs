@@ -197,7 +197,7 @@ fn system_json_from(raw:&str)->String {
     let os=os_release.lines().find_map(|line|line.strip_prefix("PRETTY_NAME=").map(|v|v.trim().trim_matches('"').to_owned())).unwrap_or_else(||"Unknown".into());
     let kernel=command_text("uname",&["-r"]);
     let architecture=std::env::consts::ARCH;
-    let kernel_flavor=if kernel.contains("-lts"){"lts"}else if kernel.contains("-zen"){"zen"}else if kernel.contains("-hardened"){"hardened"}else{"default"};
+    let kernel_flavor=if kernel.contains("-lts"){"lts"}else if kernel.contains("-zen"){"zen"}else if kernel.contains("-hardened"){"hardened"}else if kernel.contains("cachyos"){"cachyos"}else if kernel.contains("parch"){"parch"}else if kernel.contains("xanmod"){"xanmod"}else if kernel.contains("tkg"){"tkg"}else{"default"};
     let session_env=std::env::var("XDG_SESSION_TYPE").unwrap_or_default().to_ascii_lowercase();
     let session=if session_env=="wayland"||session_env=="x11"{session_env}else if std::env::var_os("WAYLAND_DISPLAY").is_some(){"wayland".into()}else if std::env::var_os("DISPLAY").is_some(){"x11".into()}else{"unknown".into()};
     let mut gpu_vendors=HashSet::new();
