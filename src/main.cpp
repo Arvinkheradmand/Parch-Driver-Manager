@@ -49,11 +49,14 @@ void apply_theme(){const auto theme=pref("theme","auto");auto* manager=adw_style
 void align_label_to_start(GtkWidget* widget){gtk_label_set_xalign(GTK_LABEL(widget),gtk_widget_get_direction(widget)==GTK_TEXT_DIR_RTL?1.0f:0.0f);}
 const char* resolve_icon_name(const char* requested,const char* fallback="image-missing-symbolic") {
     GdkDisplay* display=gdk_display_get_default();
-    if(!display) return fallback;
+    if(!display) return nullptr;
     GtkIconTheme* theme=gtk_icon_theme_get_for_display(display);
     if(requested && gtk_icon_theme_has_icon(theme,requested)) return requested;
+    if(requested) g_warning("Parch Driver Manager: icon '%s' is not present in the active icon theme",requested);
     if(fallback && gtk_icon_theme_has_icon(theme,fallback)) return fallback;
-    return "image-missing-symbolic";
+    if(gtk_icon_theme_has_icon(theme,"image-missing-symbolic")) return "image-missing-symbolic";
+    if(gtk_icon_theme_has_icon(theme,"image-missing")) return "image-missing";
+    return nullptr;
 }
 GtkWidget* themed_icon(const char* requested,const char* fallback="image-missing-symbolic") {
     return gtk_image_new_from_icon_name(resolve_icon_name(requested,fallback));
@@ -101,8 +104,10 @@ void log_line(const std::string& text) {
     gtk_text_buffer_insert(state.log_buffer,&end,stamp?stamp:"",-1);gtk_text_buffer_insert(state.log_buffer,&end,text.c_str(),-1);gtk_text_buffer_insert(state.log_buffer,&end,"\n",1);g_free(stamp);
 }
 void toast(const std::string& text) {
-    AdwToastOverlay* overlay=ADW_TOAST_OVERLAY(gtk_widget_get_parent(GTK_WIDGET(state.split)));
-    if(overlay)adw_toast_overlay_add_toast(overlay,adw_toast_new(text.c_str()));
+    if(!state.split) return;
+    GtkWidget* parent=gtk_widget_get_parent(GTK_WIDGET(state.split));
+    if(!parent || !ADW_IS_TOAST_OVERLAY(parent)) return;
+    adw_toast_overlay_add_toast(ADW_TOAST_OVERLAY(parent),adw_toast_new(text.c_str()));
 }
 void set_busy(bool started) {
     if(started) ++state.active_operations;
