@@ -25,11 +25,32 @@ pub fn cached_database(name: &str) -> Option<String> {
     if name != "pci.ids" && name != "usb.ids" {
         return None;
     }
-    if let Some(current) = fs::read_to_string(cache_dir().join(name))
+    let current_path = cache_dir().join(name);
+    if let Some(current) = fs::read_to_string(&current_path)
         .ok()
         .filter(|data| valid_database(name, data))
     {
-        return Some(current);
+        let checksum_path = cache_dir().join(format!("{name}.sha256"));
+        if !checksum_path.exists() {
+            // Accept pre-manifest caches for backward compatibility. Every
+            // successful refresh writes a checksum manifest.
+            return Some(current);
+        }
+        let expected = fs::read_to_string(&checksum_path)
+            .ok()
+            .and_then(|value| value.split_whitespace().next().map(str::to_owned));
+        let actual = host_command("sha256sum", &[current_path.to_str()?]);
+        let actual_digest = if actual.status.success() {
+            String::from_utf8_lossy(&actual.stdout).split_whitespace().next().unwrap_or("").to_owned()
+        } else {
+            String::new()
+        };
+        if expected.as_deref() == Some(actual_digest.as_str())
+            && actual_digest.len() == 64
+            && actual_digest.bytes().all(|byte| byte.is_ascii_hexdigit())
+        {
+            return Some(current);
+        }
     }
 
     // Fall back only to a structurally valid previous generation whose
@@ -216,7 +237,21 @@ fn download_database(name: &str, url: &str) -> Result<usize, String> {
     fs::rename(&temporary, &destination)
         .map_err(|error| format!("Cannot atomically replace {name}: {error}"))?;
     let digest_path = dir.join(format!("{name}.sha256"));
-    let _ = atomic_write(&digest_path, format!("{digest}  {name}\n").as_bytes());
+    if let Err(error) = atomic_write(&digest_path, format!("{digest}  {name}\n").as_bytes()) {
+        let previous_path = PathBuf::from(format!("{}.previous", destination.display()));
+        let rollback = if previous_path.is_file() {
+            match fs::read(&previous_path) {
+                Ok(previous) => atomic_write(&destination, &previous),
+                Err(read_error) => Err(format!("cannot read previous database: {read_error}")),
+            }
+        } else {
+            fs::remove_file(&destination).map_err(|remove_error| format!("cannot remove unverified new database: {remove_error}"))
+        };
+        return Err(format!(
+            "Could not persist the SHA-256 manifest for {name}: {error}. Previous database rollback: {}",
+            if rollback.is_ok() { "succeeded" } else { "failed" }
+        ));
+    }
     if let Ok(directory) = File::open(&dir) {
         let _ = directory.sync_all();
     }
