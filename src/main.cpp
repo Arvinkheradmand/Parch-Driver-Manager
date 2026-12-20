@@ -975,12 +975,12 @@ void refresh_all_with(char* snapshot_raw) {
         state.sidebar_subtitles[2]=_("PipeWire / ALSA");
         if(!bluetooth_active)bluetooth_active=std::any_of(state.profiles.begin(),state.profiles.end(),[](const Profile& p){return p.category=="Bluetooth"&&p.installed;});
         state.sidebar_subtitles[3]=bluetooth_active?_("Active"):_("Disabled");
-        state.sidebar_subtitles[4]=std::to_string(devices?json_array_get_length(devices):0)+" "+_("device(s)");
+        state.sidebar_subtitles[4]=member(sys,"os","Parch GNU/Linux");
         JsonObject* kernel=json_object_get_object_member(root,"kernel");
-        state.sidebar_subtitles[5]=member(kernel,"dkms_installed","false")=="true"?_("DKMS available"):_("DKMS not installed");
-        state.sidebar_subtitles[6]=member(sys,"os","Parch GNU/Linux");
-        state.sidebar_subtitles[7]=_("Driver backups");
-        state.sidebar_subtitles[8]=_("Operation logs");
+        state.sidebar_subtitles[5]=_("Driver backups");
+        state.sidebar_subtitles[6]=_("Operation logs");
+        state.sidebar_subtitles[7]=std::to_string(devices?json_array_get_length(devices):0)+" "+_("device(s)");
+        state.sidebar_subtitles[8]=member(kernel,"dkms_installed","false")=="true"?_("DKMS available"):_("DKMS not installed");
         state.sidebar_subtitles[9]=_("PCI / USB ID databases");
     }
     profile_page("GPU",_("GPU"),_("Graphics adapters detected by system prober"),root);
@@ -1040,7 +1040,7 @@ void build_sidebar(){
     gtk_widget_add_css_class(GTK_WIDGET(state.sidebar),"navigation-sidebar");
     gtk_widget_add_css_class(GTK_WIDGET(state.sidebar),"boxed-list");
     gtk_widget_set_vexpand(GTK_WIDGET(state.sidebar),TRUE);
-    const std::array<std::array<const char*,4>,10> pages{{{{"GPU",_("GPU"),"computer-symbolic",_("Graphics Drivers")}},{{"Network",_("Network"),"network-wireless-symbolic",_("Network Interfaces")}},{{"Audio",_("Audio"),"audio-card-symbolic",_("Audio Stack")}},{{"Bluetooth",_("Bluetooth"),"preferences-system-bluetooth-symbolic",_("Bluetooth Services")}},{{"All Devices",_("All Devices"),"computer-symbolic",_("Complete Hardware Inventory")}},{{"Kernel & DKMS",_("Kernel & DKMS"),"applications-system-symbolic",_("Kernel packages, modules and firmware")}},{{"System Info",_("System Info"),"preferences-system-symbolic",_("Hardware and OS Details")}},{{"Backup",_("Backup"),"drive-harddisk-symbolic",_("Manage driver backups")}},{{"Logs",_("Logs"),"text-x-generic-symbolic",_("Activity and Event Logs")}},{{"Databases",_("Databases"),"software-update-available-symbolic",_("Hardware ID databases")}}}};
+    const std::array<std::array<const char*,4>,10> pages{{{{"GPU",_("GPU"),"computer-symbolic",_("Graphics Drivers")}},{{"Network",_("Network"),"network-wireless-symbolic",_("Network Interfaces")}},{{"Audio",_("Audio"),"audio-card-symbolic",_("Audio Stack")}},{{"Bluetooth",_("Bluetooth"),"preferences-system-bluetooth-symbolic",_("Bluetooth Services")}},{{"System Info",_("System Info"),"preferences-system-symbolic",_("Hardware and OS Details")}},{{"Backup",_("Backup"),"drive-harddisk-symbolic",_("Manage driver backups")}},{{"Logs",_("Logs"),"text-x-generic-symbolic",_("Activity and Event Logs")}},{{"All Devices",_("All Devices"),"computer-symbolic",_("Complete Hardware Inventory")}},{{"Kernel & DKMS",_("Kernel & DKMS"),"applications-system-symbolic",_("Kernel packages, modules and firmware")}},{{"Databases",_("Databases"),"software-update-available-symbolic",_("Hardware ID databases")}}}};
     state.sidebar_rows.clear();
     for(guint i=0;i<pages.size();++i){
         const auto& item=pages[i];
