@@ -816,7 +816,7 @@ fn backup_create()->String{
         if version.status.success(){versions.push_str(&output_text(&version));versions.push('\n');}
     }
     let config_dir=path.join("managed-config");
-    let _=fs::create_dir_all(&config_dir);
+    if let Err(error)=fs::create_dir_all(&config_dir){let _=fs::remove_dir_all(&path);return result(false,&format!("Unable to create managed configuration backup: {error}"));}
     for (source,name) in [
         ("/etc/modprobe.d/parch-dm-nvidia.conf","parch-dm-nvidia.conf"),
         ("/etc/modprobe.d/parch-dm-blacklist.conf","parch-dm-blacklist.conf"),
@@ -858,7 +858,19 @@ fn restore_managed_configs(backup:&Path)->Result<(),String>{
         let old=host_read_text_option(target);
         let saved=config_dir.join(name);
         let saved_content=if saved.is_file(){
-            Some(fs::read_to_string(&saved).map_err(|error|error.to_string())?)
+            match fs::read_to_string(&saved){
+                Ok(content)=>Some(content),
+                Err(error)=>{
+                    for (path,content) in previous.iter().rev(){
+                        match content{
+                            Some(value)=>{let _=privileged(&["/usr/bin/tee",path],Some(value));}
+                            None=>{let _=privileged(&["/usr/bin/rm","-f",path],None);}
+                        }
+                    }
+                    if !previous.is_empty(){let _=rebuild_initramfs();}
+                    return Err(format!("Unable to read saved managed configuration {name}: {error}"));
+                }
+            }
         }else{None};
         if saved_content==old{continue;}
         let operation=match saved_content.as_ref(){
