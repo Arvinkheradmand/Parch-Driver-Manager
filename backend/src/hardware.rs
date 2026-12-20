@@ -224,7 +224,7 @@ fn usb_devices(db: &IdDatabase, bluetooth_active: bool, rfkill_status: &str) -> 
         let modalias = read_value(&path.join("modalias"));
         let mut interface_json = Vec::new();
         let mut drivers = Vec::new();
-        let mut categories = Vec::new();
+        let mut categories: Vec<String> = Vec::new();
 
         for interface_path in entries.iter().filter(|candidate| {
             candidate.file_name().unwrap_or_default().to_string_lossy().starts_with(&(address.clone() + ":"))
@@ -240,7 +240,7 @@ fn usb_devices(db: &IdDatabase, bluetooth_active: bool, rfkill_status: &str) -> 
             if !driver.is_empty() && !drivers.contains(&driver) {
                 drivers.push(driver.clone());
             }
-            if category != "Other" && !categories.contains(&category) {
+            if category != "Other" && !categories.iter().any(|item| item.as_str() == category) {
                 categories.push(category.to_owned());
             }
 
@@ -269,7 +269,7 @@ fn usb_devices(db: &IdDatabase, bluetooth_active: bool, rfkill_status: &str) -> 
             device_category
         };
         let mut all_categories = categories.clone();
-        if category != "Other" && !all_categories.iter().any(|item| item == category) {
+        if category != "Other" && !all_categories.iter().any(|item| item.as_str() == category) {
             all_categories.insert(0, category.to_owned());
         }
         let categories_json = all_categories.iter().map(|item| quote(item)).collect::<Vec<_>>().join(",");
