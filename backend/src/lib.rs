@@ -392,6 +392,41 @@ fn valid_package_name(value: &str) -> bool {
     !value.is_empty() && value.chars().all(|c| c.is_ascii_alphanumeric() || "@._+-".contains(c))
 }
 
+fn installed_package_conflicts(packages: &[String], installed: &HashSet<String>) -> Vec<String> {
+    let mut conflicts = HashSet::new();
+    for package in packages {
+        let info = host_command("pacman", &["-Si", package]);
+        if !info.status.success() {
+            continue;
+        }
+        let mut reading_conflicts = false;
+        for line in String::from_utf8_lossy(&info.stdout).lines() {
+            if let Some((field, value)) = line.split_once(':') {
+                let field = field.trim();
+                reading_conflicts = field == "Conflicts With" || field == "Replaces";
+                if reading_conflicts {
+                    for entry in value.split_whitespace() {
+                        let name = entry.split(['<', '>', '=']).next().unwrap_or("").trim();
+                        if valid_package_name(name) && installed.contains(name) && name != package {
+                            conflicts.insert(name.to_owned());
+                        }
+                    }
+                }
+            } else if reading_conflicts {
+                for entry in line.split_whitespace() {
+                    let name = entry.split(['<', '>', '=']).next().unwrap_or("").trim();
+                    if valid_package_name(name) && installed.contains(name) && name != package {
+                        conflicts.insert(name.to_owned());
+                    }
+                }
+            }
+        }
+    }
+    let mut result = conflicts.into_iter().collect::<Vec<_>>();
+    result.sort();
+    result
+}
+
 fn resolve_package_plan(action: &str, profile: &Profile) -> Result<(Vec<String>, Vec<String>), String> {
     let installed = installed_packages();
     if action == "install" {
@@ -435,6 +470,10 @@ fn resolve_package_plan(action: &str, profile: &Profile) -> Result<(Vec<String>,
         if resolved.is_empty() {
             return Err("The package manager returned an empty installation plan".into());
         }
+        let conflicts = installed_package_conflicts(&resolved, &installed);
+        if !conflicts.is_empty() {
+            return Err(format!("The installation would conflict with already installed package(s): {}. Resolve these conflicts manually, then review the transaction again. No packages were changed.", conflicts.join(", ")));
+        }
         Ok((targets, resolved))
     } else if action == "remove" {
         let targets = profile.packages.iter()
@@ -471,6 +510,10 @@ fn resolve_single_package_plan(package: &str) -> Result<(Vec<String>, Vec<String
     resolved.dedup();
     if resolved.is_empty() {
         return Err("The package manager returned an empty installation plan".into());
+    }
+    let conflicts = installed_package_conflicts(&resolved, &installed_packages());
+    if !conflicts.is_empty() {
+        return Err(format!("The installation would conflict with already installed package(s): {}. Resolve these conflicts manually, then review the transaction again. No packages were changed.", conflicts.join(", ")));
     }
     Ok((vec![package.to_owned()], resolved))
 }
