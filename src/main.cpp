@@ -42,6 +42,8 @@ struct AppState {
     bool database_update_running{};
     bool refresh_running{};
     bool refresh_pending{};
+    bool ui_self_test_scheduled{};
+    bool ui_self_test_failed{};
     guint pulse_id{};
     guint database_timer_id{};
     std::string logs;
@@ -1430,6 +1432,46 @@ void refresh_all_with(char* snapshot_raw) {
             select_page(selected_row);
         }
     }
+    schedule_ui_self_test();
+}
+void schedule_ui_self_test() {
+    if(!g_getenv("PARCH_DM_UI_SELF_TEST") || state.ui_self_test_scheduled || !state.stack || !state.sidebar) return;
+    state.ui_self_test_scheduled=true;
+    g_idle_add(+[](gpointer)->gboolean {
+        static constexpr std::array<const char*,10> expected{{
+            "GPU","Network","Audio","Bluetooth","All Devices",
+            "Kernel & DKMS","System Info","Backup","Logs","Databases"
+        }};
+        bool ok=true;
+        for(const char* name:expected) {
+            GtkWidget* page=gtk_stack_get_child_by_name(state.stack,name);
+            if(!page) {
+                g_printerr("PDM_UI_SELF_TEST_FAIL: missing page %s\\n",name);
+                ok=false;
+                continue;
+            }
+            gtk_stack_set_visible_child_name(state.stack,name);
+            if(g_strcmp0(gtk_stack_get_visible_child_name(state.stack),name)!=0) {
+                g_printerr("PDM_UI_SELF_TEST_FAIL: cannot select page %s\\n",name);
+                ok=false;
+            }
+        }
+        guint sidebar_count=0;
+        for(GtkWidget* child=gtk_widget_get_first_child(GTK_WIDGET(state.sidebar));child;child=gtk_widget_get_next_sibling(child)) ++sidebar_count;
+        const guint stack_count=g_list_model_get_n_items(gtk_stack_get_pages(state.stack));
+        if(sidebar_count!=expected.size()) {
+            g_printerr("PDM_UI_SELF_TEST_FAIL: expected 10 sidebar entries, found %u\\n",sidebar_count);
+            ok=false;
+        }
+        if(stack_count!=expected.size()) {
+            g_printerr("PDM_UI_SELF_TEST_FAIL: expected 10 stack pages, found %u\\n",stack_count);
+            ok=false;
+        }
+        state.ui_self_test_failed=!ok;
+        if(ok) g_print("PDM_UI_SELF_TEST_OK: 10 pages, 10 navigation entries, all pages selectable\\n");
+        g_application_quit(G_APPLICATION(state.app));
+        return G_SOURCE_REMOVE;
+    },nullptr);
 }
 void refresh_all() {
     if(!state.stack || !state.window) return;
@@ -1574,9 +1616,11 @@ void activate(GApplication* app,gpointer){if(state.window){gtk_window_present(GT
      GtkWidget* content_toolbar=adw_toolbar_view_new();GtkWidget* header=adw_header_bar_new();gtk_widget_add_css_class(header,"flat");GtkWidget* title=adw_window_title_new(_("Select a Category"),_("Parch Driver Manager"));state.content_title=ADW_WINDOW_TITLE(title);adw_header_bar_set_title_widget(ADW_HEADER_BAR(header),title);GtkWidget* toggle=gtk_button_new_from_icon_name(resolve_icon_name("sidebar-show-symbolic"));gtk_widget_add_css_class(toggle,"flat");gtk_widget_set_tooltip_text(toggle,_("Toggle Sidebar"));g_signal_connect(toggle,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){adw_overlay_split_view_set_show_sidebar(state.split,!adw_overlay_split_view_get_show_sidebar(state.split));}),nullptr);adw_header_bar_pack_start(ADW_HEADER_BAR(header),toggle);GtkWidget* menu=gtk_menu_button_new();gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(menu),resolve_icon_name("open-menu-symbolic"));gtk_widget_set_tooltip_text(menu,_("Menu"));gtk_menu_button_set_popover(GTK_MENU_BUTTON(menu),settings_menu());adw_header_bar_pack_end(ADW_HEADER_BAR(header),menu);adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(content_toolbar),header);GtkWidget* progress_row=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);state.progress=GTK_PROGRESS_BAR(gtk_progress_bar_new());gtk_progress_bar_set_show_text(state.progress,FALSE);gtk_widget_set_hexpand(GTK_WIDGET(state.progress),TRUE);gtk_widget_set_visible(GTK_WIDGET(state.progress),FALSE);gtk_box_append(GTK_BOX(progress_row),GTK_WIDGET(state.progress));state.cancel_queue_button=gtk_button_new_with_label(_("Cancel queued"));gtk_widget_add_css_class(state.cancel_queue_button,"flat");gtk_widget_set_visible(state.cancel_queue_button,FALSE);gtk_widget_set_tooltip_text(state.cancel_queue_button,_("Cancel all queued package transactions"));g_signal_connect(state.cancel_queue_button,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){const guint count=static_cast<guint>(state.package_queue.size());if(!count)return;state.package_queue.clear();update_queue_controls();toast(std::to_string(count)+" "+(count==1?_("queued package operation cancelled"):_("queued package operations cancelled")));}),nullptr);gtk_box_append(GTK_BOX(progress_row),state.cancel_queue_button);adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(content_toolbar),progress_row);GtkWidget* stack_box=gtk_box_new(GTK_ORIENTATION_VERTICAL,0);gtk_widget_set_vexpand(stack_box,TRUE);state.stack=GTK_STACK(gtk_stack_new());gtk_stack_set_transition_type(state.stack,GTK_STACK_TRANSITION_TYPE_CROSSFADE);gtk_stack_set_transition_duration(state.stack,250);gtk_widget_set_vexpand(GTK_WIDGET(state.stack),TRUE);gtk_widget_set_hexpand(GTK_WIDGET(state.stack),TRUE);gtk_box_append(GTK_BOX(stack_box),GTK_WIDGET(state.stack));adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(content_toolbar),stack_box);adw_overlay_split_view_set_content(state.split,content_toolbar);
      AdwBreakpointCondition* narrow_condition=adw_breakpoint_condition_parse("max-width: 720px");if(narrow_condition){AdwBreakpoint* narrow=adw_breakpoint_new(narrow_condition);GValue collapsed=G_VALUE_INIT;g_value_init(&collapsed,G_TYPE_BOOLEAN);g_value_set_boolean(&collapsed,TRUE);adw_breakpoint_add_setter(narrow,G_OBJECT(state.split),"collapsed",&collapsed);g_value_unset(&collapsed);adw_application_window_add_breakpoint(state.window,narrow);}
      refresh_all();gtk_list_box_select_row(state.sidebar,gtk_list_box_get_row_at_index(state.sidebar,0));gtk_window_present(GTK_WINDOW(state.window));
-    update_databases_async(false);
-    if(!state.database_timer_id) state.database_timer_id=g_timeout_add_seconds(3600,+[](gpointer)->gboolean{update_databases_async(false);return G_SOURCE_CONTINUE;},nullptr);
+    if(!g_getenv("PARCH_DM_UI_SELF_TEST")) {
+        update_databases_async(false);
+        if(!state.database_timer_id) state.database_timer_id=g_timeout_add_seconds(3600,+[](gpointer)->gboolean{update_databases_async(false);return G_SOURCE_CONTINUE;},nullptr);
+    }
 }
 void apply_css(){GtkCssProvider* css=gtk_css_provider_new();gtk_css_provider_load_from_data(css,".navigation-sidebar row { min-height:48px; padding:6px 12px; border-radius:8px; margin:2px 6px; } .navigation-sidebar row label.title { font-weight:600; font-size:0.95em; } .navigation-sidebar row label.subtitle { font-size:0.8em; opacity:0.7; } .navigation-sidebar row image { opacity:0.85; } .success-icon { color:@success_color; } .warning-icon { color:@warning_color; } .error-icon { color:@error_color; } .card { background:@card_bg_color; border-radius:12px; padding:4px; border:1px solid @card_shade_color; } .status-badge { padding:2px 8px; border-radius:12px; font-size:0.8em; font-weight:600; } .pill { border-radius:9999px; padding:4px 16px; font-weight:600; } .driver-actions { min-width:0; } .driver-actions > flowboxchild { padding:0; }",-1);gtk_style_context_add_provider_for_display(gdk_display_get_default(),GTK_STYLE_PROVIDER(css),GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);g_object_unref(css);}
 }
-int main(int argc,char** argv){preferences=g_key_file_new();gchar* config=g_build_filename(g_get_user_config_dir(),"parch-driver-manager","settings.ini",nullptr);preference_path=config;g_free(config);g_key_file_load_from_file(preferences,preference_path.c_str(),G_KEY_FILE_KEEP_COMMENTS,nullptr);migrate_legacy_gsettings();load_logs();const char* language_override=g_getenv("PARCH_DM_LANG");std::string language=language_override?std::string(language_override):pref("language","");if(language.empty()){const char* system_locale=g_getenv("LC_MESSAGES");if(!system_locale||!*system_locale)system_locale=g_getenv("LANG");language=system_locale?system_locale:"en";}if(language.rfind("fa",0)==0)language="fa";else if(language.rfind("ar",0)==0)language="ar";else if(language.rfind("he",0)==0)language="he";else if(language.rfind("ur",0)==0)language="ur";else language="en";g_setenv("LANGUAGE",language.c_str(),TRUE);const bool rtl=language=="fa"||language=="ar"||language=="he"||language=="ur";gtk_widget_set_default_direction(rtl?GTK_TEXT_DIR_RTL:GTK_TEXT_DIR_LTR);setlocale(LC_ALL,"");const char* locale_dir="/usr/share/locale";if(g_getenv("FLATPAK_ID"))locale_dir="/app/share/locale";else if(g_getenv("APPDIR")){static std::string path=std::string(g_getenv("APPDIR"))+"/usr/share/locale";locale_dir=path.c_str();}bindtextdomain("parch-driver-manager",locale_dir);bind_textdomain_codeset("parch-driver-manager","UTF-8");textdomain("parch-driver-manager");AdwApplication* app=ADW_APPLICATION(adw_application_new(APP_ID,G_APPLICATION_DEFAULT_FLAGS));state.app=GTK_APPLICATION(app);install_menu_actions(GTK_APPLICATION(app));static const char* quit_accels[]={"<primary>q",nullptr};gtk_application_set_accels_for_action(GTK_APPLICATION(app),"app.quit",quit_accels);static const char* shortcuts_accels[]={"<primary>question","F1",nullptr};gtk_application_set_accels_for_action(GTK_APPLICATION(app),"app.shortcuts",shortcuts_accels);g_signal_connect(app,"activate",G_CALLBACK(activate),nullptr);int status=g_application_run(G_APPLICATION(app),argc,argv);g_object_unref(app);g_key_file_unref(preferences);return status;}
+int main(int argc,char** argv){preferences=g_key_file_new();gchar* config=g_build_filename(g_get_user_config_dir(),"parch-driver-manager","settings.ini",nullptr);preference_path=config;g_free(config);g_key_file_load_from_file(preferences,preference_path.c_str(),G_KEY_FILE_KEEP_COMMENTS,nullptr);migrate_legacy_gsettings();load_logs();const char* language_override=g_getenv("PARCH_DM_LANG");std::string language=language_override?std::string(language_override):pref("language","");if(language.empty()){const char* system_locale=g_getenv("LC_MESSAGES");if(!system_locale||!*system_locale)system_locale=g_getenv("LANG");language=system_locale?system_locale:"en";}if(language.rfind("fa",0)==0)language="fa";else if(language.rfind("ar",0)==0)language="ar";else if(language.rfind("he",0)==0)language="he";else if(language.rfind("ur",0)==0)language="ur";else language="en";g_setenv("LANGUAGE",language.c_str(),TRUE);const bool rtl=language=="fa"||language=="ar"||language=="he"||language=="ur";gtk_widget_set_default_direction(rtl?GTK_TEXT_DIR_RTL:GTK_TEXT_DIR_LTR);setlocale(LC_ALL,"");const char* locale_dir="/usr/share/locale";if(g_getenv("FLATPAK_ID"))locale_dir="/app/share/locale";else if(g_getenv("APPDIR")){static std::string path=std::string(g_getenv("APPDIR"))+"/usr/share/locale";locale_dir=path.c_str();}bindtextdomain("parch-driver-manager",locale_dir);bind_textdomain_codeset("parch-driver-manager","UTF-8");textdomain("parch-driver-manager");AdwApplication* app=ADW_APPLICATION(adw_application_new(APP_ID,G_APPLICATION_DEFAULT_FLAGS));state.app=GTK_APPLICATION(app);install_menu_actions(GTK_APPLICATION(app));static const char* quit_accels[]={"<primary>q",nullptr};gtk_application_set_accels_for_action(GTK_APPLICATION(app),"app.quit",quit_accels);static const char* shortcuts_accels[]={"<primary>question","F1",nullptr};gtk_application_set_accels_for_action(GTK_APPLICATION(app),"app.shortcuts",shortcuts_accels);g_signal_connect(app,"activate",G_CALLBACK(activate),nullptr);int status=g_application_run(G_APPLICATION(app),argc,argv);if(state.ui_self_test_failed)status=1;g_object_unref(app);g_key_file_unref(preferences);return status;}
