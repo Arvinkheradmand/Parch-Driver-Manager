@@ -1016,3 +1016,9 @@ msgstr "تکمیل پروفایل درایور؟"
 
 msgid "Already installed packages will be kept; only missing packages will be installed."
 msgstr "بسته‌هایی که از قبل نصب شده‌اند حفظ می‌شوند و فقط بسته‌های باقی‌مانده نصب خواهند شد."
+
+msgid "Installed outside this app"
+msgstr "نصب‌شده خارج از این برنامه"
+
+msgid "Partially installed outside this app"
+msgstr "نصب ناقص خارج از این برنامه"
