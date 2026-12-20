@@ -668,7 +668,7 @@ fn nvidia_repair()->String{
             if lower.contains("[1002:")||lower.contains("advanced micro devices")||lower.contains("radeon")||lower.contains("amd"){
                 if !modules.iter().any(|m|m=="amdgpu"){modules.push("amdgpu");}
             }else if lower.contains("[8086:")||lower.contains("intel"){
-                let chosen=if host_command("modinfo",&["xe"]).status.success(){"xe"}else{"i915"};
+                let chosen=if host_command("modinfo",&["i915"]).status.success(){"i915"}else{"xe"};
                 if !modules.iter().any(|m|*m==chosen){modules.push(chosen);}
             }
         }
