@@ -85,6 +85,119 @@ fn host_command(program:&str,args:&[&str])->Output {
 }
 fn command_text(program:&str,args:&[&str])->String { let o=host_command(program,args); if o.status.success(){output_text(&o)}else{String::new()} }
 fn installed_packages()->HashSet<String> { let out=host_command("pacman", &["-Qq"]); if out.status.success(){String::from_utf8_lossy(&out.stdout).lines().map(str::to_owned).collect()}else{HashSet::new()} }
+
+#[derive(Clone)]
+struct ServiceState {
+    unit: &'static str,
+    user: bool,
+    enabled: bool,
+    active: bool,
+}
+
+fn profile_service_units(profile: &Profile) -> Vec<(&'static str, bool)> {
+    let mut units = Vec::new();
+    if profile.packages.contains(&"networkmanager") {
+        units.push(("NetworkManager.service", false));
+    }
+    if profile.packages.contains(&"iwd") {
+        units.push(("iwd.service", false));
+    }
+    if profile.packages.contains(&"bluez") {
+        units.push(("bluetooth.service", false));
+    }
+    if profile.packages.contains(&"pipewire") {
+        units.push(("pipewire.socket", true));
+        units.push(("pipewire-pulse.socket", true));
+        units.push(("wireplumber.service", true));
+    }
+    units
+}
+
+fn service_is_enabled(unit: &str, user: bool) -> bool {
+    if user {
+        host_command("systemctl", &["--user", "is-enabled", unit]).status.success()
+    } else {
+        host_command("systemctl", &["is-enabled", unit]).status.success()
+    }
+}
+
+fn service_is_active(unit: &str, user: bool) -> bool {
+    if user {
+        host_command("systemctl", &["--user", "is-active", unit]).status.success()
+    } else {
+        host_command("systemctl", &["is-active", unit]).status.success()
+    }
+}
+
+fn set_service_state(unit: &str, user: bool, action: &str, now: bool) -> Result<(), String> {
+    let mut args = Vec::new();
+    if user {
+        args.extend(["--user", action]);
+        if now { args.push("--now"); }
+        args.push(unit);
+        let output = host_command("systemctl", &args);
+        if output.status.success() { Ok(()) } else {
+            Err(String::from_utf8_lossy(&output.stderr).trim().to_owned())
+        }
+    } else {
+        args.extend(["/usr/bin/systemctl", action]);
+        if now { args.push("--now"); }
+        args.push(unit);
+        privileged(&args, None).map(|_| ())
+    }
+}
+
+fn snapshot_profile_services(profile: &Profile) -> Vec<ServiceState> {
+    profile_service_units(profile).into_iter().map(|(unit, user)| ServiceState {
+        unit,
+        user,
+        enabled: service_is_enabled(unit, user),
+        active: service_is_active(unit, user),
+    }).collect()
+}
+
+fn restore_profile_services(states: &[ServiceState]) -> Result<(), String> {
+    let mut errors = Vec::new();
+    for state in states.iter().rev() {
+        let result = if state.enabled && state.active {
+            set_service_state(state.unit, state.user, "enable", true)
+        } else if state.enabled {
+            set_service_state(state.unit, state.user, "enable", false)
+        } else if state.active {
+            set_service_state(state.unit, state.user, "start", false)
+        } else {
+            Ok(())
+        };
+        if let Err(error) = result {
+            errors.push(format!("{}: {error}", state.unit));
+        }
+    }
+    if errors.is_empty() { Ok(()) } else { Err(errors.join("; ")) }
+}
+
+fn activate_profile_services(profile: &Profile) -> Result<(), String> {
+    for (unit, user) in profile_service_units(profile) {
+        set_service_state(unit, user, "enable", true)
+            .map_err(|error| format!("Could not enable {}: {error}", unit))?;
+    }
+    Ok(())
+}
+
+fn stop_profile_services(states: &[ServiceState]) -> Result<(), String> {
+    for state in states {
+        if state.enabled || state.active {
+            let action = if state.enabled { "disable" } else { "stop" };
+            if let Err(error) = set_service_state(state.unit, state.user, action, true) {
+                let rollback = restore_profile_services(states);
+                return Err(match rollback {
+                    Ok(()) => format!("Could not stop {}: {error}. Previous service states were restored.", state.unit),
+                    Err(rollback_error) => format!("Could not stop {}: {error}. Restoring previous service states also failed: {rollback_error}", state.unit),
+                });
+            }
+        }
+    }
+    Ok(())
+}
 fn packages_json(pkgs:&[&str])->String { pkgs.iter().map(|p|quote(p)).collect::<Vec<_>>().join(",") }
 fn get_lspci()->String { command_text("lspci", &["-nnk"]) }
 fn device_category(line:&str)->&'static str { let s=line.to_ascii_lowercase(); if s.contains("vga compatible controller")||s.contains("3d controller")||s.contains("display controller"){"GPU"}else if s.contains("audio device")||s.contains("audio controller")||s.contains("multimedia audio"){"Audio"}else if s.contains("network controller")||s.contains("ethernet controller")||s.contains("wireless"){"Network"}else if s.contains("bluetooth"){"Bluetooth"}else{"Other"} }
