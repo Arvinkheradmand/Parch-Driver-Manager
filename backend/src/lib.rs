@@ -177,7 +177,7 @@ fn hardware_json_from(raw:&str)->String {
         let Some(id_pos)=line.find("ID ") else{continue;};
         let tail=&line[id_pos+3..];
         let mut fields=tail.split_whitespace();
-        let id=fields.next().unwrap_or("");
+        let id=fields.next().unwrap_or("").to_ascii_lowercase();
         if !id.contains(':'){continue;}
         let product=fields.collect::<Vec<_>>().join(" ");
         let lower=product.to_ascii_lowercase();
@@ -201,7 +201,7 @@ fn hardware_json_from(raw:&str)->String {
         }else if lower.contains("gamepad")||lower.contains("controller")||lower.contains("joystick"){
             ("Controller","input-gaming-symbolic")
         }else if lower.contains("hub"){
-            ("Hub","hub-symbolic")
+            ("Hub","network-wired-symbolic")
         }else{
             ("USB Device","drive-removable-media-symbolic")
         };
@@ -215,7 +215,7 @@ fn hardware_json_from(raw:&str)->String {
         let modules=if driver.is_empty(){String::new()}else{format!("[{}]",quote(&driver))};
         devices.push(format!("{{\"pci\":null,\"name\":{},\"category\":\"USB\",\"function_category\":{},\"driver\":{},\"modules\":{},\"bus\":\"usb\",\"device_type\":{},\"icon\":{},\"usb_id\":{},\"location\":{}}}",
             quote(if product.is_empty(){"USB device"}else{&product}),quote(match kind{"Bluetooth"=>"Bluetooth","Network"=>"Network","Audio"=>"Audio",_=>"USB"}),if driver.is_empty(){"null".into()}else{quote(&driver)},modules,
-            quote(kind),quote(icon),quote(id),quote(&location)));
+            quote(kind),quote(icon),quote(&id),quote(&location)));
         if kind=="Bluetooth"{existing_categories.insert("Bluetooth".into());}
     }
     if !existing_categories.contains("Bluetooth")&&fs::read_dir("/sys/class/bluetooth").map(|mut entries|entries.next().is_some()).unwrap_or(false){
@@ -451,7 +451,9 @@ fn snapshot()->String { let raw=cached_lspci();let devices=hardware_json_from(&r
 fn profiles_json(category:&str)->String {
     let raw=cached_lspci().to_ascii_lowercase();
     let installed=installed_packages();
-    let updates=command_text("pacman",&["-Qu"]);
+    let mut updates=command_text("pacman",&["-Qu"]);
+    let aur_updates=if executable_exists("paru"){command_text("paru",&["-Qua"])}else if executable_exists("yay"){command_text("yay",&["-Qua"])}else{String::new()};
+    if !aur_updates.is_empty(){updates.push('\n');updates.push_str(&aur_updates);}
     let blacklist=host_read_text("/etc/modprobe.d/parch-dm-blacklist.conf");
     let rows:Vec<String>=PROFILES.iter().enumerate()
         .filter(|(_,p)|(category=="ALL" || p.category==category) && (p.category!="GPU" || (p.name.starts_with("NVIDIA")&&(raw.contains("nvidia")||raw.contains("[10de:"))) || (p.name.starts_with("AMD")&&(raw.contains("amd")||raw.contains("ati")||raw.contains("radeon")||raw.contains("advanced micro devices")||raw.contains("[1002:"))) || (p.name.starts_with("Intel")&&(raw.contains("intel")||raw.contains("[8086:")))))
