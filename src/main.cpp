@@ -126,7 +126,11 @@ void load_logs() {
     gchar* contents=nullptr;
     gsize length=0;
     if(g_file_get_contents(path.c_str(),&contents,&length,nullptr)) {
-        const gsize start=length>65536?length-65536:0;
+        gsize start=length>65536?length-65536:0;
+        if(start>0) {
+            while(start<length && contents[start]!='\\n') ++start;
+            if(start<length) ++start;
+        }
         state.logs.assign(contents+start,length-start);
         g_free(contents);
     }
