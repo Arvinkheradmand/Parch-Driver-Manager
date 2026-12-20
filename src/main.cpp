@@ -220,17 +220,51 @@ void profile_page(const char* category,const char* title,const char* description
                 if(member(d,"rfkill_status","")=="hard-blocked")subtitle+=std::string(" • ")+_("Bluetooth is hard-blocked");
             }
             const bool active=driver!="None"||(category==std::string("Network")&&network_stack)||(category==std::string("Bluetooth")&&(bluetooth_stack||member(d,"service_active","")=="true"));
-            add_status_row(hw,member(d,"name"),subtitle,active);
+            if(category==std::string("USB")){
+                const std::string type=gettext(member(d,"device_type","USB Device").c_str());
+                const std::string id=member(d,"usb_id","");
+                const std::string location=member(d,"location","");
+                subtitle=type+" • "+subtitle;
+                if(!id.empty())subtitle+=" • "+id;
+                if(!location.empty())subtitle+=" • "+location;
+                GtkWidget* row=adw_action_row_new();
+                adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row),member(d,"name",_("Unknown USB device")));
+                adw_action_row_set_subtitle(ADW_ACTION_ROW(row),subtitle.c_str());
+                GtkWidget* icon=gtk_image_new_from_icon_name(member(d,"icon","drive-removable-media-symbolic").c_str());
+                adw_action_row_add_prefix(ADW_ACTION_ROW(row),icon);
+                adw_preferences_group_add(ADW_PREFERENCES_GROUP(hw),row);
+            }else{
+                add_status_row(hw,member(d,"name"),subtitle,active);
+            }
         }
         if(device_count)gtk_box_append(GTK_BOX(box),hw);
         else{
             GtkWidget* status=adw_status_page_new();
-            const char* status_title=category==std::string("GPU")?_("No GPU detected"):category==std::string("Network")?_("No Network devices detected"):category==std::string("Audio")?_("No Audio devices detected"):_("No Bluetooth devices detected");
-            const char* icon=category==std::string("GPU")?"computer-symbolic":category==std::string("Network")?"network-wireless-symbolic":category==std::string("Audio")?"audio-card-symbolic":"preferences-system-bluetooth-symbolic";
+            const char* status_title=category==std::string("GPU")?_("No GPU detected"):category==std::string("Network")?_("No Network devices detected"):category==std::string("Audio")?_("No Audio devices detected"):category==std::string("Bluetooth")?_("No Bluetooth devices detected"):_("No USB devices detected");
+            const char* icon=category==std::string("GPU")?"computer-symbolic":category==std::string("Network")?"network-wireless-symbolic":category==std::string("Audio")?"audio-card-symbolic":category==std::string("Bluetooth")?"preferences-system-bluetooth-symbolic":"drive-removable-media-symbolic";
             adw_status_page_set_title(ADW_STATUS_PAGE(status),status_title);
             adw_status_page_set_icon_name(ADW_STATUS_PAGE(status),icon);
             gtk_box_append(GTK_BOX(box),status);
         }
+    }
+    if(std::string(category)=="USB"){
+        GtkWidget* related=adw_preferences_group_new();
+        adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(related),_("USB Adapter Driver Management"));
+        adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(related),_("USB network, Bluetooth and audio adapters use the same driver profiles as their PCI counterparts. Most storage, keyboard, mouse and camera drivers are already supplied by the Linux kernel."));
+        GtkWidget* actions=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
+        const std::array<std::pair<const char*,guint>,3> destinations{{{_("Network drivers"),1},{_("Audio drivers"),2},{_("Bluetooth drivers"),3}}};
+        for(const auto& destination:destinations){
+            GtkWidget* button=gtk_button_new_with_label(destination.first);
+            gtk_widget_add_css_class(button,"pill");
+            g_signal_connect(button,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){
+                const guint index=GPOINTER_TO_UINT(data);
+                GtkListBoxRow* row=gtk_list_box_get_row_at_index(state.sidebar,index);
+                if(row)gtk_list_box_select_row(state.sidebar,row);
+            }),GUINT_TO_POINTER(destination.second));
+            gtk_box_append(GTK_BOX(actions),button);
+        }
+        adw_preferences_group_add(ADW_PREFERENCES_GROUP(related),actions);
+        gtk_box_append(GTK_BOX(box),related);
     }
     if(root&&(std::string(category)=="Network"||std::string(category)=="Audio"||std::string(category)=="Bluetooth")){
         JsonObject* services=json_object_get_object_member(root,"services");
@@ -323,41 +357,9 @@ void profile_page(const char* category,const char* title,const char* description
     gtk_stack_add_named(state.stack,scroll,title);
 }
 void usb_page(JsonObject* root){
-    GtkWidget* scroll=page_shell();
-    GtkWidget* box=GTK_WIDGET(g_object_get_data(G_OBJECT(scroll),"page-box"));
-    JsonArray* devices=root?json_object_get_array_member(root,"devices"):nullptr;
-    GtkWidget* group=adw_preferences_group_new();
-    adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(group),_("Connected USB Devices"));
-    adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(group),_("Phones, storage, input devices, cameras, audio devices, network adapters and other USB hardware."));
-    guint count=0;
-    if(devices)for(guint i=0;i<json_array_get_length(devices);++i){
-        JsonObject* d=json_array_get_object_element(devices,i);
-        if(member(d,"category","")!="USB")continue;
-        ++count;
-        GtkWidget* row=adw_action_row_new();
-        const std::string name=member(d,"name",_("Unknown USB device"));
-        const std::string type=gettext(member(d,"device_type","USB Device").c_str());
-        const std::string id=member(d,"usb_id","");
-        const std::string location=member(d,"location","");
-        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row),name.c_str());
-        std::string subtitle=type;
-        if(!id.empty())subtitle+=" • "+id;
-        if(!location.empty())subtitle+=" • "+location;
-        adw_action_row_set_subtitle(ADW_ACTION_ROW(row),subtitle.c_str());
-        GtkWidget* icon=gtk_image_new_from_icon_name(member(d,"icon","drive-removable-media-symbolic").c_str());
-        adw_action_row_add_prefix(ADW_ACTION_ROW(row),icon);
-        adw_preferences_group_add(ADW_PREFERENCES_GROUP(group),row);
-    }
-    if(count)gtk_box_append(GTK_BOX(box),group);
-    else{
-        GtkWidget* status=adw_status_page_new();
-        adw_status_page_set_title(ADW_STATUS_PAGE(status),_("No USB devices detected"));
-        adw_status_page_set_description(ADW_STATUS_PAGE(status),_("Connect a USB device and refresh hardware detection."));
-        adw_status_page_set_icon_name(ADW_STATUS_PAGE(status),"drive-removable-media-symbolic");
-        gtk_box_append(GTK_BOX(box),status);
-    }
-    gtk_stack_add_named(state.stack,scroll,"USB");
+    profile_page("USB",_("USB"),_("Connected USB devices, phone file-transfer support and adapter driver management"),root);
 }
+
 void save_text_dialog(const std::string& title,const std::string& filename,const std::string& contents){
     GtkFileChooserNative* chooser=gtk_file_chooser_native_new(title.c_str(),GTK_WINDOW(state.window),GTK_FILE_CHOOSER_ACTION_SAVE,_("Save"),_("Cancel"));
     gtk_file_chooser_set_current_name(GTK_FILE_CHOOSER(chooser),filename.c_str());
