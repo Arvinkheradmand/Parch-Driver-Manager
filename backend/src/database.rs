@@ -109,7 +109,7 @@ fn preserve_previous_database(name: &str, destination: &Path) -> Result<(), Stri
         return Err(format!("Invalid checksum for the preserved {name} database"));
     }
     let checksum_path = PathBuf::from(format!("{}.sha256", previous_path.display()));
-    atomic_write(&checksum_path, format!("{digest}  {}\\n", previous_path.file_name().unwrap_or_default().to_string_lossy()).as_bytes())?;
+    atomic_write(&checksum_path, format!("{digest}  {}\n", previous_path.file_name().unwrap_or_default().to_string_lossy()).as_bytes())?;
     Ok(())
 }
 
