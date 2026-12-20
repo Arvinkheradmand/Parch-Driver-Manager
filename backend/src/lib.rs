@@ -1267,7 +1267,7 @@ fn set_module_blacklist(module: &str, disable: bool) -> Result<Vec<(String, Opti
         };
 
         let next = if disable {
-            if previous.lines().any(|entry| entry.trim() == line) {
+            if previous.lines().any(|entry| entry.trim() == line.as_str()) {
                 previous.clone()
             } else {
                 format!("{}{}{}\n", previous, if previous.is_empty() || previous.ends_with('\n') { "" } else { "\n" }, line)
