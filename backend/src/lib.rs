@@ -536,18 +536,12 @@ fn nvidia_repair()->String{
     if Path::new("/sys/module/nouveau").exists(){
         return result(true,"NVIDIA configuration and initramfs were updated. Nouveau is still loaded; reboot before checking NVIDIA.");
     }
-    for module in ["nvidia","nvidia_modeset","nvidia_uvm","nvidia_drm"]{
-        if Path::new("/sys/module").join(module).exists(){
-            if module=="nvidia_drm"{
-                let mode=fs::read_to_string("/sys/module/nvidia_drm/parameters/modeset").unwrap_or_default();
-                if !matches!(mode.trim(),"Y"|"1"){
-                    return result(true,"NVIDIA modules are loaded, but DRM modeset is still disabled in this session. Reboot to apply the new setting.");
-                }
-            }
-            continue;
-        }
-        let args=if module=="nvidia_drm"{vec!["/usr/bin/modprobe",module,"modeset=1"]}else{vec!["/usr/bin/modprobe",module]};
-        if let Err(e)=privileged(&args,None){return result(false,&format!("Could not load {module}: {e}"));}
+    let drm_mode=fs::read_to_string("/sys/module/nvidia_drm/parameters/modeset").unwrap_or_default();
+    if Path::new("/sys/module/nvidia_drm").exists()&&!matches!(drm_mode.trim(),"Y"|"1"){
+        return result(true,"NVIDIA modules are loaded, but DRM modeset is still disabled in this session. Reboot to apply the new setting.");
+    }
+    if let Err(error)=privileged(&["/usr/bin/modprobe","-a","nvidia","nvidia_modeset","nvidia_uvm","nvidia_drm"],None){
+        return result(false,&format!("Could not load the NVIDIA kernel modules: {error}"));
     }
     let smi=host_command_timeout("nvidia-smi",&[],8);
     if !smi.status.success(){
