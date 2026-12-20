@@ -830,3 +830,27 @@ msgstr "شناسه‌های USB سیستم"
 
 msgid "Not found"
 msgstr "پیدا نشد"
+
+msgid "AUR • manual PKGBUILD review required"
+msgstr "مخزن AUR • بررسی دستی PKGBUILD ضروری است"
+
+msgid "Review AUR PKGBUILD"
+msgstr "بررسی PKGBUILD در AUR"
+
+msgid "Another package transaction is being prepared. Other parts of the application remain available."
+msgstr "طرح یک تراکنش بسته دیگر در حال آماده‌سازی است. سایر بخش‌های برنامه همچنان قابل استفاده هستند."
+
+msgid "Review backup restore"
+msgstr "بررسی بازیابی پشتیبان"
+
+msgid "The following packages and dependencies will be installed. No packages will be removed."
+msgstr "بسته‌های زیر به همراه وابستگی‌هایشان نصب می‌شوند. هیچ بسته‌ای حذف نخواهد شد."
+
+msgid "All driver packages from this backup are already installed. No system changes are needed."
+msgstr "تمام بسته‌های درایور این نسخه پشتیبان از قبل نصب شده‌اند و نیازی به تغییر سیستم نیست."
+
+msgid "Unable to prepare a safe backup restore plan."
+msgstr "آماده‌سازی طرح امن برای بازیابی پشتیبان ممکن نشد."
+
+msgid "Cannot restore backup: "
+msgstr "بازیابی پشتیبان ممکن نیست: "
