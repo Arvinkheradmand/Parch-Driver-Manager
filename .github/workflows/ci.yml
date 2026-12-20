@@ -98,7 +98,9 @@ jobs:
             cmake ninja cargo rust gtk4 libadwaita json-glib gettext pkgconf \
             xorg-server-xvfb xorg-xauth dbus
           cargo test --manifest-path backend/Cargo.toml --offline --all-targets
-          makepkg --printsrcinfo > /tmp/pdm-srcinfo
+          useradd --create-home builder
+          chown -R builder:builder /workspace
+          runuser -u builder -- makepkg --printsrcinfo > /tmp/pdm-srcinfo
           grep -q 'pkgname = parch-driver-manager' /tmp/pdm-srcinfo
           cmake -S . -B build-arch -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build-arch --parallel 2
