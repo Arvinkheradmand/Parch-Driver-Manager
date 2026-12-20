@@ -104,7 +104,7 @@ std::vector<Profile> load_profiles(const char* category) {
 void profile_page(const char* category,const char* title,const char* description,JsonObject* root) {
     GtkWidget* scroll=page_shell();
     GtkWidget* box=GTK_WIDGET(g_object_get_data(G_OBJECT(scroll),"page-box"));
-    auto has_installed_profile=[&](const char* wanted){return std::any_of(state.profiles.begin(),state.profiles.end(),[&](const Profile& p){return p.category==wanted&&p.installed;});};
+    auto has_installed_profile=[&](const char* wanted){return std::any_of(state.profiles.begin(),state.profiles.end(),[&](const Profile& p){return p.category==wanted&&p.fully_installed;});};
     const bool network_stack=has_installed_profile("Network");
     const bool bluetooth_stack=has_installed_profile("Bluetooth");
     guint device_count=0;
@@ -166,7 +166,7 @@ void profile_page(const char* category,const char* title,const char* description
                 gtk_widget_add_css_class(remove,"pill");
                 g_signal_connect_data(remove,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){auto* selected=static_cast<Profile*>(data);confirm_action(GTK_WINDOW(state.window),_("Remove driver?"),_("This will remove the selected driver packages."),"remove",selected->id);}),new Profile(profile),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);
                 gtk_box_append(GTK_BOX(actions),remove);
-                if(!profile.module.empty()){
+                if(profile.fully_installed&&!profile.module.empty()){
                     GtkWidget* toggle=gtk_button_new_with_label(profile.module_disabled?_("Enable"):_("Disable"));
                     gtk_widget_add_css_class(toggle,"pill");
                     g_signal_connect_data(toggle,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){auto* selected=static_cast<Profile*>(data);const bool disabled=selected->module_disabled;confirm_action(GTK_WINDOW(state.window),disabled?_("Enable kernel module?"):_("Disable kernel module?"),disabled?_("The module blacklist entry will be removed and the module loaded."):_("The module will be blacklisted and unloaded."),disabled?"enable":"disable",selected->id);}),new Profile(profile),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);
@@ -320,7 +320,7 @@ void refresh_all(){
         }
         state.sidebar_subtitles[1]=std::to_string(networks)+" "+_("device(s)");
         state.sidebar_subtitles[2]="PipeWire / ALSA";
-        if(!bluetooth_active)bluetooth_active=std::any_of(state.profiles.begin(),state.profiles.end(),[](const Profile& p){return p.category=="Bluetooth"&&p.installed;});
+        if(!bluetooth_active)bluetooth_active=std::any_of(state.profiles.begin(),state.profiles.end(),[](const Profile& p){return p.category=="Bluetooth"&&p.fully_installed;});
         state.sidebar_subtitles[3]=bluetooth_active?_("Active"):_("Disabled");
         state.sidebar_subtitles[4]=member(sys,"os","Parch GNU/Linux");
         state.sidebar_subtitles[5]=_("Driver backups");
