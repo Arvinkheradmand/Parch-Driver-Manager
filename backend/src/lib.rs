@@ -238,18 +238,32 @@ fn kernel_json() -> String {
     let packages = host_command("pacman", &["-Q"]);
     let mut kernel_packages = Vec::new();
     let mut firmware_packages = Vec::new();
-    let mut headers_available = false;
+    let mut installed_names = HashSet::new();
     if packages.status.success() {
         for line in String::from_utf8_lossy(&packages.stdout).lines() {
             let name = line.split_whitespace().next().unwrap_or("");
+            if !name.is_empty() { installed_names.insert(name.to_owned()); }
             if name.starts_with("linux-firmware") {
                 firmware_packages.push(line.to_owned());
             } else if name.starts_with("linux") {
-                if name.ends_with("-headers") { headers_available = true; }
                 kernel_packages.push(line.to_owned());
             }
         }
     }
+    let header_package = if current.contains("-rt-lts") {
+        "linux-rt-lts-headers"
+    } else if current.contains("-rt") {
+        "linux-rt-headers"
+    } else if current.contains("-lts") {
+        "linux-lts-headers"
+    } else if current.contains("-zen") {
+        "linux-zen-headers"
+    } else if current.contains("-hardened") {
+        "linux-hardened-headers"
+    } else {
+        "linux-headers"
+    };
+    let headers_available = installed_names.contains(header_package);
     let dkms_status = command_text("dkms", &["status"]);
     let dkms_installed = installed_packages().contains("dkms");
     let modules_path = if std::env::var_os("FLATPAK_ID").is_some() {
