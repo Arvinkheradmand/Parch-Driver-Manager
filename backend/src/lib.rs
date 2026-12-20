@@ -575,6 +575,51 @@ fn operation_plan(action: &str, id: usize) -> String {
     )
 }
 
+fn nvidia_post_transaction(action: &str) -> Result<(), String> {
+    const CONFIG: &str = "/etc/modprobe.d/parch-driver-manager-nvidia.conf";
+    const MARKER: &str = "# Managed by Parch Driver Manager";
+    let previous = host_file_text(CONFIG);
+    let managed = previous.lines().any(|line| line.trim() == MARKER);
+
+    if action == "install" {
+        if !previous.is_empty() && !managed {
+            return Err("The NVIDIA configuration path already contains unmanaged content; it was left untouched".into());
+        }
+        let next = format!("{MARKER}\nblacklist nouveau\noptions nouveau modeset=0\n");
+        privileged(&["/usr/bin/tee", CONFIG], Some(&next))
+            .map_err(|error| format!("Could not write the managed Nouveau configuration: {error}"))?;
+        if let Err(error) = privileged(&["/usr/bin/mkinitcpio", "-P"], None) {
+            let rollback = if previous.is_empty() {
+                privileged(&["/usr/bin/rm", "-f", CONFIG], None)
+            } else {
+                privileged(&["/usr/bin/tee", CONFIG], Some(&previous))
+            };
+            let rebuild = privileged(&["/usr/bin/mkinitcpio", "-P"], None);
+            return Err(format!(
+                "NVIDIA packages were changed, but initramfs regeneration failed: {error}. Configuration rollback: {}. Initramfs recovery: {}",
+                if rollback.is_ok() { "succeeded" } else { "failed" },
+                if rebuild.is_ok() { "succeeded" } else { "failed" }
+            ));
+        }
+        return Ok(());
+    }
+
+    if action == "remove" && managed {
+        privileged(&["/usr/bin/rm", "-f", CONFIG])
+            .map_err(|error| format!("Could not remove the managed Nouveau configuration: {error}"))?;
+        if let Err(error) = privileged(&["/usr/bin/mkinitcpio", "-P"], None) {
+            let rollback = privileged(&["/usr/bin/tee", CONFIG], Some(&previous));
+            let rebuild = privileged(&["/usr/bin/mkinitcpio", "-P"], None);
+            return Err(format!(
+                "NVIDIA packages were removed, but initramfs regeneration failed: {error}. Configuration rollback: {}. Initramfs recovery: {}",
+                if rollback.is_ok() { "succeeded" } else { "failed" },
+                if rebuild.is_ok() { "succeeded" } else { "failed" }
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn operate(action: &str, id: usize, token: &str) -> String {
     let plan = match take_pending_plan(token) {
         Ok(plan) if plan.action == action && plan.id == id => plan,
@@ -627,6 +672,11 @@ fn operate(action: &str, id: usize, token: &str) -> String {
         if profile.category == "Bluetooth" && action == "remove" {
             if let Err(error) = privileged(&["/usr/bin/systemctl", "disable", "--now", "bluetooth.service"], None) {
                 return result(false, &format!("Packages were removed, but disabling bluetooth.service failed: {error}"));
+            }
+        }
+        if profile.name.starts_with("NVIDIA") {
+            if let Err(error) = nvidia_post_transaction(action) {
+                return result(false, &format!("NVIDIA package transaction completed, but its kernel configuration hook failed: {error}"));
             }
         }
         return result(true, if action == "install" {
