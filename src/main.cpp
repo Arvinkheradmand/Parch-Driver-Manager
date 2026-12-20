@@ -100,6 +100,7 @@ void run_async(std::function<char*()> work,const std::string& prefix,bool refres
     if(state.busy||state.shutting_down.load())return;
     if(state.worker.joinable())state.worker.join();
     set_busy(true);
+    try{
     state.worker=std::thread([work=std::move(work),prefix,refresh](){
         char* raw=nullptr;
         try{raw=work();}catch(...){}
@@ -123,6 +124,7 @@ void run_async(std::function<char*()> work,const std::string& prefix,bool refres
             return G_SOURCE_REMOVE;
         },data,nullptr);
     });
+    }catch(...){set_busy(false);toast(_("Unable to start background operation."));}
 }
 void run_profile(const char* action,guint id) {
     if(state.busy)return;log_line(std::string(_("Running "))+action+"...");std::string op=action;
@@ -276,6 +278,7 @@ void info_page(JsonObject* root){
         adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(env),_("System Environment"));
         add_info_row(env,_("Operating System"),member(sys,"os"));
         add_info_row(env,_("Kernel"),member(sys,"kernel"));
+        add_info_row(env,_("Architecture"),member(sys,"architecture"));
         add_info_row(env,_("Kernel Flavor"),member(sys,"kernel_flavor"));
         add_info_row(env,_("Hostname"),member(sys,"hostname"));
         add_info_row(env,_("Display Server"),member(sys,"session"));
