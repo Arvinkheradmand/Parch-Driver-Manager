@@ -96,7 +96,7 @@ struct ServiceState {
 
 fn profile_service_units(profile: &Profile, package_scope: &[String]) -> Vec<(&'static str, bool)> {
     let has_package = |name: &str| {
-        profile.packages.contains(&name) && package_scope.iter().any(|package| package == name)
+        profile.packages.contains(&name) && package_scope.iter().any(|package| package.as_str() == name)
     };
     let mut units = Vec::new();
     if has_package("networkmanager") {
