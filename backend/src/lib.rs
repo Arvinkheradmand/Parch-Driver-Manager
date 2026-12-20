@@ -94,18 +94,21 @@ struct ServiceState {
     active: bool,
 }
 
-fn profile_service_units(profile: &Profile) -> Vec<(&'static str, bool)> {
+fn profile_service_units(profile: &Profile, package_scope: &[String]) -> Vec<(&'static str, bool)> {
+    let has_package = |name: &str| {
+        profile.packages.contains(&name) && package_scope.iter().any(|package| package == name)
+    };
     let mut units = Vec::new();
-    if profile.packages.contains(&"networkmanager") {
+    if has_package("networkmanager") {
         units.push(("NetworkManager.service", false));
     }
-    if profile.packages.contains(&"iwd") {
+    if has_package("iwd") {
         units.push(("iwd.service", false));
     }
-    if profile.packages.contains(&"bluez") {
+    if has_package("bluez") {
         units.push(("bluetooth.service", false));
     }
-    if profile.packages.contains(&"pipewire") {
+    if has_package("pipewire") {
         units.push(("pipewire.socket", true));
         units.push(("pipewire-pulse.socket", true));
         units.push(("wireplumber.service", true));
@@ -147,8 +150,8 @@ fn set_service_state(unit: &str, user: bool, action: &str, now: bool) -> Result<
     }
 }
 
-fn snapshot_profile_services(profile: &Profile) -> Vec<ServiceState> {
-    profile_service_units(profile).into_iter().map(|(unit, user)| ServiceState {
+fn snapshot_profile_services(profile: &Profile, package_scope: &[String]) -> Vec<ServiceState> {
+    profile_service_units(profile, package_scope).into_iter().map(|(unit, user)| ServiceState {
         unit,
         user,
         enabled: service_is_enabled(unit, user),
@@ -175,8 +178,8 @@ fn restore_profile_services(states: &[ServiceState]) -> Result<(), String> {
     if errors.is_empty() { Ok(()) } else { Err(errors.join("; ")) }
 }
 
-fn activate_profile_services(profile: &Profile) -> Result<(), String> {
-    for (unit, user) in profile_service_units(profile) {
+fn activate_profile_services(profile: &Profile, package_scope: &[String]) -> Result<(), String> {
+    for (unit, user) in profile_service_units(profile, package_scope) {
         set_service_state(unit, user, "enable", true)
             .map_err(|error| format!("Could not enable {}: {error}", unit))?;
     }
@@ -859,7 +862,7 @@ fn operate(action: &str, id: usize, token: &str) -> String {
         args.push("--noconfirm");
         args.extend(targets.iter().map(String::as_str));
         let service_states = if action == "remove" {
-            snapshot_profile_services(profile)
+            snapshot_profile_services(profile, &targets)
         } else {
             Vec::new()
         };
@@ -886,7 +889,7 @@ fn operate(action: &str, id: usize, token: &str) -> String {
         }
 
         if action == "install" {
-            if let Err(error) = activate_profile_services(profile) {
+            if let Err(error) = activate_profile_services(profile, &targets) {
                 return result(false, &format!("Packages were installed and verified, but one or more profile services could not be activated: {error}"));
             }
         }
