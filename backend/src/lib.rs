@@ -894,8 +894,10 @@ fn operate(action:&str,id:usize)->String {
             }
             // Never remove packages still required by another declared profile.
             // Use -R rather than -Rns so unrelated optional dependencies are not cascaded away.
+            let mut shared_packages=Vec::new();
             packages.retain(|package|{
-                !PROFILES.iter().enumerate().any(|(other_id,other)|other_id!=id&&other.packages.contains(&package.as_str())&&other.packages.iter().any(|required|*required!=package.as_str()&&installed.contains(*required)))
+                let shared=PROFILES.iter().enumerate().any(|(other_id,other)|other_id!=id&&other.packages.contains(&package.as_str())&&other.packages.iter().any(|required|*required!=package.as_str()&&installed.contains(*required)));
+                if shared{shared_packages.push(package.clone());false}else{true}
             });
             let driver_package_removed=profile_primary_package(profile).map(|driver|packages.iter().any(|package|package.as_str()==driver)).unwrap_or(false);
             if !packages.is_empty(){
@@ -914,8 +916,20 @@ fn operate(action:&str,id:usize)->String {
                     if nvidia_prime_is_managed(){clear_nvidia_prime_managed();}
                 }
             }
-            let removed_profile_packages:Vec<String>=packages.iter().filter(|package|profile.packages.contains(&package.as_str())).cloned().collect();
-            if let Err(error)=remove_profile_owned_packages(id,&removed_profile_packages){
+            let mut ownership_to_remove:Vec<String>=packages.iter().filter(|package|profile.packages.contains(&package.as_str())).cloned().collect();
+            let remaining=installed_packages();
+            for shared_package in &shared_packages{
+                let target=PROFILES.iter().enumerate().find_map(|(other_id,other)|{
+                    if other_id==id||!other.packages.contains(&shared_package.as_str()){return None;}
+                    let primary=profile_primary_package(other)?;
+                    let other_owned=profile_owned_packages(other_id);
+                    if other_owned.contains(primary)&&remaining.contains(primary){Some(other_id)}else{None}
+                });
+                if let Some(target_id)=target{
+                    if add_profile_owned_packages(target_id,&[shared_package.clone()]).is_ok(){ownership_to_remove.push(shared_package.clone());}
+                }
+            }
+            if let Err(error)=remove_profile_owned_packages(id,&ownership_to_remove){
                 return result(false,&format!("Packages were removed, but the profile ownership record could not be updated: {error}"));
             }
         }
