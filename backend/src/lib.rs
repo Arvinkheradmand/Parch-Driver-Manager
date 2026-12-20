@@ -606,7 +606,7 @@ fn operate(action:&str,id:usize)->String {
             }
         }
         if profile.category=="Bluetooth"{
-            let args=if action=="install"{["/usr/bin/systemctl","enable","--now","bluetooth.service"]}else{["/usr/bin/systemctl","disable","--now","bluetooth.service"]};
+            let args=if action=="remove"{["/usr/bin/systemctl","disable","--now","bluetooth.service"]}else{["/usr/bin/systemctl","enable","--now","bluetooth.service"]};
             if let Err(error)=privileged(&args,None){return result(false,&format!("Package operation completed, but Bluetooth service update failed: {error}"));}
         }
         return result(true,if action=="install"{"Driver profile installed. A reboot may be required."}else if action=="update"{"Installed driver packages were updated. A reboot may be required."}else{"Driver profile removed."});
