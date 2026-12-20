@@ -179,21 +179,21 @@ fn gpu_json_from(raw:&str)->String { let mut vendors=Vec::new();let mut models=V
 fn secure_boot_state()->Option<bool>{
     let secure_path=Path::new("/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c");
     let legacy_path=Path::new("/sys/firmware/efi/vars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c/data");
-    if let Ok(bytes)=fs::read(secure_path).or_else(|_|fs::read(legacy_path)){
+    if let Some(bytes)=host_read_bytes(secure_path.to_str().unwrap_or_default()).or_else(||host_read_bytes(legacy_path.to_str().unwrap_or_default())){
         if bytes.len()>=5{return Some(bytes[4]==1);}
         if let Some(value)=bytes.first(){return Some(*value==1);}
     }
-    if !Path::new("/sys/firmware/efi").exists(){Some(false)}else{None}
+    if !host_path_exists("/sys/firmware/efi"){Some(false)}else{None}
 }
 fn system_json_from(raw:&str)->String {
     let cpu=fs::read_to_string("/proc/cpuinfo").unwrap_or_default().lines().find_map(|line|line.strip_prefix("model name\t:").map(str::trim).map(str::to_owned)).unwrap_or_else(||"Unknown".into());
     let mem=fs::read_to_string("/proc/meminfo").unwrap_or_default().lines().find_map(|line|line.strip_prefix("MemTotal:").and_then(|v|v.split_whitespace().next()).and_then(|v|v.parse::<f64>().ok()).map(|v|format!("{:.1} GB",v/1024.0/1024.0))).unwrap_or_else(||"Unknown".into());
-    let host=fs::read_to_string("/etc/hostname").unwrap_or_else(|_|command_text("hostname",&[])).trim().to_owned();
+    let host_file=host_read_text("/etc/hostname");let host=if host_file.trim().is_empty(){command_text("hostname",&[])}else{host_file.trim().to_owned()};
     let vendor=fs::read_to_string("/sys/class/dmi/id/sys_vendor").unwrap_or_default().trim().to_owned();
     let model=fs::read_to_string("/sys/class/dmi/id/product_name").unwrap_or_default().trim().to_owned();
     let chassis_code=fs::read_to_string("/sys/class/dmi/id/chassis_type").unwrap_or_default();
     let chassis=match chassis_code.trim(){"3"|"4"|"5"|"6"|"7"=>"desktop","8"|"9"|"10"|"11"|"14"=>"laptop","30"|"31"|"32"=>"tablet",_=>"Unknown"};
-    let os_release=fs::read_to_string("/etc/os-release").unwrap_or_default();
+    let os_release=host_read_text("/etc/os-release");
     let os=os_release.lines().find_map(|line|line.strip_prefix("PRETTY_NAME=").map(|v|v.trim().trim_matches('"').to_owned())).unwrap_or_else(||"Unknown".into());
     let kernel=command_text("uname",&["-r"]);
     let architecture=std::env::consts::ARCH;
@@ -204,7 +204,7 @@ fn system_json_from(raw:&str)->String {
     for line in raw.lines(){let lower=line.to_ascii_lowercase();if lower.contains("vga compatible controller")||lower.contains("3d controller")||lower.contains("display controller"){if lower.contains("nvidia")||lower.contains("[10de:"){gpu_vendors.insert("nvidia");}else if lower.contains("intel")||lower.contains("[8086:"){gpu_vendors.insert("intel");}else if lower.contains("amd")||lower.contains("ati")||lower.contains("radeon")||lower.contains("advanced micro devices")||lower.contains("[1002:"){gpu_vendors.insert("amd");}}}
     let hybrid=gpu_vendors.len()>1;
     let secure=secure_boot_state().map(|v|v.to_string()).unwrap_or_else(||"null".into());
-    let kernel_build=!kernel.is_empty()&&Path::new("/usr/lib/modules").join(&kernel).join("build").exists();
+    let kernel_build=!kernel.is_empty()&&host_path_exists(&format!("/usr/lib/modules/{kernel}/build"));
     format!("{{\"cpu\":{},\"memory\":{},\"architecture\":{},\"hostname\":{},\"os\":{},\"kernel\":{},\"kernel_flavor\":{},\"session\":{},\"vendor\":{},\"model\":{},\"chassis\":{},\"secure_boot\":{},\"hybrid_graphics\":{},\"kernel_headers_available\":{}}}",
         quote(&cpu),quote(&mem),quote(architecture),quote(&host),quote(&os),quote(&kernel),quote(kernel_flavor),quote(&session),quote(&vendor),quote(&model),quote(&chassis),secure,hybrid,kernel_build)
 }
@@ -232,7 +232,7 @@ fn hybrid_graphics(raw:&str)->bool{
 fn kernel_release()->String{command_text("uname",&["-r"])}
 fn matching_kernel_headers()->Result<Vec<String>,String>{
     let kernel=kernel_release();
-    if !kernel.is_empty()&&Path::new("/usr/lib/modules").join(&kernel).join("build").exists(){return Ok(Vec::new());}
+    if !kernel.is_empty()&&host_path_exists(&format!("/usr/lib/modules/{kernel}/build")){return Ok(Vec::new());}
     let installed=installed_packages();
     let mappings=[("linux","linux-headers"),("linux-lts","linux-lts-headers"),("linux-zen","linux-zen-headers"),("linux-hardened","linux-hardened-headers"),("linux-cachyos","linux-cachyos-headers"),("linux-cachyos-lts","linux-cachyos-lts-headers"),("linux-cachyos-bore","linux-cachyos-bore-headers"),("linux-cachyos-server","linux-cachyos-server-headers"),("linux-cachyos-hardened","linux-cachyos-hardened-headers"),("linux-cachyos-rc","linux-cachyos-rc-headers"),("linux-parch","linux-parch-headers"),("linux-xanmod","linux-xanmod-headers")];
     let headers:Vec<String>=mappings.iter().filter(|(kernel_pkg,_)|installed.contains(*kernel_pkg)).map(|(_,header)|(*header).to_string()).collect();
@@ -247,7 +247,7 @@ fn rebuild_initramfs()->Result<(),String>{
 }
 fn configure_nvidia()->Result<(),String>{
     let path="/etc/modprobe.d/parch-dm-nvidia.conf";
-    let previous=fs::read_to_string(path).ok();
+    let previous=host_read_text_option(path);
     let content="# Managed by Parch Driver Manager.\nblacklist nouveau\noptions nouveau modeset=0\noptions nvidia_drm modeset=1\n";
     if let Err(error)=privileged(&["/usr/bin/tee",path],Some(content)){
         match previous{
@@ -265,7 +265,7 @@ fn configure_nvidia()->Result<(),String>{
         return Err(error);
     }
     let legacy_path="/etc/modprobe.d/blacklist-nouveau.conf";
-    if let Ok(legacy)=fs::read_to_string(legacy_path){
+    if let Some(legacy)=host_read_text_option(legacy_path){
         let active:Vec<&str>=legacy.lines().map(str::trim).filter(|line|!line.is_empty()&&!line.starts_with('#')).collect();
         if active.len()==2&&active.contains(&"blacklist nouveau")&&active.contains(&"options nouveau modeset=0"){
             privileged(&["/usr/bin/rm","-f",legacy_path],None)?;
@@ -280,9 +280,9 @@ fn configure_nvidia()->Result<(),String>{
 }
 fn remove_nvidia_configuration()->Result<(),String>{
     let app_path="/etc/modprobe.d/parch-dm-nvidia.conf";
-    let app_previous=fs::read_to_string(app_path).ok();
+    let app_previous=host_read_text_option(app_path);
     let legacy_path="/etc/modprobe.d/blacklist-nouveau.conf";
-    let legacy_previous=fs::read_to_string(legacy_path).ok();
+    let legacy_previous=host_read_text_option(legacy_path);
     let legacy_managed=legacy_previous.as_ref().map(|legacy|{
         let active:Vec<&str>=legacy.lines().map(str::trim).filter(|line|!line.is_empty()&&!line.starts_with('#')).collect();
         active.len()==2&&active.contains(&"blacklist nouveau")&&active.contains(&"options nouveau modeset=0")
@@ -310,13 +310,13 @@ fn nvidia_json_from(raw:&str)->String{
     let smi_text=if smi_ok{output_text(&smi)}else{String::new()};
     let smi_error=if smi_ok{String::new()}else{let value=String::from_utf8_lossy(&smi.stderr).trim().to_owned();if value.is_empty(){"nvidia-smi failed or timed out".into()}else{value}};
     let kernel=kernel_release();
-    let headers=!kernel.is_empty()&&Path::new("/usr/lib/modules").join(&kernel).join("build").exists();
-    let mode=fs::read_to_string("/sys/module/nvidia_drm/parameters/modeset").unwrap_or_default().trim().to_string();
+    let headers=!kernel.is_empty()&&host_path_exists(&format!("/usr/lib/modules/{kernel}/build"));
+    let mode=host_read_text("/sys/module/nvidia_drm/parameters/modeset").trim().to_string();
     let dkms=command_text("dkms",&["status"]);
     let modinfo=command_text("modinfo",&["nvidia"]);
     let secure=secure_boot_state().map(|v|v.to_string()).unwrap_or_else(||"null".into());
     format!("{{\"detected\":{},\"nvidia_smi_available\":{},\"nvidia_smi\":{},\"nvidia_smi_error\":{},\"nvidia_module_loaded\":{},\"nouveau_module_loaded\":{},\"nvidia_drm_module_loaded\":{},\"nvidia_drm_modeset\":{},\"kernel\":{},\"kernel_headers_available\":{},\"secure_boot\":{},\"dkms_status\":{},\"modinfo\":{},\"prime_run_available\":{}}}",
-        detected,smi_ok,quote(&smi_text),quote(&smi_error),Path::new("/sys/module/nvidia").exists(),Path::new("/sys/module/nouveau").exists(),Path::new("/sys/module/nvidia_drm").exists(),quote(&mode),quote(&kernel),headers,secure,quote(&dkms),quote(&modinfo),executable_exists("prime-run"))
+        detected,smi_ok,quote(&smi_text),quote(&smi_error),Path::new("/sys/module/nvidia").exists(),host_path_exists("/sys/module/nouveau"),host_path_exists("/sys/module/nvidia_drm"),quote(&mode),quote(&kernel),headers,secure,quote(&dkms),quote(&modinfo),executable_exists("prime-run"))
 }
 fn hardware_json()->String{hardware_json_from(&get_lspci())}
 fn gpu_json()->String{gpu_json_from(&get_lspci())}
@@ -364,7 +364,7 @@ fn profiles_json(category:&str)->String {
             let adapter_active=p.category=="Bluetooth"&&bluetooth_adapter;
             let is_installed=all_packages_installed||key_installed||(module_active&&!p.name.starts_with("NVIDIA"))||service_active||adapter_active;
             let module_disabled=if p.module.is_empty(){false}else{
-                fs::read_to_string("/etc/modprobe.d/parch-dm-blacklist.conf").unwrap_or_default().lines().any(|line|line.trim()==format!("blacklist {}",p.module))
+                host_read_text("/etc/modprobe.d/parch-dm-blacklist.conf").lines().any(|line|line.trim()==format!("blacklist {}",p.module))
             };
             format!("{{\"id\":{},\"category\":{},\"name\":{},\"description\":{},\"module\":{},\"packages\":[{}],\"installed\":{},\"module_disabled\":{}}}",
                 i,quote(p.category),quote(p.name),quote(p.description),quote(p.module),packages_json(p.packages),is_installed,module_disabled)
@@ -445,7 +445,7 @@ fn operate(action:&str,id:usize)->String {
                 if !nvidia_detected(&raw){return result(false,"No NVIDIA GPU was detected. Installation was stopped.");}
                 if secure_boot_state()!=Some(false){return result(false,"Secure Boot is enabled or could not be verified. Resolve module-signing requirements before installing NVIDIA kernel modules.");}
                 let running_kernel=kernel_release();
-                if profile.name.contains("(LTS)")&&(!running_kernel.contains("-lts")||!installed.contains("linux-lts")||!Path::new("/usr/lib/modules").join(&running_kernel).exists()){
+                if profile.name.contains("(LTS)")&&(!running_kernel.contains("-lts")||!installed.contains("linux-lts")||!host_path_exists(&format!("/usr/lib/modules/{running_kernel}"))){
                     return result(false,"This prebuilt driver requires the currently running linux-lts kernel to be installed. Boot linux-lts or choose a DKMS profile for your current kernel.");
                 }
                 if profile.name.contains("(Prebuilt)")&&(running_kernel.contains("-lts")||running_kernel.contains("-zen")||running_kernel.contains("-hardened")||running_kernel.contains("-cachyos")||running_kernel.contains("-parch")||!installed.contains("linux")||!Path::new("/usr/lib/modules").join(&running_kernel).exists()){
@@ -462,7 +462,7 @@ fn operate(action:&str,id:usize)->String {
             if profile.name.starts_with("NVIDIA"){
                 let kernel=kernel_release();
                 if profile.packages.iter().any(|p|p.contains("dkms")){
-                    if !Path::new("/usr/lib/modules").join(&kernel).join("build").exists(){
+                    if !host_path_exists(&format!("/usr/lib/modules/{kernel}/build")){
                         return result(false,&format!("Driver packages and matching headers were installed, but the running kernel {kernel} still has no build tree. Boot the matching kernel and run NVIDIA repair."));
                     }
                     if !executable_exists("dkms"){return result(false,"The DKMS profile was installed, but the dkms command is unavailable.");}
@@ -502,7 +502,7 @@ fn operate(action:&str,id:usize)->String {
         if profile.module.is_empty(){return result(false,"This profile has no kernel module");}
         if !profile.module.chars().all(|c|c.is_ascii_alphanumeric()||c=='_'||c=='-'){return result(false,"Invalid module name");}
         let path="/etc/modprobe.d/parch-dm-blacklist.conf";
-        let old=fs::read_to_string(path).unwrap_or_default();
+        let old=host_read_text(path);
         let line=format!("blacklist {}",profile.module);
         let next=if action=="disable"{
             if old.lines().any(|entry|entry.trim()==line){old.clone()}
@@ -519,7 +519,7 @@ fn operate(action:&str,id:usize)->String {
             let _=rebuild_initramfs();
             return result(false,&format!("Module blacklist was rolled back because initramfs regeneration failed: {error}"));
         }
-        if action=="disable"&&!Path::new("/sys/module").join(profile.module).exists(){
+        if action=="disable"&&!host_path_exists(&format!("/sys/module/{}",profile.module)){
             return result(true,"Kernel module blacklisted; it was not loaded, so no unload was needed.");
         }
         let args=if action=="disable"{vec!["/usr/bin/modprobe","-r",profile.module]}else{vec!["/usr/bin/modprobe",profile.module]};
@@ -537,7 +537,7 @@ fn nvidia_repair()->String{
     let kernel=kernel_release();
     if kernel.is_empty(){return result(false,"Unable to determine the running kernel version.");}
     let needs_dkms=installed.iter().any(|p|p.starts_with("nvidia-")&&p.ends_with("-dkms"));
-    if needs_dkms&&!Path::new("/usr/lib/modules").join(&kernel).join("build").exists(){
+    if needs_dkms&&!host_path_exists(&format!("/usr/lib/modules/{kernel}/build")){
         let headers=match matching_kernel_headers(){Ok(v)=>v,Err(e)=>return result(false,&e)};
         if let Err(e)=install_packages(&headers){return result(false,&format!("Unable to install matching kernel headers: {e}"));}
         if !Path::new("/usr/lib/modules").join(&kernel).join("build").exists(){
@@ -553,7 +553,7 @@ fn nvidia_repair()->String{
     if Path::new("/sys/module/nouveau").exists(){
         return result(true,"NVIDIA configuration and initramfs were updated. Nouveau is still loaded; reboot before checking NVIDIA.");
     }
-    let drm_mode=fs::read_to_string("/sys/module/nvidia_drm/parameters/modeset").unwrap_or_default();
+    let drm_mode=host_read_text("/sys/module/nvidia_drm/parameters/modeset");
     if Path::new("/sys/module/nvidia_drm").exists()&&!matches!(drm_mode.trim(),"Y"|"1"){
         return result(true,"NVIDIA modules are loaded, but DRM modeset is still disabled in this session. Reboot to apply the new setting.");
     }
