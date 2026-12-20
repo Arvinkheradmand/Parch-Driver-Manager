@@ -322,11 +322,11 @@ fn operate(action:&str,id:usize)->String {
                 if !nvidia_detected(&raw){return result(false,"No NVIDIA GPU was detected. Installation was stopped.");}
                 if secure_boot_state()!=Some(false){return result(false,"Secure Boot is enabled or could not be verified. Resolve module-signing requirements before installing NVIDIA kernel modules.");}
                 let running_kernel=kernel_release();
-                if profile.name.contains("(LTS)")&&!running_kernel.contains("-lts"){
-                    return result(false,"This prebuilt driver is for the linux-lts kernel. Boot linux-lts or choose a DKMS profile for your current kernel.");
+                if profile.name.contains("(LTS)")&&(!running_kernel.contains("-lts")||!installed.contains("linux-lts")||!Path::new("/usr/lib/modules").join(&running_kernel).exists()){
+                    return result(false,"This prebuilt driver requires the currently running linux-lts kernel to be installed. Boot linux-lts or choose a DKMS profile for your current kernel.");
                 }
-                if profile.name.contains("(Prebuilt)")&&(running_kernel.contains("-lts")||running_kernel.contains("-zen")||running_kernel.contains("-hardened")||running_kernel.contains("-cachyos")||running_kernel.contains("-parch")){
-                    return result(false,"This prebuilt driver is for the standard linux kernel. Choose a DKMS profile for the currently running kernel.");
+                if profile.name.contains("(Prebuilt)")&&(running_kernel.contains("-lts")||running_kernel.contains("-zen")||running_kernel.contains("-hardened")||running_kernel.contains("-cachyos")||running_kernel.contains("-parch")||!installed.contains("linux")||!Path::new("/usr/lib/modules").join(&running_kernel).exists()){
+                    return result(false,"This prebuilt driver requires the currently running standard linux kernel. Choose a DKMS profile for other kernel variants.");
                 }
                 if profile.packages.iter().any(|p|p.contains("dkms")){
                     match matching_kernel_headers(){Ok(headers)=>packages.extend(headers),Err(error)=>return result(false,&error)}
