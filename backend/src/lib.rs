@@ -603,14 +603,28 @@ fn operate(action:&str,id:usize)->String {
             else{packages.retain(|package|!installed.contains(package));}
             let newly_installed=if action=="install"{packages.clone()}else{Vec::new()};
             if let Err(error)=install_packages(&packages){return result(false,&error);}
-            if install_prime{let _=mark_nvidia_prime_managed();}
+            if install_prime{
+                if let Err(error)=mark_nvidia_prime_managed(){
+                    let rollback=rollback_new_packages(&newly_installed);
+                    let suffix=if rollback.is_ok(){" Newly installed packages were rolled back."}else{" WARNING: package rollback failed."};
+                    return result(false,&format!("Unable to record ownership of the PRIME helper: {error}.{suffix}"));
+                }
+            }
             if profile.name.starts_with("NVIDIA"){
                 let kernel=kernel_release();
                 if profile.packages.iter().any(|p|p.contains("dkms")){
                     if !host_path_exists(&format!("/usr/lib/modules/{kernel}/build")){
-                        return result(false,&format!("Driver packages and matching headers were installed, but the running kernel {kernel} still has no build tree. Boot the matching kernel and run NVIDIA repair."));
+                        let rollback=if action=="install"{rollback_new_packages(&newly_installed)}else{Ok(())};
+                        if install_prime{clear_nvidia_prime_managed();}
+                        let suffix=if action=="install"&&rollback.is_ok(){" Newly installed packages were rolled back."}else if action=="install"{" WARNING: package rollback failed."}else{" Existing packages were retained."};
+                        return result(false,&format!("The running kernel {kernel} has no build tree for DKMS.{suffix}"));
                     }
-                    if !executable_exists("dkms"){return result(false,"The DKMS profile was installed, but the dkms command is unavailable.");}
+                    if !executable_exists("dkms"){
+                        let rollback=if action=="install"{rollback_new_packages(&newly_installed)}else{Ok(())};
+                        if install_prime{clear_nvidia_prime_managed();}
+                        let suffix=if action=="install"&&rollback.is_ok(){" Newly installed packages were rolled back."}else if action=="install"{" WARNING: package rollback failed."}else{" Existing packages were retained."};
+                        return result(false,&format!("The DKMS command is unavailable.{suffix}"));
+                    }
                     if let Err(error)=privileged(&["/usr/bin/dkms","autoinstall","-k",&kernel],None){
                         let rollback=if action=="install"{rollback_new_packages(&newly_installed)}else{Ok(())};
                         if install_prime{clear_nvidia_prime_managed();}
