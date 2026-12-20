@@ -18,7 +18,7 @@
 
 namespace {
 constexpr const char* APP_ID = "com.parchlinux.DriverManager";
-struct Profile { guint id{}; std::string category, name, description, module, packages, source, aur_package; bool installed{}, module_disabled{}; };
+struct Profile { guint id{}; guint removable_count{}; std::string category, name, description, module, packages, source, aur_package; bool installed{}, module_disabled{}; };
 struct PackageTask { std::function<char*()> work; std::string prefix; bool refresh{}; };
 struct AppState {
     GtkApplication* app{};
@@ -643,7 +643,7 @@ void add_info_row(GtkWidget* group,const char* title,const std::string& value) {
 }
 std::vector<Profile> load_profiles_from(JsonArray* arr) {
     std::vector<Profile> out;if(!arr)return out;
-    for(guint i=0;i<json_array_get_length(arr);++i){JsonObject* o=json_array_get_object_element(arr,i);Profile p;p.id=static_cast<guint>(json_object_get_int_member(o,"id"));p.category=member(o,"category");p.name=member(o,"name");p.description=member(o,"description");p.module=member(o,"module","");p.source=member(o,"source","official");p.aur_package=member(o,"aur_package","");p.installed=json_object_get_boolean_member(o,"installed");p.module_disabled=json_object_get_boolean_member(o,"module_disabled");if(json_object_has_member(o,"packages")){JsonArray* a=json_object_get_array_member(o,"packages");for(guint j=0;j<json_array_get_length(a);++j){if(j)p.packages+=" ";p.packages+=json_array_get_string_element(a,j);}}out.push_back(std::move(p));}return out;
+    for(guint i=0;i<json_array_get_length(arr);++i){JsonObject* o=json_array_get_object_element(arr,i);Profile p;p.id=static_cast<guint>(json_object_get_int_member(o,"id"));p.removable_count=static_cast<guint>(json_object_get_int_member(o,"removable_count"));p.category=member(o,"category");p.name=member(o,"name");p.description=member(o,"description");p.module=member(o,"module","");p.source=member(o,"source","official");p.aur_package=member(o,"aur_package","");p.installed=json_object_get_boolean_member(o,"installed");p.module_disabled=json_object_get_boolean_member(o,"module_disabled");if(json_object_has_member(o,"packages")){JsonArray* a=json_object_get_array_member(o,"packages");for(guint j=0;j<json_array_get_length(a);++j){if(j)p.packages+=" ";p.packages+=json_array_get_string_element(a,j);}}out.push_back(std::move(p));}return out;
 }
 bool device_has_category(JsonObject* device,const std::string& category) {
     if(member(device,"category","")==category) return true;
@@ -741,6 +741,8 @@ void profile_page(const char* category,const char* title,const char* description
                 GtkWidget* remove=gtk_button_new_with_label(_("Remove"));
                 gtk_widget_add_css_class(remove,"destructive-action");
                 gtk_widget_add_css_class(remove,"pill");
+                gtk_widget_set_sensitive(remove,profile.removable_count>0);
+                if(profile.removable_count==0) gtk_widget_set_tooltip_text(remove,_("All packages are shared with other installed profiles."));
                 g_signal_connect_data(remove,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){
                     auto* selected=static_cast<Profile*>(data);
                     const char* warning=selected->category=="Network"?_("This will stop related network services and remove the selected packages. Your network connection may be interrupted."):
