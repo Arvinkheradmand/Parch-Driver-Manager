@@ -290,7 +290,7 @@ fn gpu_json_from(raw: &str, devices_json: &str) -> String {
             vendors.push(vendor);
         }
         let name = line.split_once(": ").map(|value| value.1.split('[').next().unwrap_or("").trim()).unwrap_or("");
-        if !name.is_empty() && !models.iter().any(|model| model == name) {
+        if !name.is_empty() && !models.iter().any(|model| model.as_str() == name) {
             models.push(name.to_owned());
         }
     }
