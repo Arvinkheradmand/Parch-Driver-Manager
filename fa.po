@@ -644,3 +644,54 @@ msgstr "ماژول اختصاصی از پیش ساخته‌شده انویدیا
 
 msgid "Unable to start hardware discovery."
 msgstr "شروع شناسایی سخت‌افزار ممکن نشد."
+
+msgid "No NVIDIA GPU was detected."
+msgstr "هیچ کارت گرافیک انویدیایی شناسایی نشد."
+
+msgid "Secure Boot is enabled or could not be verified. Resolve module-signing requirements before installing NVIDIA kernel modules."
+msgstr "Secure Boot فعال است یا وضعیت آن قابل بررسی نیست. پیش از نصب ماژول‌های کرنل انویدیا، مشکل امضای ماژول را برطرف کنید."
+
+msgid "Secure Boot is enabled or could not be verified. Resolve module-signing requirements before repairing NVIDIA."
+msgstr "Secure Boot فعال است یا وضعیت آن قابل بررسی نیست. پیش از تعمیر درایور انویدیا، مشکل امضای ماژول را برطرف کنید."
+
+msgid "No NVIDIA driver package was found. Install a supported NVIDIA profile first."
+msgstr "هیچ بسته‌ای از درایور انویدیا پیدا نشد. ابتدا یکی از پروفایل‌های پشتیبانی‌شده را نصب کنید."
+
+msgid "Unable to determine the running kernel version."
+msgstr "نسخه کرنل در حال اجرا قابل تشخیص نیست."
+
+msgid "Driver profile installed. A reboot may be required."
+msgstr "پروفایل درایور نصب شد. ممکن است راه‌اندازی مجدد لازم باشد."
+
+msgid "Driver profile removed."
+msgstr "پروفایل درایور حذف شد."
+
+msgid "NVIDIA configuration and initramfs were updated. Nouveau is still loaded; reboot before checking NVIDIA."
+msgstr "تنظیمات انویدیا و initramfs به‌روزرسانی شدند. ماژول Nouveau هنوز فعال است؛ پیش از بررسی انویدیا سیستم را راه‌اندازی مجدد کنید."
+
+msgid "NVIDIA modules were rebuilt, the initramfs was updated, and nvidia-smi responded. Reboot if the desktop still uses the previous graphics stack."
+msgstr "ماژول‌های انویدیا دوباره ساخته شدند، initramfs به‌روزرسانی شد و nvidia-smi پاسخ داد. اگر محیط دسکتاپ هنوز از پشته گرافیکی قبلی استفاده می‌کند، سیستم را راه‌اندازی مجدد کنید."
+
+msgid "The installed NVIDIA branch requires DKMS, but the dkms command is unavailable."
+msgstr "شاخه نصب‌شده درایور انویدیا به DKMS نیاز دارد، اما فرمان dkms در دسترس نیست."
+
+msgid "This prebuilt driver requires the currently running standard linux kernel. Choose a DKMS profile for other kernel variants."
+msgstr "این درایور از پیش ساخته‌شده به کرنل استاندارد linux در حال اجرا نیاز دارد. برای نسخه‌های دیگر کرنل، پروفایل DKMS را انتخاب کنید."
+
+msgid "This prebuilt driver requires the currently running linux-lts kernel to be installed. Boot linux-lts or choose a DKMS profile for your current kernel."
+msgstr "این درایور از پیش ساخته‌شده به کرنل linux-lts در حال اجرا نیاز دارد. وارد linux-lts شوید یا برای کرنل فعلی پروفایل DKMS را انتخاب کنید."
+
+msgid "No packages to restore"
+msgstr "بسته‌ای برای بازیابی وجود ندارد."
+
+msgid "Backup restored"
+msgstr "نسخه پشتیبان بازیابی شد."
+
+msgid "Backup deleted"
+msgstr "نسخه پشتیبان حذف شد."
+
+msgid "Kernel module state updated."
+msgstr "وضعیت ماژول کرنل به‌روزرسانی شد."
+
+msgid "Kernel module blacklisted; it was not loaded, so no unload was needed."
+msgstr "ماژول کرنل در فهرست مسدودسازی قرار گرفت؛ چون بارگذاری نشده بود، نیازی به خارج‌کردن آن نبود."
