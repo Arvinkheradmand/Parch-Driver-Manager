@@ -102,7 +102,7 @@ jobs:
           cargo test --manifest-path backend/Cargo.toml --offline --all-targets
           useradd --create-home builder
           mkdir -p /tmp/pdm-build/srcdest /workspace/packages
-          chown builder:builder /tmp/pdm-build /workspace/packages
+          chown -R builder:builder /tmp/pdm-build /workspace/packages
           runuser -u builder -- env BUILDDIR=/tmp/pdm-build SRCDEST=/tmp/pdm-build/srcdest PKGDEST=/workspace/packages makepkg --printsrcinfo > /tmp/pdm-srcinfo
           grep -q 'pkgname = parch-driver-manager' /tmp/pdm-srcinfo
           cmake -S . -B build-arch -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
