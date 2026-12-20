@@ -7,12 +7,25 @@ use std::{
     process::{Command, Output, Stdio},
     ptr,
     time::{SystemTime, UNIX_EPOCH},
+    sync::Mutex,
+    hash::{Hash, Hasher},
+    collections::hash_map::DefaultHasher,
 };
 
 mod database;
 mod hardware;
 
 const BACKUP_PREFIX: &str = "parch-driver-backup-";
+struct PendingPlan {
+    action: String,
+    id: usize,
+    targets: Vec<String>,
+    resolved: Vec<String>,
+    token: String,
+    created_at: u64,
+}
+static PENDING_PLAN: Mutex<Option<PendingPlan>> = Mutex::new(None);
+
 
 #[derive(Clone)]
 struct Profile { name: &'static str, description: &'static str, category: &'static str, packages: &'static [&'static str], module: &'static str }
@@ -146,28 +159,225 @@ fn privileged(args:&[&str],input:Option<&str>)->Result<String,String>{
     let out=child.wait_with_output().map_err(|e|e.to_string())?;if out.status.success(){Ok(output_text(&out))}else{Err({let message=String::from_utf8_lossy(&out.stderr).trim().to_string();if message.is_empty(){"Authentication cancelled or command failed".into()}else{message}})}
 }
 fn result(ok:bool,message:&str)->String{format!("{{\"ok\":{},\"message\":{}}}",ok,quote(message))}
-fn operate(action:&str,id:usize)->String {
-    let Some(p)=PROFILES.get(id) else{return result(false,"Unknown driver profile")};
-    let installed=installed_packages();let pkgs:Vec<&str>=p.packages.iter().copied().filter(|x|installed.contains(*x)==(action=="remove")).collect();
-    if action=="install"||action=="remove"{
-        if !pkgs.is_empty(){let mut args=vec!["/usr/bin/pacman",if action=="install"{"-S"}else{"-Rns"},"--noconfirm"];if action=="install"{args.push("--needed");}args.extend(pkgs.iter().copied());if let Err(e)=privileged(&args,None){return result(false,&e);}}
-        if p.name.starts_with("NVIDIA")&&action=="remove"{let _=privileged(&["/usr/bin/rm","-f","/etc/modprobe.d/blacklist-nouveau.conf"],None);let _=privileged(&["/usr/bin/mkinitcpio","-P"],None);}
-        if p.name.starts_with("NVIDIA")&&action=="install"{if let Err(e)=privileged(&["/usr/bin/tee","/etc/modprobe.d/blacklist-nouveau.conf"],Some("blacklist nouveau\noptions nouveau modeset=0\n")){return result(false,&e)}if let Err(e)=privileged(&["/usr/bin/mkinitcpio","-P"],None){return result(false,&e)}}
-        if p.category=="Bluetooth"{let args=if action=="install"{["/usr/bin/systemctl","enable","--now","bluetooth.service"]}else{["/usr/bin/systemctl","disable","--now","bluetooth.service"]};let _=privileged(&args,None);}
-        return result(true,if action=="install"{"Driver profile installed"}else{"Driver profile removed"});
-    }
-    if action=="enable"||action=="disable"{
-        if p.module.is_empty(){return result(false,"This profile has no kernel module")};
-        if !p.module.chars().all(|c|c.is_ascii_alphanumeric()||c=='_'||c=='-'){return result(false,"Invalid module name")};
-        let path="/etc/modprobe.d/parch-dm-blacklist.conf";let old=fs::read_to_string(path).unwrap_or_default();let line=format!("blacklist {}",p.module);
-        let next=if action=="disable"{if old.lines().any(|x|x.trim()==line){old}else{format!("{}{}{}\n",old,if old.is_empty()||old.ends_with('\n'){""}else{"\n"},line)}}else{old.lines().filter(|x|x.trim()!=line).collect::<Vec<_>>().join("\n")};
-        if let Err(e)=privileged(&["/usr/bin/tee",path],Some(&next)){return result(false,&e)};
-        if action=="disable"&&!command_text("lsmod",&[]).lines().any(|l|l.starts_with(&format!("{} ",p.module))){return result(true,"Kernel module blacklisted")}
-        let cmd="/usr/bin/modprobe";let args=if action=="disable"{vec![cmd,"-r",p.module]}else{vec![cmd,p.module]};
-        return match privileged(&args,None){Ok(_)=>result(true,"Kernel module state updated"),Err(e)=>result(false,&e)};
-    }
-    result(false,"Unsupported operation")
+fn valid_package_name(value: &str) -> bool {
+    !value.is_empty() && value.chars().all(|c| c.is_ascii_alphanumeric() || "@._+-".contains(c))
 }
+
+fn resolve_package_plan(action: &str, profile: &Profile) -> Result<(Vec<String>, Vec<String>), String> {
+    let installed = installed_packages();
+    if action == "install" {
+        for package in profile.packages {
+            if !valid_package_name(package) {
+                return Err(format!("Invalid package name in profile: {package}"));
+            }
+            let info = host_command("pacman", &["-Si", package]);
+            if !info.status.success() {
+                return Err(format!(
+                    "Package {package} is not available in the configured official pacman repositories. AUR packages are not built or installed automatically."
+                ));
+            }
+        }
+        let mut args = vec!["-Sp", "--needed", "--print-format", "%n"];
+        args.extend(profile.packages.iter().copied());
+        let output = host_command("pacman", &args);
+        if !output.status.success() {
+            let error = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+            return Err(if error.is_empty() { "pacman could not resolve the installation plan".into() } else { error });
+        }
+        let mut resolved = String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .map(str::trim)
+            .filter(|line| valid_package_name(line))
+            .map(str::to_owned)
+            .collect::<Vec<_>>();
+        resolved.sort();
+        resolved.dedup();
+        if resolved.is_empty() {
+            return Err("The package manager returned an empty installation plan".into());
+        }
+        let targets = profile.packages.iter().map(|value| (*value).to_owned()).collect();
+        Ok((targets, resolved))
+    } else if action == "remove" {
+        let targets = profile.packages.iter()
+            .filter(|package| installed.contains(**package))
+            .map(|package| (*package).to_owned())
+            .collect::<Vec<_>>();
+        if targets.is_empty() {
+            return Err("None of this profile's packages are installed".into());
+        }
+        // Removal deliberately avoids -s/-ss: dependencies are never cascaded away.
+        Ok((targets.clone(), targets))
+    } else {
+        Ok((Vec::new(), Vec::new()))
+    }
+}
+
+fn operation_plan(action: &str, id: usize) -> String {
+    let Some(profile) = PROFILES.get(id) else {
+        return format!("{{\"ok\":false,\"message\":{}}}", quote("Unknown driver profile"));
+    };
+    if !matches!(action, "install" | "remove" | "enable" | "disable") {
+        return format!("{{\"ok\":false,\"message\":{}}}", quote("Unsupported operation"));
+    }
+    if matches!(action, "enable" | "disable") && profile.module.is_empty() {
+        return format!("{{\"ok\":false,\"message\":{}}}", quote("This profile has no kernel module"));
+    }
+    if !profile.module.is_empty() && !profile.module.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
+        return format!("{{\"ok\":false,\"message\":{}}}", quote("Invalid module name"));
+    }
+
+    let (targets, resolved) = match resolve_package_plan(action, profile) {
+        Ok(value) => value,
+        Err(error) => return format!("{{\"ok\":false,\"message\":{}}}", quote(&error)),
+    };
+    let current = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+    let mut hasher = DefaultHasher::new();
+    action.hash(&mut hasher);
+    id.hash(&mut hasher);
+    targets.hash(&mut hasher);
+    resolved.hash(&mut hasher);
+    current.hash(&mut hasher);
+    let token = format!("{:016x}", hasher.finish());
+
+    let plan = PendingPlan {
+        action: action.to_owned(),
+        id,
+        targets: targets.clone(),
+        resolved: resolved.clone(),
+        token: token.clone(),
+        created_at: current,
+    };
+    if let Ok(mut pending) = PENDING_PLAN.lock() {
+        *pending = Some(plan);
+    } else {
+        return format!("{{\"ok\":false,\"message\":{}}}", quote("Unable to lock the operation planner"));
+    }
+
+    let summary = if action == "install" {
+        format!("Packages to be installed after dependency resolution:\n{}", resolved.join("\n"))
+    } else if action == "remove" {
+        format!("Only these explicitly selected packages will be removed. Dependencies will be kept:\n{}", targets.join("\n"))
+    } else if action == "disable" {
+        format!("Kernel module {} will be unloaded and added to the application's managed blacklist file.", profile.module)
+    } else {
+        format!("Kernel module {} will be removed from the application's managed blacklist file and loaded.", profile.module)
+    };
+    format!(
+        "{{\"ok\":true,\"token\":{},\"message\":{},\"packages\":[{}]}}",
+        quote(&token), quote(&summary), resolved.iter().map(|package| quote(package)).collect::<Vec<_>>().join(",")
+    )
+}
+
+fn operate(action: &str, id: usize, token: &str) -> String {
+    let plan = match PENDING_PLAN.lock() {
+        Ok(mut pending) => match pending.take() {
+            Some(plan) if plan.token == token && plan.action == action && plan.id == id => plan,
+            _ => return result(false, "The operation plan is missing or expired. Review the package plan again."),
+        },
+        Err(_) => return result(false, "Unable to lock the operation planner"),
+    };
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+    if now.saturating_sub(plan.created_at) > 300 {
+        return result(false, "The operation plan expired. Review it again before continuing.");
+    }
+    let Some(profile) = PROFILES.get(id) else {
+        return result(false, "Unknown driver profile");
+    };
+
+    let (targets, resolved) = match resolve_package_plan(action, profile) {
+        Ok(value) => value,
+        Err(error) => return result(false, &error),
+    };
+    if targets != plan.targets || resolved != plan.resolved {
+        return result(false, "The package transaction changed after review. Nothing was changed; review the new plan.");
+    }
+
+    if action == "install" || action == "remove" {
+        let mut args = vec![
+            "/usr/bin/pacman",
+            if action == "install" { "-S" } else { "-R" },
+        ];
+        if action == "install" {
+            args.push("--needed");
+        }
+        args.push("--noconfirm");
+        args.extend(targets.iter().map(String::as_str));
+        if let Err(error) = privileged(&args, None) {
+            return result(false, &error);
+        }
+
+        let after = installed_packages();
+        if action == "install" && !targets.iter().all(|package| after.contains(package)) {
+            return result(false, "pacman returned success, but package verification failed. Check the package manager log.");
+        }
+        if action == "remove" && targets.iter().any(|package| after.contains(package)) {
+            return result(false, "Some selected packages are still installed; removal could not be verified.");
+        }
+
+        if profile.category == "Bluetooth" && action == "install" {
+            if let Err(error) = privileged(&["/usr/bin/systemctl", "enable", "--now", "bluetooth.service"], None) {
+                return result(false, &format!("Packages were installed, but enabling bluetooth.service failed: {error}"));
+            }
+        }
+        if profile.category == "Bluetooth" && action == "remove" {
+            if let Err(error) = privileged(&["/usr/bin/systemctl", "disable", "--now", "bluetooth.service"], None) {
+                return result(false, &format!("Packages were removed, but disabling bluetooth.service failed: {error}"));
+            }
+        }
+        return result(true, if action == "install" {
+            "Package transaction completed and installed packages were verified"
+        } else {
+            "Selected packages were removed and the result was verified"
+        });
+    }
+
+    if action == "enable" || action == "disable" {
+        let path = "/etc/modprobe.d/parch-driver-manager.conf";
+        let old = host_file_text(path);
+        let line = format!("blacklist {}", profile.module);
+        let next = if action == "disable" {
+            if old.lines().any(|value| value.trim() == line) {
+                old.clone()
+            } else {
+                format!("{}{}{}\n", old, if old.is_empty() || old.ends_with('\n') { "" } else { "\n" }, line)
+            }
+        } else {
+            old.lines().filter(|value| value.trim() != line).collect::<Vec<_>>().join("\n")
+        };
+
+        if action == "disable" {
+            let loaded = command_text("lsmod", &[]).lines()
+                .any(|value| value.split_whitespace().next() == Some(profile.module));
+            if loaded {
+                if let Err(error) = privileged(&["/usr/bin/modprobe", "-r", profile.module], None) {
+                    return result(false, &format!("The module is in use and could not be unloaded; no blacklist was written: {error}"));
+                }
+            }
+            if let Err(error) = privileged(&["/usr/bin/tee", path], Some(&next)) {
+                if loaded {
+                    let _ = privileged(&["/usr/bin/modprobe", profile.module], None);
+                }
+                return result(false, &error);
+            }
+            return result(true, "Kernel module is blacklisted; a reboot may be required for all devices to switch drivers");
+        }
+
+        if let Err(error) = privileged(&["/usr/bin/tee", path], Some(&next)) {
+            return result(false, &error);
+        }
+        if let Err(error) = privileged(&["/usr/bin/modprobe", profile.module], None) {
+            let rollback = privileged(&["/usr/bin/tee", path], Some(&old));
+            return result(false, &match rollback {
+                Ok(_) => format!("Module load failed; the previous blacklist configuration was restored: {error}"),
+                Err(rollback_error) => format!("Module load failed: {error}. Restoring the previous blacklist also failed: {rollback_error}"),
+            });
+        }
+        return result(true, "Kernel module loaded and blacklist state updated");
+    }
+
+    result(false, "Unsupported operation")
+}
+
 fn backup_dir()->PathBuf{std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(||PathBuf::from("/tmp")).join("ParchDriverBackups")}
 fn backup_create()->String{
     let dir=backup_dir();
@@ -222,7 +432,8 @@ unsafe fn arg<'a>(p:*const c_char)->&'a str{if p.is_null(){""}else{CStr::from_pt
 #[no_mangle] pub extern "C" fn pdm_snapshot_json()->*mut c_char{c_string(snapshot())}
 #[no_mangle] pub extern "C" fn pdm_database_update_json(force:u8)->*mut c_char{c_string(database::refresh_json(force!=0))}
 #[no_mangle] pub unsafe extern "C" fn pdm_profiles_json(category:*const c_char)->*mut c_char{c_string(profiles_json(arg(category)))}
-#[no_mangle] pub unsafe extern "C" fn pdm_operation_json(action:*const c_char,id:u32)->*mut c_char{c_string(operate(arg(action),id as usize))}
+#[no_mangle] pub unsafe extern "C" fn pdm_operation_plan_json(action:*const c_char,id:u32)->*mut c_char{c_string(operation_plan(arg(action),id as usize))}
+#[no_mangle] pub unsafe extern "C" fn pdm_operation_commit_json(action:*const c_char,id:u32,token:*const c_char)->*mut c_char{c_string(operate(arg(action),id as usize,arg(token)))}
 #[no_mangle] pub extern "C" fn pdm_backup_create_json()->*mut c_char{c_string(backup_create())}
 #[no_mangle] pub extern "C" fn pdm_backup_list_json()->*mut c_char{c_string(backup_list())}
 #[no_mangle] pub unsafe extern "C" fn pdm_backup_action_json(action:*const c_char,path:*const c_char)->*mut c_char{c_string(backup_action(arg(action),arg(path)))}
