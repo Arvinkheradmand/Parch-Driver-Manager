@@ -104,7 +104,7 @@ fn profiles_json(category:&str)->String {
     let rows:Vec<String>=PROFILES.iter().enumerate()
         .filter(|(_,p)|(category=="ALL" || p.category==category) && (p.category!="GPU" || (p.name.starts_with("NVIDIA")&&raw.contains("nvidia")) || (p.name.starts_with("AMD")&&(raw.contains("amd")||raw.contains("ati")||raw.contains("[1002:"))) || (p.name.starts_with("Intel")&&(raw.contains("intel")||raw.contains("[8086:")))))
         .map(|(i,p)|{
-            let package_installed=p.packages.iter().any(|pkg|installed.contains(*pkg));
+            let all_packages_installed=p.packages.iter().all(|pkg|installed.contains(*pkg));
             let key_installed=if p.category=="Bluetooth" {
                 ["parch-bluetooth","bluez","bluez-utils","bluedevil","blueman"].iter().any(|x|installed.contains(*x))
             } else if p.category=="Network" {
@@ -115,14 +115,14 @@ fn profiles_json(category:&str)->String {
                 ["xf86-video-amdgpu","vulkan-radeon","mesa"].iter().any(|x|installed.contains(*x))
             } else if p.name.starts_with("Intel") {
                 ["xf86-video-intel","vulkan-intel","mesa"].iter().any(|x|installed.contains(*x))
-            } else { package_installed };
+            } else { false };
             let module_active=!p.module.is_empty() && (
                 modules.lines().any(|line|line.split_whitespace().next()==Some(p.module))
                 || raw.contains(format!("kernel driver in use: {}",p.module).as_str())
             );
             let service_active=(p.category=="Network"&&network_active)||(p.category=="Bluetooth"&&bluetooth_active);
             let adapter_active=p.category=="Bluetooth"&&bluetooth_adapter;
-            let is_installed=package_installed||key_installed||module_active||service_active||adapter_active;
+            let is_installed=all_packages_installed||key_installed||module_active||service_active||adapter_active;
             let module_disabled=if p.module.is_empty(){false}else{
                 fs::read_to_string("/etc/modprobe.d/parch-dm-blacklist.conf").unwrap_or_default().lines().any(|line|line.trim()==format!("blacklist {}",p.module))
             };
