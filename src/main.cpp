@@ -513,8 +513,9 @@ void render_all(JsonNode* snapshot,const std::string& selected){
         if(devices)for(guint i=0;i<json_array_get_length(devices);++i){
             JsonObject* device=json_array_get_object_element(devices,i);
             const std::string category=member(device,"category","");
-            if(category=="Network")++networks;
-            if(category=="Bluetooth"&&(member(device,"service_active","")=="true"||member(device,"driver","")!=""))bluetooth_active=true;
+            const std::string function_category=member(device,"function_category","");
+            if(category=="Network"||function_category=="Network")++networks;
+            if((category=="Bluetooth"||function_category=="Bluetooth")&&(member(device,"service_active","")=="true"||member(device,"driver","")!=""))bluetooth_active=true;
         }
         state.sidebar_subtitles[1]=std::to_string(networks)+" "+_("device(s)");
         state.sidebar_subtitles[2]="PipeWire / ALSA";
