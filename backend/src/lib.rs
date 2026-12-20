@@ -180,8 +180,8 @@ fn firmware_package_candidates(name: &str) -> Vec<String> {
             packages.extend(output_text(&output).lines()
                 .map(str::trim)
                 .filter(|line| !line.is_empty())
-                .map(|line| line.split_whitespace().next().unwrap_or("").to_owned())
-                .filter(|package| valid_package_name(package.split('/').last().unwrap_or(package))));
+                .map(|line| line.split_whitespace().next().unwrap_or("").split('/').last().unwrap_or("").to_owned())
+                .filter(|package| valid_package_name(package));
         }
     }
     packages.sort();
@@ -389,6 +389,92 @@ fn resolve_package_plan(action: &str, profile: &Profile) -> Result<(Vec<String>,
     } else {
         Ok((Vec::new(), Vec::new()))
     }
+}
+
+fn resolve_single_package_plan(package: &str) -> Result<(Vec<String>, Vec<String>), String> {
+    if !valid_package_name(package) {
+        return Err("Invalid package name".into());
+    }
+    let info = host_command("pacman", &["-Si", package]);
+    if !info.status.success() {
+        return Err(format!("Package {package} is not available in the configured official repositories. AUR packages are not installed automatically."));
+    }
+    let output = host_command("pacman", &["-Sp", "--needed", "--print-format", "%n", package]);
+    if !output.status.success() {
+        let error = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        return Err(if error.is_empty() { "pacman could not resolve the package installation plan".into() } else { error });
+    }
+    let mut resolved = String::from_utf8_lossy(&output.stdout).lines()
+        .map(str::trim).filter(|line| valid_package_name(line)).map(str::to_owned)
+        .collect::<Vec<_>>();
+    resolved.sort();
+    resolved.dedup();
+    if resolved.is_empty() {
+        return Err("The package manager returned an empty installation plan".into());
+    }
+    Ok((vec![package.to_owned()], resolved))
+}
+
+fn package_plan(package: &str) -> String {
+    let (targets, resolved) = match resolve_single_package_plan(package) {
+        Ok(value) => value,
+        Err(error) => return format!("{{\"ok\":false,\"message\":{}}}", quote(&error)),
+    };
+    let current = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+    let mut hasher = DefaultHasher::new();
+    "package".hash(&mut hasher);
+    package.hash(&mut hasher);
+    targets.hash(&mut hasher);
+    resolved.hash(&mut hasher);
+    current.hash(&mut hasher);
+    let token = format!("{:016x}", hasher.finish());
+    let plan = PendingPlan {
+        action: "package".to_owned(),
+        id: 0,
+        targets,
+        resolved: resolved.clone(),
+        token: token.clone(),
+        created_at: current,
+    };
+    if let Ok(mut pending) = PENDING_PLAN.lock() {
+        *pending = Some(plan);
+    } else {
+        return format!("{{\"ok\":false,\"message\":{}}}", quote("Unable to lock the package planner"));
+    }
+    format!(
+        "{{\"ok\":true,\"token\":{},\"message\":{},\"packages\":[{}]}}",
+        quote(&token), quote(&format!("Package transaction for {package}")),
+        resolved.iter().map(|name| quote(name)).collect::<Vec<_>>().join(",")
+    )
+}
+
+fn package_commit(package: &str, token: &str) -> String {
+    let plan = match PENDING_PLAN.lock() {
+        Ok(mut pending) => match pending.take() {
+            Some(plan) if plan.token == token && plan.action == "package" && plan.id == 0 => plan,
+            _ => return result(false, "The package plan is missing or expired. Review it again."),
+        },
+        Err(_) => return result(false, "Unable to lock the package planner"),
+    };
+    let current = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+    if current.saturating_sub(plan.created_at) > 300 {
+        return result(false, "The package plan expired. Review it again before continuing.");
+    }
+    let (targets, resolved) = match resolve_single_package_plan(package) {
+        Ok(value) => value,
+        Err(error) => return result(false, &error),
+    };
+    if targets != plan.targets || resolved != plan.resolved {
+        return result(false, "The package transaction changed after review. Nothing was changed; review the new plan.");
+    }
+    let args = ["/usr/bin/pacman", "-S", "--needed", "--noconfirm", package];
+    if let Err(error) = privileged(&args, None) {
+        return result(false, &error);
+    }
+    if !installed_packages().contains(package) {
+        return result(false, "pacman returned success, but the requested package could not be verified");
+    }
+    result(true, &format!("Installed and verified {package}"))
 }
 
 fn operation_plan(action: &str, id: usize) -> String {
@@ -803,6 +889,8 @@ unsafe fn arg<'a>(p:*const c_char)->&'a str{if p.is_null(){""}else{CStr::from_pt
 #[no_mangle] pub extern "C" fn pdm_database_update_json(force:u8)->*mut c_char{c_string(database::refresh_json(force!=0))}
 #[no_mangle] pub unsafe extern "C" fn pdm_profiles_json(category:*const c_char)->*mut c_char{c_string(profiles_json(arg(category)))}
 #[no_mangle] pub unsafe extern "C" fn pdm_operation_plan_json(action:*const c_char,id:u32)->*mut c_char{c_string(operation_plan(arg(action),id as usize))}
+#[no_mangle] pub unsafe extern "C" fn pdm_package_plan_json(package:*const c_char)->*mut c_char{c_string(package_plan(arg(package)))}
+#[no_mangle] pub unsafe extern "C" fn pdm_package_commit_json(package:*const c_char,token:*const c_char)->*mut c_char{c_string(package_commit(arg(package),arg(token)))}
 #[no_mangle] pub unsafe extern "C" fn pdm_operation_commit_json(action:*const c_char,id:u32,token:*const c_char)->*mut c_char{c_string(operate(arg(action),id as usize,arg(token)))}
 #[no_mangle] pub extern "C" fn pdm_backup_create_json()->*mut c_char{c_string(backup_create())}
 #[no_mangle] pub extern "C" fn pdm_backup_list_json()->*mut c_char{c_string(backup_list())}
