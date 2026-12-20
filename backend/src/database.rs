@@ -102,17 +102,36 @@ fn download_database(name: &str, url: &str) -> Result<usize, String> {
         });
     }
 
+    let downloaded_size = fs::metadata(&temporary)
+        .map_err(|error| format!("Cannot inspect downloaded {name}: {error}"))?.len();
+    if downloaded_size > 32 * 1024 * 1024 {
+        let _ = fs::remove_file(&temporary);
+        return Err(format!("Downloaded {name} exceeded the 32 MiB safety limit"));
+    }
     let data = fs::read(&temporary).map_err(|error| format!("Cannot read downloaded {name}: {error}"))?;
     if !valid_database(name, std::str::from_utf8(&data).unwrap_or("")) {
         let _ = fs::remove_file(&temporary);
         return Err(format!("Downloaded {name} failed structural validation; the existing database was kept"));
     }
     let size = data.len();
-    let mut file = File::open(&temporary).map_err(|error| format!("Cannot verify downloaded {name}: {error}"))?;
+    let digest_output = host_command("sha256sum", &[temporary.to_str().unwrap_or("")]);
+    if !digest_output.status.success() {
+        let _ = fs::remove_file(&temporary);
+        return Err(format!("Could not calculate SHA-256 for downloaded {name}"));
+    }
+    let digest = String::from_utf8_lossy(&digest_output.stdout).split_whitespace().next().unwrap_or("").to_owned();
+    if digest.len() != 64 || !digest.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        let _ = fs::remove_file(&temporary);
+        return Err(format!("Invalid SHA-256 result for downloaded {name}"));
+    }
+    let mut file = OpenOptions::new().write(true).open(&temporary)
+        .map_err(|error| format!("Cannot verify downloaded {name}: {error}"))?;
     file.sync_all().map_err(|error| format!("Cannot sync downloaded {name}: {error}"))?;
     drop(file);
     fs::rename(&temporary, &destination)
         .map_err(|error| format!("Cannot atomically replace {name}: {error}"))?;
+    let digest_path = dir.join(format!("{name}.sha256"));
+    let _ = atomic_write(&digest_path, format!("{digest}  {name}\\n").as_bytes());
     if let Ok(directory) = File::open(&dir) {
         let _ = directory.sync_all();
     }
@@ -127,9 +146,13 @@ fn database_metadata(name: &str, source: &str) -> String {
         .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
         .map(|duration| duration.as_secs())
         .unwrap_or(0);
+    let digest = fs::read_to_string(cache_dir().join(format!("{name}.sha256")))
+        .ok()
+        .and_then(|value| value.split_whitespace().next().map(str::to_owned))
+        .unwrap_or_default();
     format!(
-        "{{\"name\":{},\"source\":{},\"size_bytes\":{},\"updated_at\":{},\"available\":{}}}",
-        quote(name), quote(source), size, modified, size > 0
+        "{{\"name\":{},\"source\":{},\"size_bytes\":{},\"updated_at\":{},\"sha256\":{},\"available\":{}}}",
+        quote(name), quote(source), size, modified, quote(&digest), size > 0
     )
 }
 
