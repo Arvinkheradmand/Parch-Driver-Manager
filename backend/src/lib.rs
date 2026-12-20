@@ -3,7 +3,7 @@ use std::{
     fs, io::Write,
     os::raw::c_char,
     path::{Path, PathBuf},
-    collections::HashSet,
+    collections::{HashMap,HashSet},
     process::{Command, Output, Stdio},
     ptr,
     time::{SystemTime, UNIX_EPOCH},
@@ -141,6 +141,23 @@ fn hardware_json_from(raw:&str)->String {
     // Enumerate every attached USB device. Do not collapse devices by category:
     // a phone, storage device and keyboard can all be connected at once.
     let usb=command_text("lsusb",&[]);
+    let usb_details=command_text("usb-devices",&[]);
+    let mut usb_drivers:HashMap<String,String>=HashMap::new();
+    for block in usb_details.split("\n\n"){
+        let mut vendor=String::new();
+        let mut product=String::new();
+        let mut driver=String::new();
+        for line in block.lines(){
+            if let Some(value)=line.trim().strip_prefix("P:"){
+                for field in value.split_whitespace(){
+                    if let Some(v)=field.strip_prefix("Vendor="){vendor=v.to_string();}
+                    if let Some(v)=field.strip_prefix("ProdID="){product=v.to_string();}
+                }
+            }
+            if let Some(value)=line.split("Driver=").nth(1){driver=value.split_whitespace().next().unwrap_or("").to_string();}
+        }
+        if !vendor.is_empty()&&!product.is_empty()&&!driver.is_empty(){usb_drivers.insert(format!("{}:{}",vendor,product),driver);}
+    }
     let mut usb_seen=HashSet::new();
     for line in usb.lines(){
         let Some(id_pos)=line.find("ID ") else{continue;};
@@ -180,8 +197,11 @@ fn hardware_json_from(raw:&str)->String {
         let bus=parts.get(1).copied().unwrap_or("");
         let device=parts.get(3).copied().unwrap_or("");
         let location=format!("Bus {} Device {}",bus.trim_end_matches(','),device.trim_end_matches(':'));
-        devices.push(format!("{{\"pci\":null,\"name\":{},\"category\":\"USB\",\"function_category\":{},\"driver\":null,\"modules\":[],\"bus\":\"usb\",\"device_type\":{},\"icon\":{},\"usb_id\":{},\"location\":{}}}",
-            quote(if product.is_empty(){"USB device"}else{&product}),quote(match kind{"Bluetooth"=>"Bluetooth","Network"=>"Network","Audio"=>"Audio",_=>"USB"}),quote(kind),quote(icon),quote(id),quote(&location)));
+        let driver=usb_drivers.get(&id).cloned().unwrap_or_default();
+        let modules=if driver.is_empty(){String::new()}else{format!("[{}]",quote(&driver))};
+        devices.push(format!("{{\"pci\":null,\"name\":{},\"category\":\"USB\",\"function_category\":{},\"driver\":{},\"modules\":{},\"bus\":\"usb\",\"device_type\":{},\"icon\":{},\"usb_id\":{},\"location\":{}}}",
+            quote(if product.is_empty(){"USB device"}else{&product}),quote(match kind{"Bluetooth"=>"Bluetooth","Network"=>"Network","Audio"=>"Audio",_=>"USB"}),if driver.is_empty(){"null".into()}else{quote(&driver)},modules,
+            quote(kind),quote(icon),quote(id),quote(&location)));
         if kind=="Bluetooth"{existing_categories.insert("Bluetooth".into());}
     }
     if !existing_categories.contains("Bluetooth")&&fs::read_dir("/sys/class/bluetooth").map(|mut entries|entries.next().is_some()).unwrap_or(false){
@@ -213,7 +233,7 @@ fn gpu_json_from(raw:&str)->String {
                 else if lower.contains("amd")||lower.contains("ati")||lower.contains("radeon")||lower.contains("advanced micro devices")||lower.contains("[1002:"){"AMD"}
                 else{"Unknown"};
             let pci=line.split_whitespace().next().unwrap_or("").to_string();
-            let name=line.split_once(": ").map(|x|x.1.split(" [").next().unwrap_or("").trim()).unwrap_or("").to_string();
+            let name=line.split("]: ").last().unwrap_or(line).split(" [").next().unwrap_or("").trim().to_string();
             let pci_id=line.rfind('[').and_then(|i|line[i+1..].find(']').map(|e|line[i+1..i+1+e].to_string())).filter(|v|v.contains(':')).unwrap_or_default();
             if vendor!="Unknown"&&!vendors.contains(&vendor){vendors.push(vendor);}
             if !name.is_empty()&&!models.iter().any(|m|m==&name){models.push(name.clone());}
