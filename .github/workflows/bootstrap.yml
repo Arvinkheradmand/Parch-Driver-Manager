@@ -2,7 +2,7 @@ name: bootstrap-v2
 on:
   push:
     paths:
-      - 'pdm-v2.tar.xz.b64.part09'
+      - 'pdm-v2.tar.xz.b64.part06'
 permissions:
   contents: write
 jobs:
