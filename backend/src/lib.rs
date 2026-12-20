@@ -16,6 +16,8 @@ const BACKUP_PREFIX: &str = "parch-driver-backup-";
 struct Profile { name: &'static str, description: &'static str, category: &'static str, packages: &'static [&'static str], module: &'static str }
 const PROFILES: &[Profile] = &[
     Profile{name:"NVIDIA Proprietary (Prebuilt)",description:"Prebuilt NVIDIA kernel module for the standard linux kernel; choose a DKMS profile for other kernel variants",category:"GPU",packages:&["nvidia","nvidia-utils","nvidia-settings"],module:"nvidia"},
+    Profile{name:"NVIDIA Open (Prebuilt)",description:"Prebuilt open NVIDIA kernel module for the standard linux kernel; Turing-generation and newer GPUs only",category:"GPU",packages:&["nvidia-open","nvidia-utils","nvidia-settings"],module:"nvidia"},
+    Profile{name:"NVIDIA Proprietary (LTS)",description:"Prebuilt proprietary NVIDIA kernel module for the linux-lts kernel",category:"GPU",packages:&["nvidia-lts","nvidia-utils","nvidia-settings"],module:"nvidia"},
     Profile{name:"NVIDIA Open Kernel Modules",description:"Open NVIDIA kernel modules for supported Turing-generation and newer GPUs; requires matching kernel headers",category:"GPU",packages:&["nvidia-open-dkms","nvidia-utils","nvidia-settings"],module:"nvidia"},
     Profile{name:"NVIDIA Proprietary DKMS",description:"Proprietary NVIDIA kernel driver for supported GPUs; requires matching kernel headers",category:"GPU",packages:&["nvidia-dkms","nvidia-utils","nvidia-settings"],module:"nvidia"},
     Profile{name:"NVIDIA Legacy 390xx",description:"Legacy driver branch for older NVIDIA GPUs; compatibility depends on the kernel and repositories",category:"GPU",packages:&["nvidia-390xx-dkms","nvidia-390xx-utils"],module:"nvidia"},
@@ -217,8 +219,12 @@ fn profiles_json(category:&str)->String {
                 p.packages.iter().any(|x|installed.contains(*x))
             } else if p.name.starts_with("NVIDIA Proprietary (Prebuilt)") {
                 installed.contains("nvidia")
+            } else if p.name.starts_with("NVIDIA Open (Prebuilt)") {
+                installed.contains("nvidia-open")
             } else if p.name.starts_with("NVIDIA Open") {
                 installed.contains("nvidia-open-dkms")
+            } else if p.name.starts_with("NVIDIA Proprietary (LTS)") {
+                installed.contains("nvidia-lts")
             } else if p.name.starts_with("NVIDIA Proprietary") {
                 installed.contains("nvidia-dkms")
             } else if p.name.starts_with("NVIDIA Legacy") {
@@ -385,7 +391,7 @@ fn nvidia_repair()->String{
     if !nvidia_detected(&raw){return result(false,"No NVIDIA GPU was detected.");}
     if secure_boot_state()!=Some(false){return result(false,"Secure Boot is enabled or could not be verified. Resolve module-signing requirements before repairing NVIDIA.");}
     let installed=installed_packages();
-    let has_driver=installed.contains("nvidia")||installed.contains("nvidia-open")||installed.iter().any(|p|p.starts_with("nvidia-")&&p.ends_with("-dkms"));
+    let has_driver=installed.contains("nvidia")||installed.contains("nvidia-open")||installed.contains("nvidia-lts")||installed.iter().any(|p|p.starts_with("nvidia-")&&p.ends_with("-dkms"));
     if !has_driver{return result(false,"No NVIDIA driver package was found. Install a supported NVIDIA profile first.");}
     let kernel=kernel_release();
     if kernel.is_empty(){return result(false,"Unable to determine the running kernel version.");}
