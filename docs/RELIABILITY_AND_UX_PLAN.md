@@ -129,3 +129,31 @@ Do not promise a full system rollback when only package names or a file list wer
 - Add tests alongside each backend capability.
 - The final verification is one deliberate pass after the implementation is complete: Rust tests, C++ compile, static analysis, packaging validation, UI smoke tests, mocked failure scenarios, and hardware validation where available.
 - A clean CI run is evidence, not proof of bug-free behavior. Hardware-specific validation remains necessary.
+
+
+### G. Responsive layout and display adaptation
+
+Responsive behavior is a correctness requirement, not a cosmetic pass.
+
+- Keep the navigation in the native adaptive split view. Reduce its preferred width so it collapses before the content becomes cramped; in collapsed mode the sidebar must remain reachable through the header toggle and page selection must close it.
+- Driver action controls must wrap instead of forcing an action row wider than the viewport. Use a one-to-two-column flow layout and preserve readable button labels and touch targets.
+- Backup actions must continue to wrap at narrow widths. Long hardware names, package names, kernel versions, and log lines must wrap or elide without causing horizontal overflow.
+- Content remains centered and width-limited on large monitors; on narrow windows it uses the available width with compact margins. Vertical scrolling belongs to the page content, not the whole application shell.
+- Avoid fixed heights that hide controls on short landscape displays. Log viewers and other large panels must shrink vertically and remain scrollable.
+- Preserve RTL mirroring for Persian, including navigation, action ordering, margins, icons, and text alignment. Do not solve RTL by reversing strings or hard-coding left/right offsets.
+- A window resize, orientation change, display-scale change, or moving the window between monitors must not require restarting the app or lose the current page/selection.
+
+Responsive verification matrix (to be exercised in the final, user-approved verification run):
+
+| Viewport class | Required checks |
+| --- | --- |
+| 320–360 px portrait | Split view collapses; controls wrap; no horizontal clipping; dialogs remain usable |
+| 360–480 px portrait | Device rows, action buttons, backup controls, and settings remain readable |
+| 480–720 px narrow/landscape | Navigation opens/closes correctly; content does not become cramped |
+| 720–1024 px compact desktop/tablet | Split view uses available space without squeezing page content |
+| 1024–1920 px desktop | Centered content, balanced whitespace, no stretched rows |
+| 1920 px and wider | Content maximum width is respected; no oversized text or cards |
+| Short landscape height (320–500 px) | All controls remain reachable through vertical scrolling |
+| RTL and LTR at every class | No clipped labels, reversed action semantics, or broken alignment |
+
+This matrix is a validation target, not a claim that every physical display has already been tested.
