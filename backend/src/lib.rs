@@ -101,10 +101,72 @@ fn system_json_from(raw:&str)->String {
     format!("{{\"cpu\":{},\"memory\":{},\"hostname\":{},\"os\":{},\"kernel\":{},\"kernel_flavor\":{},\"session\":{},\"vendor\":{},\"model\":{},\"chassis\":{},\"secure_boot\":{},\"hybrid_graphics\":{},\"kernel_headers_available\":{}}}",
         quote(&cpu),quote(&mem),quote(&host),quote(&os),quote(&kernel),quote(kernel_flavor),quote(&session),quote(&vendor),quote(&model),quote(&chassis),secure,hybrid,kernel_build)
 }
+fn executable_exists(name:&str)->bool{
+    std::env::var_os("PATH").map(|paths|std::env::split_paths(&paths).any(|dir|dir.join(name).is_file())).unwrap_or(false)
+}
+fn nvidia_detected(raw:&str)->bool{
+    raw.lines().any(|line|{
+        let lower=line.to_ascii_lowercase();
+        (lower.contains("vga compatible controller")||lower.contains("3d controller")||lower.contains("display controller"))&&(lower.contains("nvidia")||lower.contains("[10de:"))
+    })
+}
+fn hybrid_graphics(raw:&str)->bool{
+    let mut vendors=HashSet::new();
+    for line in raw.lines(){let lower=line.to_ascii_lowercase();if lower.contains("vga compatible controller")||lower.contains("3d controller")||lower.contains("display controller"){
+        if lower.contains("nvidia")||lower.contains("[10de:"){vendors.insert("nvidia");}
+        else if lower.contains("intel")||lower.contains("[8086:"){vendors.insert("intel");}
+        else if lower.contains("amd")||lower.contains("ati")||lower.contains("[1002:"){vendors.insert("amd");}
+    }}
+    vendors.contains("nvidia")&&vendors.len()>1
+}
+fn kernel_release()->String{command_text("uname",&["-r"])}
+fn matching_kernel_headers()->Result<Vec<String>,String>{
+    let kernel=kernel_release();
+    if !kernel.is_empty()&&Path::new("/usr/lib/modules").join(&kernel).join("build").exists(){return Ok(Vec::new());}
+    let installed=installed_packages();
+    let mappings=[("linux","linux-headers"),("linux-lts","linux-lts-headers"),("linux-zen","linux-zen-headers"),("linux-hardened","linux-hardened-headers"),("linux-cachyos","linux-cachyos-headers"),("linux-cachyos-lts","linux-cachyos-lts-headers"),("linux-parch","linux-parch-headers")];
+    let headers:Vec<String>=mappings.iter().filter(|(kernel_pkg,_)|installed.contains(*kernel_pkg)).map(|(_,header)|(*header).to_string()).collect();
+    if headers.is_empty(){Err(format!("Cannot identify matching kernel headers for running kernel {kernel}. Install the exact headers package for this kernel before using a DKMS driver."))}else{Ok(headers)}
+}
+fn rebuild_initramfs()->Result<(),String>{
+    if executable_exists("mkinitcpio"){
+        privileged(&["/usr/bin/mkinitcpio","-P"],None)
+    }else if executable_exists("dracut"){
+        privileged(&["/usr/bin/dracut","--regenerate-all","--force"],None)
+    }else{Err("Neither mkinitcpio nor dracut is available to regenerate the initramfs.".into())}
+}
+fn configure_nvidia()->Result<(),String>{
+    let path="/etc/modprobe.d/parch-dm-nvidia.conf";
+    let content="# Managed by Parch Driver Manager.\nblacklist nouveau\noptions nouveau modeset=0\noptions nvidia_drm modeset=1\n";
+    privileged(&["/usr/bin/tee",path],Some(content))?;
+    if let Err(error)=rebuild_initramfs(){
+        let _=privileged(&["/usr/bin/rm","-f",path],None);
+        let _=rebuild_initramfs();
+        return Err(error);
+    }
+    Ok(())
+}
+fn nvidia_json_from(raw:&str)->String{
+    let smi=host_command("nvidia-smi",&["--query-gpu=name,driver_version,pci.bus_id","--format=csv,noheader"]);
+    let smi_ok=smi.status.success();
+    let smi_text=if smi_ok{output_text(&smi)}else{String::new()};
+    let smi_error=if smi_ok{String::new()}else{String::from_utf8_lossy(&smi.stderr).trim().to_owned()};
+    let kernel=kernel_release();
+    let headers=!kernel.is_empty()&&Path::new("/usr/lib/modules").join(&kernel).join("build").exists();
+    let mode=fs::read_to_string("/sys/module/nvidia_drm/parameters/modeset").unwrap_or_default().trim().to_string();
+    let dkms=command_text("dkms",&["status"]);
+    let modinfo=command_text("modinfo",&["nvidia"]);
+    let packages=installed_packages();
+    let nvidia_packages:Vec<String>=packages.into_iter().filter(|p|p.starts_with("nvidia")).collect();
+    let package_json=nvidia_packages.iter().map(|p|quote(p)).collect::<Vec<_>>().join(",");
+    let secure=secure_boot_state().map(|v|v.to_string()).unwrap_or_else(||"null".into());
+    format!("{{\"detected\":{},\"nvidia_smi_available\":{},\"nvidia_smi\":{},\"nvidia_smi_error\":{},\"nvidia_module_loaded\":{},\"nouveau_module_loaded\":{},\"nvidia_drm_module_loaded\":{},\"nvidia_drm_modeset\":{},\"kernel\":{},\"kernel_headers_available\":{},\"secure_boot\":{},\"dkms_status\":{},\"modinfo\":{},\"prime_run_available\":{},\"installed_packages\":[{}]}}",
+        nvidia_detected(raw),smi_ok,quote(&smi_text),quote(&smi_error),Path::new("/sys/module/nvidia").exists(),Path::new("/sys/module/nouveau").exists(),Path::new("/sys/module/nvidia_drm").exists(),quote(&mode),quote(&kernel),headers,secure,quote(&dkms),quote(&modinfo),executable_exists("prime-run"),package_json)
+}
 fn hardware_json()->String{hardware_json_from(&get_lspci())}
 fn gpu_json()->String{gpu_json_from(&get_lspci())}
 fn system_json()->String{system_json_from(&get_lspci())}
-fn snapshot()->String { let raw=get_lspci();let devices=hardware_json_from(&raw);let gpu=gpu_json_from(&raw);let sys=system_json_from(&raw);format!("{{\"devices\":{},\"gpu\":{},\"system\":{}}}",devices,gpu,sys) }
+fn snapshot()->String { let raw=get_lspci();let devices=hardware_json_from(&raw);let gpu=gpu_json_from(&raw);let sys=system_json_from(&raw);let nvidia=nvidia_json_from(&raw);format!("{{\"devices\":{},\"gpu\":{},\"system\":{},\"nvidia\":{}}}",devices,gpu,sys,nvidia) }
 fn profiles_json(category:&str)->String {
     let raw=get_lspci().to_ascii_lowercase();
     let installed=installed_packages();
