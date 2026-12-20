@@ -91,6 +91,7 @@ fn system_json_from(raw:&str)->String {
     let os_release=fs::read_to_string("/etc/os-release").unwrap_or_default();
     let os=os_release.lines().find_map(|line|line.strip_prefix("PRETTY_NAME=").map(|v|v.trim().trim_matches('"').to_owned())).unwrap_or_else(||"Unknown".into());
     let kernel=command_text("uname",&["-r"]);
+    let architecture=std::env::consts::ARCH;
     let kernel_flavor=if kernel.contains("-lts"){"lts"}else if kernel.contains("-zen"){"zen"}else if kernel.contains("-hardened"){"hardened"}else{"default"};
     let session_env=std::env::var("XDG_SESSION_TYPE").unwrap_or_default().to_ascii_lowercase();
     let session=if session_env=="wayland"||session_env=="x11"{session_env}else if std::env::var_os("WAYLAND_DISPLAY").is_some(){"wayland".into()}else if std::env::var_os("DISPLAY").is_some(){"x11".into()}else{"unknown".into()};
@@ -99,8 +100,8 @@ fn system_json_from(raw:&str)->String {
     let hybrid=gpu_vendors.len()>1;
     let secure=secure_boot_state().map(|v|v.to_string()).unwrap_or_else(||"null".into());
     let kernel_build=!kernel.is_empty()&&Path::new("/usr/lib/modules").join(&kernel).join("build").exists();
-    format!("{{\"cpu\":{},\"memory\":{},\"hostname\":{},\"os\":{},\"kernel\":{},\"kernel_flavor\":{},\"session\":{},\"vendor\":{},\"model\":{},\"chassis\":{},\"secure_boot\":{},\"hybrid_graphics\":{},\"kernel_headers_available\":{}}}",
-        quote(&cpu),quote(&mem),quote(&host),quote(&os),quote(&kernel),quote(kernel_flavor),quote(&session),quote(&vendor),quote(&model),quote(&chassis),secure,hybrid,kernel_build)
+    format!("{{\"cpu\":{},\"memory\":{},\"architecture\":{},\"hostname\":{},\"os\":{},\"kernel\":{},\"kernel_flavor\":{},\"session\":{},\"vendor\":{},\"model\":{},\"chassis\":{},\"secure_boot\":{},\"hybrid_graphics\":{},\"kernel_headers_available\":{}}}",
+        quote(&cpu),quote(&mem),quote(architecture),quote(&host),quote(&os),quote(&kernel),quote(kernel_flavor),quote(&session),quote(&vendor),quote(&model),quote(&chassis),secure,hybrid,kernel_build)
 }
 fn executable_exists(name:&str)->bool{
     std::env::var_os("PATH").map(|paths|std::env::split_paths(&paths).any(|dir|dir.join(name).is_file())).unwrap_or(false)
