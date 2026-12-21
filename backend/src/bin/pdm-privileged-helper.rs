@@ -1,0 +1,172 @@
+use std::{
+    env,
+    fs::{self, OpenOptions},
+    io::{self, Read, Write},
+    os::unix::fs::{OpenOptionsExt, PermissionsExt},
+    path::Path,
+    process::{Command, ExitCode},
+};
+
+fn valid_package(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 256
+        && name.as_bytes()[0].is_ascii_alphanumeric()
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || "@._+-".contains(c))
+}
+
+fn allowed_module(name: &str) -> bool {
+    matches!(name, "wl" | "8821ce")
+}
+
+fn run(program: &str, args: &[String]) -> ExitCode {
+    match Command::new(program).args(args).status() {
+        Ok(status) if status.success() => ExitCode::SUCCESS,
+        Ok(status) => {
+            eprintln!("{program} exited with status {status}");
+            ExitCode::from(status.code().unwrap_or(1).clamp(1, 255) as u8)
+        }
+        Err(error) => {
+            eprintln!("Cannot execute {program}: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn write_blacklist() -> ExitCode {
+    let mut data = Vec::new();
+    if let Err(error) = io::stdin().take(65_537).read_to_end(&mut data) {
+        eprintln!("Cannot read module configuration: {error}");
+        return ExitCode::FAILURE;
+    }
+    if data.len() > 65_536 {
+        eprintln!("Module configuration is too large");
+        return ExitCode::FAILURE;
+    }
+    let text = match std::str::from_utf8(&data) {
+        Ok(value) => value,
+        Err(_) => {
+            eprintln!("Module configuration is not valid UTF-8");
+            return ExitCode::FAILURE;
+        }
+    };
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let fields = line.split_whitespace().collect::<Vec<_>>();
+        if fields.len() != 2 || fields[0] != "blacklist" || !allowed_module(fields[1]) {
+            eprintln!("Only the supported Wi-Fi module blacklist entries are permitted");
+            return ExitCode::FAILURE;
+        }
+    }
+
+    let directory = Path::new("/etc/modprobe.d");
+    if !directory.is_dir() {
+        eprintln!("The modprobe configuration directory is unavailable");
+        return ExitCode::FAILURE;
+    }
+    let target = directory.join("parch-dm-blacklist.conf");
+    if let Ok(metadata) = fs::symlink_metadata(&target) {
+        if metadata.file_type().is_symlink() || !metadata.is_file() {
+            eprintln!("Refusing to replace a non-regular module configuration file");
+            return ExitCode::FAILURE;
+        }
+    }
+    let temporary = directory.join(format!(".parch-dm-blacklist.{}.tmp", std::process::id()));
+    let _ = fs::remove_file(&temporary);
+    let mut file = match OpenOptions::new().write(true).create_new(true).mode(0o644).open(&temporary) {
+        Ok(file) => file,
+        Err(error) => {
+            eprintln!("Cannot create temporary module configuration: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    if let Err(error) = file.write_all(&data).and_then(|_| file.sync_all()) {
+        let _ = fs::remove_file(&temporary);
+        eprintln!("Cannot write module configuration: {error}");
+        return ExitCode::FAILURE;
+    }
+    drop(file);
+    if let Err(error) = fs::set_permissions(&temporary, fs::Permissions::from_mode(0o644))
+        .and_then(|_| fs::rename(&temporary, &target))
+    {
+        let _ = fs::remove_file(&temporary);
+        eprintln!("Cannot atomically publish module configuration: {error}");
+        return ExitCode::FAILURE;
+    }
+    if let Ok(directory) = fs::File::open(directory) {
+        let _ = directory.sync_all();
+    }
+    ExitCode::SUCCESS
+}
+
+fn main() -> ExitCode {
+    let mut args = env::args().skip(1);
+    let Some(operation) = args.next() else {
+        eprintln!("A supported administrative operation is required");
+        return ExitCode::FAILURE;
+    };
+    let rest = args.collect::<Vec<_>>();
+    match operation.as_str() {
+        "pacman-install" | "pacman-remove" => {
+            if rest.is_empty() || rest.len() > 1000 || !rest.iter().all(|name| valid_package(name)) {
+                eprintln!("Invalid package operation or package name");
+                return ExitCode::FAILURE;
+            }
+            let mut pacman_args = if operation == "pacman-install" {
+                vec!["-S".to_owned(), "--needed".to_owned(), "--noconfirm".to_owned()]
+            } else {
+                vec!["-R".to_owned(), "--noconfirm".to_owned()]
+            };
+            pacman_args.extend(rest);
+            run("/usr/bin/pacman", &pacman_args)
+        }
+        "service-enable" | "service-disable" => {
+            if rest.len() != 1 || !matches!(rest[0].as_str(), "bluetooth.service" | "NetworkManager.service") {
+                eprintln!("Unsupported service operation");
+                return ExitCode::FAILURE;
+            }
+            let action = if operation == "service-enable" { "enable" } else { "disable" };
+            let mut service_args = vec![action.to_owned(), "--now".to_owned(), rest[0].clone()];
+            run("/usr/bin/systemctl", &service_args)
+        }
+        "module-load" | "module-unload" => {
+            if rest.len() != 1 || !allowed_module(&rest[0]) {
+                eprintln!("Unsupported kernel module operation");
+                return ExitCode::FAILURE;
+            }
+            let module_args = if operation == "module-unload" {
+                vec!["-r".to_owned(), rest[0].clone()]
+            } else {
+                vec![rest[0].clone()]
+            };
+            run("/usr/bin/modprobe", &module_args)
+        }
+        "write-blacklist" if rest.is_empty() => write_blacklist(),
+        _ => {
+            eprintln!("Administrative operation is not allowed");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn package_names_are_restricted() {
+        assert!(valid_package("nvidia-open-dkms"));
+        assert!(!valid_package("../pacman.conf"));
+        assert!(!valid_package("--config"));
+    }
+
+    #[test]
+    fn only_profile_managed_modules_are_allowed() {
+        assert!(allowed_module("wl"));
+        assert!(allowed_module("8821ce"));
+        assert!(!allowed_module("btusb"));
+        assert!(!allowed_module("nvidia"));
+    }
+}
