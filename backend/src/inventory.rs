@@ -141,7 +141,25 @@ fn memory_devices() -> Vec<String> {
     let edac_count = entries(&host_path("/sys/devices/system/edac/mc")).len();
     let detail = if edac_count == 0 { "Capacity reported by the Linux kernel".to_owned() }
         else { format!("Capacity reported by the Linux kernel; {edac_count} EDAC memory controller(s)") };
-    vec![json_device("memory:system", "System", "Memory", &name, &detail, "", "", "", "/proc/meminfo")]
+    let mut result = vec![json_device("memory:system", "System", "Memory", &name, &detail, "", "", "", "/proc/meminfo")];
+    let edac_root = host_path("/sys/devices/system/edac/mc");
+    for controller in entries(&edac_root) {
+        for dimm in entries(&controller) {
+            let Some(dimm_name) = dimm.file_name().map(|v| v.to_string_lossy().into_owned()) else { continue; };
+            if !dimm_name.starts_with("dimm") { continue; }
+            let size = read(&dimm.join("size"));
+            if size.is_empty() || size == "0" { continue; }
+            let label = read(&dimm.join("dimm_label"));
+            let location = read(&dimm.join("dimm_location"));
+            let memory_type = read(&dimm.join("dimm_mem_type"));
+            let device_type = read(&dimm.join("dimm_dev_type"));
+            let display = if label.is_empty() { dimm_name.clone() } else { label };
+            let model = format!("{}; {}; {}; location {}", size, memory_type, device_type, location);
+            result.push(json_device(&format!("memory:{}:{}", controller.file_name().unwrap_or_default().to_string_lossy(), dimm_name),
+                "EDAC", "Memory Module", &display, &model, "", "", "", "/sys/devices/system/edac/mc"));
+        }
+    }
+    result
 }
 
 fn network_interfaces() -> Vec<String> {
