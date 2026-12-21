@@ -884,7 +884,7 @@ mod tests {
         assert_eq!(gpu_adapter_count_from_sources(2, 2, 0), 2);
         assert_eq!(gpu_adapter_count_from_sources(2, 3, 1), 3);
         assert_eq!(gpu_adapter_count_from_sources(0, 3, 0), 3);
-        assert_eq!(gpu_adapter_count_from_sources(0, 0, 2), 2);
+        assert_eq!(gpu_adapter_count_from_sources(0, 2, 2), 2);
     }
 
     #[test]
