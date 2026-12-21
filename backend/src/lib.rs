@@ -121,7 +121,8 @@ fn system_json_from(raw:&str)->String {
     let mut gpu_vendors=HashSet::new();
     for line in raw.lines(){let lower=line.to_ascii_lowercase();if lower.contains("vga compatible controller")||lower.contains("3d controller")||lower.contains("display controller"){if lower.contains("nvidia")||lower.contains("[10de:"){gpu_vendors.insert("nvidia");}else if lower.contains("intel")||lower.contains("[8086:"){gpu_vendors.insert("intel");}else if lower.contains("amd")||lower.contains("ati")||lower.contains("[1002:"){gpu_vendors.insert("amd");}}}
     let gpu_count=gpu_adapter_count(raw);
-    let hybrid=gpu_count>1;
+    let multi_gpu=gpu_count>1;
+    let hybrid=multi_gpu&&gpu_vendors.len()>1;
     let nvidia_present=gpu_vendors.contains("nvidia");
     let prime_run_available=host_command("test",&["-x","/usr/bin/prime-run"]).status.success();
     let secure_path=Path::new("/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c");
@@ -129,8 +130,8 @@ fn system_json_from(raw:&str)->String {
     let secure_primary=host_command("cat",&[secure_path.to_str().unwrap_or("")]);
     let secure_data=if secure_primary.status.success(){secure_primary.stdout}else{host_command("cat",&[legacy_secure_path.to_str().unwrap_or("")]).stdout};
     let secure=if secure_data.len()>=5{secure_data[4]==1}else{secure_data.first().copied().unwrap_or(0)==1};
-    format!("{{\"cpu\":{},\"memory\":{},\"hostname\":{},\"os\":{},\"kernel\":{},\"kernel_flavor\":{},\"session\":{},\"vendor\":{},\"model\":{},\"chassis\":{},\"secure_boot\":{},\"hybrid_graphics\":{},\"gpu_count\":{},\"nvidia_present\":{},\"prime_run_available\":{}}}",
-        quote(&cpu),quote(&mem),quote(&host),quote(&os),quote(&kernel),quote(kernel_flavor),quote(&session),quote(&vendor),quote(&model),quote(&chassis),secure,hybrid,gpu_count,nvidia_present,prime_run_available)
+    format!("{{\"cpu\":{},\"memory\":{},\"hostname\":{},\"os\":{},\"kernel\":{},\"kernel_flavor\":{},\"session\":{},\"vendor\":{},\"model\":{},\"chassis\":{},\"secure_boot\":{},\"hybrid_graphics\":{},\"multi_gpu\":{},\"gpu_count\":{},\"nvidia_present\":{},\"prime_run_available\":{}}}",
+        quote(&cpu),quote(&mem),quote(&host),quote(&os),quote(&kernel),quote(kernel_flavor),quote(&session),quote(&vendor),quote(&model),quote(&chassis),secure,hybrid,multi_gpu,gpu_count,nvidia_present,prime_run_available)
 }
 fn hardware_json()->String{hardware_json_from(&get_lspci())}
 fn gpu_json()->String{gpu_json_from(&get_lspci())}
