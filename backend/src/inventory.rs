@@ -352,6 +352,30 @@ fn tpm_devices() -> Vec<String> {
     }).collect()
 }
 
+fn acpi_devices() -> Vec<String> {
+    let root = host_path("/sys/bus/acpi/devices");
+    let mut result = Vec::new();
+    for path in entries(&root) {
+        let Some(id) = path.file_name().map(|v| v.to_string_lossy().into_owned()) else { continue; };
+        let hid = read(&path.join("hid"));
+        let uid = read(&path.join("uid"));
+        let modalias = read(&path.join("modalias"));
+        let description = read(&path.join("description"));
+        let driver = link_name(&path.join("driver"));
+        let vendor = if hid.len() >= 3 { device_databases::pnp_vendor_name(&hid[..3]).unwrap_or_default() } else { String::new() };
+        let name = if description.is_empty() {
+            if vendor.is_empty() { hid.clone() } else { format!("{vendor} ({hid})") }
+        } else { description };
+        let detail = format!("HID {}; UID {}; ACPI {}", hid, uid, id);
+        let mut item = json_device(&format!("acpi:{id}"), "ACPI", "ACPI Device", &name, &detail, &driver, &vendor, &hid, "/sys/bus/acpi/devices");
+        let prefix = item.trim_end_matches('}').to_owned();
+        let candidates = if driver.is_empty() { candidate_modules_json(&modalias) } else { "[]".to_owned() };
+        item = format!("{prefix},\\"modalias\\":{},\\"candidate_modules\\":{candidates}}}", quote(&modalias));
+        result.push(item);
+    }
+    result
+}
+
 fn serial_devices() -> Vec<String> {
     let root = host_path("/sys/class/tty");
     let mut result = Vec::new();
@@ -401,12 +425,19 @@ pub fn devices_json() -> Option<String> {
     extra.extend(sensor_devices());
     extra.extend(tpm_devices());
     extra.extend(serial_devices());
+    extra.extend(acpi_devices());
     extra.extend(bus_devices("Platform", "Controller", "/sys/bus/platform/devices"));
     extra.extend(bus_devices("HID", "Input Device", "/sys/bus/hid/devices"));
     extra.extend(bus_devices("I2C", "Controller", "/sys/bus/i2c/devices"));
     extra.extend(bus_devices("SPI", "Controller", "/sys/bus/spi/devices"));
     extra.extend(bus_devices("Thunderbolt", "Controller", "/sys/bus/thunderbolt/devices"));
     extra.extend(bus_devices("SDIO", "Network", "/sys/bus/sdio/devices"));
+    extra.extend(bus_devices("PnP", "Controller", "/sys/bus/pnp/devices"));
+    extra.extend(bus_devices("Serio", "Input Device", "/sys/bus/serio/devices"));
+    extra.extend(bus_devices("MMC", "Storage", "/sys/bus/mmc/devices"));
+    extra.extend(bus_devices("VirtIO", "Controller", "/sys/bus/virtio/devices"));
+    extra.extend(bus_devices("SCSI", "Storage", "/sys/bus/scsi/devices"));
+    extra.extend(bus_devices("MDIO", "Network", "/sys/bus/mdio_bus/devices"));
 
     if extra.is_empty() && objects.is_empty() { return None; }
     objects.extend(extra);
