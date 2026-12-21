@@ -10,7 +10,7 @@ use std::{
 fn allowed_package(name: &str) -> bool {
     matches!(name,
         "nvidia-open-dkms" | "nvidia-utils" | "nvidia-settings" | "nvidia-prime" | "nvidia-580xx-dkms" |
-        "mesa" | "xf86-video-amdgpu" | "vulkan-radeon" | "vulkan-intel" |
+        "mesa" | "xf86-video-amdgpu" | "vulkan-radeon" | "vulkan-intel" | "intel-ucode" | "amd-ucode" | "linux-firmware" |
         "networkmanager" | "nm-connection-editor" | "iwd" | "broadcom-wl-dkms" | "rtl8821ce-dkms-git" |
         "pipewire" | "pipewire-alsa" | "pipewire-pulse" | "wireplumber" |
         "bluez" | "bluez-utils" | "bluedevil" | "blueman" | "parch-bluetooth"
@@ -165,6 +165,9 @@ mod tests {
     #[test]
     fn package_names_are_restricted() {
         assert!(allowed_package("nvidia-open-dkms"));
+        assert!(allowed_package("intel-ucode"));
+        assert!(allowed_package("amd-ucode"));
+        assert!(allowed_package("linux-firmware"));
         assert!(allowed_package("networkmanager"));
         assert!(!allowed_package("../pacman.conf"));
         assert!(!allowed_package("--config"));
