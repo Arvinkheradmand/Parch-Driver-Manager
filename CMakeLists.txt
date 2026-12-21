@@ -14,10 +14,10 @@ set(FA_MO "${CMAKE_BINARY_DIR}/locale/fa/LC_MESSAGES/parch-driver-manager.mo")
 add_custom_command(OUTPUT "${FA_MO}" COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/locale/fa/LC_MESSAGES" COMMAND ${MSGFMT} "${CMAKE_SOURCE_DIR}/fa.po" -o "${FA_MO}" DEPENDS fa.po VERBATIM)
 add_custom_target(pdm_translations ALL DEPENDS "${FA_MO}")
 set(RUST_TARGET_DIR "${CMAKE_BINARY_DIR}/cargo-target")
-add_custom_command(OUTPUT "${RUST_TARGET_DIR}/release/libpdm_core.a"
-  COMMAND ${CMAKE_COMMAND} -E env CARGO_TARGET_DIR=${RUST_TARGET_DIR} ${CARGO} build --manifest-path "${CMAKE_SOURCE_DIR}/backend/Cargo.toml" --release --offline
-  WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" DEPENDS backend/Cargo.toml backend/src/lib.rs backend/src/database.rs backend/src/hardware.rs VERBATIM)
-add_custom_target(pdm_rust DEPENDS "${RUST_TARGET_DIR}/release/libpdm_core.a")
+add_custom_command(OUTPUT "${RUST_TARGET_DIR}/release/libpdm_core.a" "${RUST_TARGET_DIR}/release/pdm-privileged-helper"
+  COMMAND ${CMAKE_COMMAND} -E env CARGO_TARGET_DIR=${RUST_TARGET_DIR} ${CARGO} build --manifest-path "${CMAKE_SOURCE_DIR}/backend/Cargo.toml" --release --offline --lib --bin pdm-privileged-helper
+  WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" DEPENDS backend/Cargo.toml backend/src/lib.rs backend/src/database.rs backend/src/hardware.rs backend/src/bin/pdm-privileged-helper.rs VERBATIM)
+add_custom_target(pdm_rust DEPENDS "${RUST_TARGET_DIR}/release/libpdm_core.a" "${RUST_TARGET_DIR}/release/pdm-privileged-helper")
 add_executable(parch-driver-manager src/main.cpp)
 add_dependencies(parch-driver-manager pdm_rust pdm_translations)
 target_include_directories(parch-driver-manager PRIVATE src)
@@ -28,4 +28,5 @@ install(FILES assets/com.parchlinux.DriverManager.desktop DESTINATION ${CMAKE_IN
 install(FILES assets/com.parchlinux.DriverManager.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
 install(FILES assets/com.parchlinux.DriverManager.metainfo.xml DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
 install(FILES assets/org.parchlinux.drivermanager.policy DESTINATION ${CMAKE_INSTALL_DATADIR}/polkit-1/actions)
+install(PROGRAMS "${RUST_TARGET_DIR}/release/pdm-privileged-helper" DESTINATION "${CMAKE_INSTALL_LIBDIR}/parch-driver-manager")
 install(FILES "${FA_MO}" DESTINATION ${CMAKE_INSTALL_DATADIR}/locale/fa/LC_MESSAGES RENAME parch-driver-manager.mo)
