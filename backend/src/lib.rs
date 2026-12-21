@@ -208,8 +208,13 @@ fn system_json_from(raw:&str)->String {
     let secure_primary=host_command("cat",&[secure_path.to_str().unwrap_or("")]);
     let secure_data=if secure_primary.status.success(){secure_primary.stdout}else{host_command("cat",&[legacy_secure_path.to_str().unwrap_or("")]).stdout};
     let secure=if secure_data.len()>=5{if secure_data[4]==1{"true"}else{"false"}}else if secure_data.len()==1{if secure_data[0]==1{"true"}else{"false"}}else{"unknown"};
-    format!("{{\"cpu\":{},\"memory\":{},\"hostname\":{},\"os\":{},\"kernel\":{},\"kernel_flavor\":{},\"session\":{},\"vendor\":{},\"model\":{},\"chassis\":{},\"secure_boot\":{},\"hybrid_graphics\":{},\"multi_gpu\":{},\"gpu_count\":{},\"nvidia_present\":{},\"prime_run_available\":{}}}",
-        quote(&cpu),quote(&mem),quote(&host),quote(&os),quote(&kernel),quote(kernel_flavor),quote(&session),quote(&vendor),quote(&model),quote(&chassis),quote(secure),hybrid,multi_gpu,gpu_count,nvidia_present,prime_run_available)
+    let missing_headers=missing_kernel_headers();
+    let kernel_headers=if missing_headers.is_empty(){"Available for detected installed kernels".to_owned()}else{format!("Missing for: {}",missing_headers.join(", "))};
+    let dkms_output=command_text("dkms",&["status"]);
+    let dkms_status=if dkms_output.is_empty(){"Unavailable or no DKMS modules registered".to_owned()}else{dkms_output.lines().take(6).collect::<Vec<_>>().join("; ")};
+    let initramfs_tool=if host_command("mkinitcpio",&["-V"]).status.success(){"mkinitcpio"}else if host_command("dracut",&["--version"]).status.success(){"dracut"}else if host_command("booster",&["--version"]).status.success(){"booster"}else{"Not detected"};
+    format!("{{\"cpu\":{},\"memory\":{},\"hostname\":{},\"os\":{},\"kernel\":{},\"kernel_flavor\":{},\"session\":{},\"vendor\":{},\"model\":{},\"chassis\":{},\"secure_boot\":{},\"hybrid_graphics\":{},\"multi_gpu\":{},\"gpu_count\":{},\"nvidia_present\":{},\"prime_run_available\":{},\"kernel_headers\":{},\"dkms_status\":{},\"initramfs_tool\":{}}}",
+        quote(&cpu),quote(&mem),quote(&host),quote(&os),quote(&kernel),quote(kernel_flavor),quote(&session),quote(&vendor),quote(&model),quote(&chassis),quote(secure),hybrid,multi_gpu,gpu_count,nvidia_present,prime_run_available,quote(&kernel_headers),quote(&dkms_status),quote(initramfs_tool))
 }
 fn hardware_json()->String{hardware_json_from(&get_lspci())}
 fn gpu_json()->String{gpu_json_from(&get_lspci())}
