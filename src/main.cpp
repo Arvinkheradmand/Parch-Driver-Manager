@@ -405,6 +405,24 @@ void info_page(JsonObject* root){
         }
         add_info_row(features,_("Secure Boot"),member(sys,"secure_boot")=="true"?_("Enabled"):_("Disabled"));
         gtk_box_append(GTK_BOX(box),features);
+        JsonArray* devices=json_object_get_array_member(root,"devices");
+        if(devices&&json_array_get_length(devices)>0){
+            GtkWidget* inventory=adw_preferences_group_new();
+            adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(inventory),_("Complete Hardware Inventory"));
+            adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(inventory),_("All detected PCI and USB devices, including devices outside the driver categories."));
+            for(guint i=0;i<json_array_get_length(devices);++i){
+                JsonObject* device=json_array_get_object_element(devices,i);
+                const std::string driver=member(device,"driver",_("None"));
+                std::string subtitle=member(device,"category",_("Unknown"))+" • "+member(device,"bus","");
+                const std::string vendor_id=member(device,"vendor_id","");
+                const std::string device_id=member(device,"device_id","");
+                if(!vendor_id.empty()&&!device_id.empty())subtitle+=" "+vendor_id+":"+device_id;
+                subtitle+=" • "+std::string(_("Driver: "))+driver;
+                if(member(device,"module_loaded","false")=="true")subtitle+=" • "+_("Kernel module loaded");
+                add_status_row(inventory,member(device,"name"),subtitle,member(device,"driver_bound","false")=="true");
+            }
+            gtk_box_append(GTK_BOX(box),inventory);
+        }
     }
     gtk_stack_add_named(state.stack,scroll,"System Info");
 }
