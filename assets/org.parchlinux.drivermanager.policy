@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>Parch GNU/Linux</vendor>
+  <vendor_url>https://github.com/Arvinkheradmand/Parch-Driver-Manager</vendor_url>
+  <action id="org.parchlinux.drivermanager.manage">
+    <description>Authorize administrative operations in Parch Driver Manager</description>
+    <message>Authentication is required to manage system drivers and packages.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.imply">org.freedesktop.policykit.exec</annotate>
+  </action>
+</policyconfig>
