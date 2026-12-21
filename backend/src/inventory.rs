@@ -279,6 +279,54 @@ fn bus_devices(bus: &str, category: &str, root_path: &str) -> Vec<String> {
     result
 }
 
+
+fn video_devices() -> Vec<String> {
+    let root = host_path("/sys/class/video4linux");
+    let mut result = Vec::new();
+    for path in entries(&root) {
+        let Some(name) = path.file_name().map(|v| v.to_string_lossy().into_owned()) else { continue; };
+        let label = read(&path.join("name"));
+        if label.is_empty() { continue; }
+        let driver = link_name(&path.join("device/driver"));
+        result.push(json_device(&format!("video:{name}"), "Video4Linux", "Camera / Video", &label, &name, &driver, "", "", "/sys/class/video4linux"));
+    }
+    result
+}
+
+fn sensor_devices() -> Vec<String> {
+    let root = host_path("/sys/class/hwmon");
+    let mut result = Vec::new();
+    for path in entries(&root) {
+        let Some(name) = path.file_name().map(|v| v.to_string_lossy().into_owned()) else { continue; };
+        let label = read(&path.join("name"));
+        if label.is_empty() { continue; }
+        let driver = link_name(&path.join("device/driver"));
+        result.push(json_device(&format!("sensor:{name}"), "hwmon", "Sensors", &label, &name, &driver, "", "", "/sys/class/hwmon"));
+    }
+    result
+}
+
+fn tpm_devices() -> Vec<String> {
+    let root = host_path("/sys/class/tpm");
+    entries(&root).into_iter().map(|path| {
+        let name = path.file_name().map(|v| v.to_string_lossy().into_owned()).unwrap_or_default();
+        let driver = link_name(&path.join("device/driver"));
+        json_device(&format!("tpm:{name}"), "TPM", "Security Device", &name, &name, &driver, "", "", "/sys/class/tpm")
+    }).collect()
+}
+
+fn serial_devices() -> Vec<String> {
+    let root = host_path("/sys/class/tty");
+    let mut result = Vec::new();
+    for path in entries(&root) {
+        let Some(name) = path.file_name().map(|v| v.to_string_lossy().into_owned()) else { continue; };
+        if !(name.starts_with("ttyS") || name.starts_with("ttyUSB") || name.starts_with("ttyACM")) { continue; }
+        let driver = link_name(&path.join("device/driver"));
+        result.push(json_device(&format!("serial:{name}"), "TTY", "Serial Device", &name, &name, &driver, "", "", "/sys/class/tty"));
+    }
+    result
+}
+
 fn printer_devices() -> Vec<String> {
     let root = host_path("/sys/class/printer");
     entries(&root).into_iter().filter_map(|path| {
@@ -312,6 +360,10 @@ pub fn devices_json() -> Option<String> {
     extra.extend(drm_gpu_devices());
     extra.extend(display_devices());
     extra.extend(printer_devices());
+    extra.extend(video_devices());
+    extra.extend(sensor_devices());
+    extra.extend(tpm_devices());
+    extra.extend(serial_devices());
     extra.extend(bus_devices("Platform", "Controller", "/sys/bus/platform/devices"));
     extra.extend(bus_devices("HID", "Input Device", "/sys/bus/hid/devices"));
     extra.extend(bus_devices("I2C", "Controller", "/sys/bus/i2c/devices"));
