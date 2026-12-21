@@ -165,6 +165,8 @@ fn usb_interface_category(class: &str, subclass: &str, protocol: &str, driver: &
         "Input"
     } else if class == 0x07 {
         "Printer"
+    } else if class == 0x06 && subclass == 0x01 {
+        "Scanner"
     } else if class == 0x08 {
         "Storage"
     } else if class == 0x0e {
@@ -275,6 +277,7 @@ fn usb_devices(db: &IdDatabase, bluetooth_active: bool, rfkill_status: &str) -> 
             "02" | "0a" => "Network",
             "03" => "Input",
             "07" => "Printer",
+            "06" => "Scanner",
             "08" => "Storage",
             "0e" => "Camera",
             "e0" => "Bluetooth",
