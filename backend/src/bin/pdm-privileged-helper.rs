@@ -18,6 +18,10 @@ fn allowed_package(name: &str) -> bool {
     )
 }
 
+fn allowed_service(name: &str) -> bool {
+    matches!(name, "bluetooth.service" | "NetworkManager.service" | "cups.service")
+}
+
 fn allowed_module_load(name: &str) -> bool {
     matches!(name, "wl" | "8821ce" | "btusb" | "nvidia" | "amdgpu")
 }
@@ -131,7 +135,7 @@ fn main() -> ExitCode {
             run("/usr/bin/pacman", &pacman_args)
         }
         "service-enable" | "service-disable" => {
-            if rest.len() != 1 || !matches!(rest[0].as_str(), "bluetooth.service" | "NetworkManager.service" | "cups.service") {
+            if rest.len() != 1 || !allowed_service(&rest[0]) {
                 eprintln!("Unsupported service operation");
                 return ExitCode::FAILURE;
             }
@@ -179,6 +183,14 @@ mod tests {
         assert!(!allowed_package("--config"));
         assert!(!matches!("ssh.service", "bluetooth.service" | "NetworkManager.service" | "cups.service"));
         assert!(!allowed_package("bash"));
+    }
+
+    #[test]
+    fn service_allowlist_is_explicit() {
+        assert!(allowed_service("cups.service"));
+        assert!(allowed_service("bluetooth.service"));
+        assert!(!allowed_service("ssh.service"));
+        assert!(!allowed_service("systemd.service"));
     }
 
     #[test]
