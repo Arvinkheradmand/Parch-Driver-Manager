@@ -946,6 +946,7 @@ mod tests {
     }
 
     #[test]
+    #[test]
     fn backup_schema_version_must_match_exactly() {
         assert!(backup_schema_supported("{\"schema_version\":2,\"date\":\"today\"}"));
         assert!(!backup_schema_supported("{\"schema_version\":20,\"date\":\"today\"}"));
