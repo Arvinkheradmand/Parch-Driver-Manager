@@ -10,6 +10,7 @@ use super::{database, host_command, quote};
 struct IdDatabase {
     vendors: BTreeMap<String, String>,
     products: BTreeMap<(String, String), String>,
+    subsystem_products: BTreeMap<(String, String, String, String), String>,
 }
 
 fn sysfs_path(path: &str) -> PathBuf {
@@ -27,6 +28,7 @@ fn read_first(paths: &[&str]) -> Option<String> {
 fn parse_ids(data: &str) -> IdDatabase {
     let mut db = IdDatabase::default();
     let mut current_vendor = String::new();
+    let mut current_device = String::new();
 
     for line in data.lines() {
         if line.is_empty() || line.starts_with('#') {
@@ -35,14 +37,29 @@ fn parse_ids(data: &str) -> IdDatabase {
 
         if let Some(rest) = line.strip_prefix('\t') {
             if rest.starts_with('\t') {
+                let mut fields = rest.trim_start_matches('\t').splitn(3, char::is_whitespace);
+                let subvendor = fields.next().unwrap_or("").trim();
+                let subdevice = fields.next().unwrap_or("").trim();
+                let name = fields.next().unwrap_or("").trim();
+                if subvendor.len() == 4 && subdevice.len() == 4
+                    && subvendor.chars().all(|c| c.is_ascii_hexdigit())
+                    && subdevice.chars().all(|c| c.is_ascii_hexdigit())
+                    && !current_vendor.is_empty() && !current_device.is_empty() && !name.is_empty() {
+                    db.subsystem_products.insert(
+                        (current_vendor.clone(), current_device.clone(),
+                         subvendor.to_ascii_lowercase(), subdevice.to_ascii_lowercase()),
+                        name.to_owned(),
+                    );
+                }
                 continue;
             }
             let mut fields = rest.splitn(2, char::is_whitespace);
             let id = fields.next().unwrap_or("").trim();
             let name = fields.next().unwrap_or("").trim();
             if id.len() == 4 && id.chars().all(|c| c.is_ascii_hexdigit()) && !current_vendor.is_empty() {
+                current_device = id.to_ascii_lowercase();
                 db.products.insert(
-                    (current_vendor.clone(), id.to_ascii_lowercase()),
+                    (current_vendor.clone(), current_device.clone()),
                     name.to_owned(),
                 );
             }
@@ -54,11 +71,13 @@ fn parse_ids(data: &str) -> IdDatabase {
         let name = fields.next().unwrap_or("").trim();
         if id.len() == 4 && id.chars().all(|c| c.is_ascii_hexdigit()) && !name.is_empty() {
             current_vendor = id.to_ascii_lowercase();
+            current_device.clear();
             db.vendors.insert(current_vendor.clone(), name.to_owned());
         } else {
             // Class sections are not vendors in either database. Clear the
             // previous vendor so indented class entries cannot be misattributed.
             current_vendor.clear();
+            current_device.clear();
         }
     }
 
@@ -210,7 +229,14 @@ fn pci_devices(db: &IdDatabase) -> Vec<String> {
         let device_name = db.products.get(&(vendor.clone(), device.clone()))
             .cloned()
             .unwrap_or_else(|| format!("Device {vendor}:{device}"));
-        let name = format!("{vendor_name} {device_name}");
+        let subsystem_name = db.subsystem_products.get(&(
+            vendor.clone(), device.clone(), subsystem_vendor.clone(), subsystem_device.clone()
+        )).cloned().unwrap_or_default();
+        let name = if subsystem_name.is_empty() {
+            format!("{vendor_name} {device_name}")
+        } else {
+            format!("{vendor_name} {device_name} ({subsystem_name})")
+        };
         let category = pci_category(&class);
 
         devices.push(format!(
@@ -374,6 +400,16 @@ pub fn devices_json() -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pci_ids_parser_maps_subsystem_vendor_and_device_names() {
+        let data = "1234 Example Vendor\n\t5678 Example Device\n\t\t1abc 2def Example Board Partner\n";
+        let db = parse_ids(data);
+        assert_eq!(
+            db.subsystem_products.get(&("1234".to_owned(), "5678".to_owned(), "1abc".to_owned(), "2def".to_owned())).map(String::as_str),
+            Some("Example Board Partner")
+        );
+    }
 
     #[test]
     fn pci_classification_uses_the_base_class() {
