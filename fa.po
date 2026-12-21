@@ -872,3 +872,9 @@ msgstr "یک عملیات مدیریتی یا بررسی مجوز هنوز در 
 
 msgid "An operation or system refresh is still running. Wait for it to finish before closing."
 msgstr "یک عملیات یا تازه‌سازی سیستم هنوز در حال اجراست. پیش از بستن برنامه منتظر پایان آن بمانید."
+
+msgid "Missing for: "
+msgstr "برای این کرنل‌ها موجود نیست: "
+
+msgid "Installed; %s firmware device(s) reported"
+msgstr "نصب شده؛ تعداد %s دستگاه میان‌افزاری پشتیبانی‌شده گزارش شده است"
