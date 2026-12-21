@@ -196,7 +196,7 @@ void refresh_hardware_databases(bool force){
             state.database_summary=std::string("PCI: ")+database_info(pci)
                 +" • USB: "+database_info(usb)
                 +" • PNP: "+extra_info("pnp")
-                +" • SDIO: "+extra_info("sdio")
+                +" • IAB: "+extra_info("iab")
                 +" • IEEE OUI: "+extra_info("oui");
             log_line(std::string(ok?"✓ ":"✗ ")+message+" "+extra_message);
             if(!ok)toast(std::string(_("Database update incomplete: "))+message+" "+extra_message);
