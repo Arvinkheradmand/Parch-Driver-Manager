@@ -253,7 +253,7 @@ fn usb_devices(db: &IdDatabase, bluetooth_active: bool, rfkill_status: &str) -> 
                 "{{\"name\":{},\"class\":{},\"subclass\":{},\"protocol\":{},\"modalias\":{},\"driver\":{}}}",
                 quote(&interface), quote(&class), quote(&subclass), quote(&protocol),
                 quote(&interface_modalias),
-                if driver.is_empty() { "null".to_owned() } else { quote(&driver) }
+                if driver.is_empty() { "null".to_owned() } else { quote(&driver) }, module_loaded(&driver)
             ));
         }
 
@@ -292,7 +292,8 @@ fn usb_devices(db: &IdDatabase, bluetooth_active: bool, rfkill_status: &str) -> 
         } else {
             format!("{manufacturer} {product_name}")
         };
-        let driver = drivers.first().cloned().unwrap_or_default();
+        let driver = drivers.join(", ");
+        let any_module_loaded = drivers.iter().any(|module| module_loaded(module));
 
         let bluetooth_fields = if category == "Bluetooth" {
             format!(",\"service_active\":{},\"rfkill_status\":{}", bluetooth_active, quote(rfkill_status))
@@ -304,7 +305,7 @@ fn usb_devices(db: &IdDatabase, bluetooth_active: bool, rfkill_status: &str) -> 
             quote(&address), quote(&vendor), quote(&device), quote(&revision),
             quote(&device_class), quote(&modalias),
             if driver.is_empty() { "null".to_owned() } else { quote(&driver) },
-            !driver.is_empty(), module_loaded(&driver), quote(category), categories_json, quote(&name), interface_json.join(","), bluetooth_fields
+            !drivers.is_empty(), any_module_loaded, quote(category), categories_json, quote(&name), interface_json.join(","), bluetooth_fields
         ));
     }
 
