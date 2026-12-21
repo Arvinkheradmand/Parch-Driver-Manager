@@ -110,16 +110,45 @@ fn hardware_json_from(raw:&str)->String { let mut devices=Vec::new();let bt_serv
     if !devices.iter().any(|d|d.contains("Bluetooth")) && bt_sysfs_present{devices.push(format!("{{\"pci\":\"\",\"name\":{},\"category\":\"Bluetooth\",\"driver\":null,\"service_active\":{},\"rfkill_status\":{}}}",quote("Bluetooth Adapter"),bt_service,quote(bt_rfkill)));}
     format!("[{}]",devices.join(","))
 }
+fn drm_gpu_adapters()->Vec<(String,String)> {
+    let root=if std::env::var_os("FLATPAK_ID").is_some()&&Path::new("/run/host/sys/class/drm").is_dir(){
+        PathBuf::from("/run/host/sys/class/drm")
+    }else{PathBuf::from("/sys/class/drm")};
+    let mut adapters=Vec::new();
+    let Ok(entries)=fs::read_dir(root) else{return adapters};
+    for entry in entries.flatten(){
+        let name=entry.file_name().to_string_lossy().into_owned();
+        if !name.starts_with("card")||name.contains('-')||name.starts_with("render"){continue;}
+        let device=entry.path().join("device");
+        if !device.exists(){continue;}
+        let vendor=fs::read_to_string(device.join("vendor")).unwrap_or_default().trim().trim_start_matches("0x").to_ascii_lowercase();
+        let product=fs::read_to_string(device.join("device")).unwrap_or_default().trim().trim_start_matches("0x").to_ascii_lowercase();
+        adapters.push((vendor,product));
+    }
+    adapters
+}
+fn gpu_vendor_name_from_id(id:&str)->&'static str {
+    match id {"10de"=>"NVIDIA","8086"=>"Intel","1002"=>"AMD",_=>"Other"}
+}
 fn gpu_adapter_count(raw:&str)->usize {
-    raw.lines().filter(|line|{
+    let pci_count=raw.lines().filter(|line|{
         let lower=line.to_ascii_lowercase();
         lower.contains("vga compatible controller")||lower.contains("3d controller")||lower.contains("display controller")
-    }).count()
+    }).count();
+    if pci_count>0 {pci_count} else {drm_gpu_adapters().len()}
 }
 fn gpu_json_from(raw:&str)->String { let mut vendors=Vec::new();let mut models=Vec::new();
     for line in raw.lines(){let l=line.to_ascii_lowercase();if !(l.contains("vga compatible controller")||l.contains("3d controller")||l.contains("display controller")){continue;}
         let v=if l.contains("nvidia")||l.contains("[10de:"){"NVIDIA"}else if l.contains("intel")||l.contains("[8086:"){"Intel"}else if has_vendor_token(&l,"amd")||has_vendor_token(&l,"ati")||l.contains("[1002:"){"AMD"}else{""};
         if !v.is_empty()&&!vendors.contains(&v){vendors.push(v);} let name=line.split_once(": ").map(|x|x.1.split('[').next().unwrap_or("").trim()).unwrap_or("");if !name.is_empty(){models.push(name.to_string());}
+    }
+    if vendors.is_empty(){
+        for (vendor_id,device_id) in drm_gpu_adapters(){
+            if vendor_id.len()!=4||!vendor_id.bytes().all(|byte|byte.is_ascii_hexdigit()){continue;}
+            let vendor=gpu_vendor_name_from_id(&vendor_id);
+            if !vendors.contains(&vendor){vendors.push(vendor);}
+            if !device_id.is_empty(){models.push(format!("{vendor} GPU [{vendor_id}:{device_id}]"));}
+        }
     }
     format!("{{\"vendor\":{},\"model\":{},\"gpu_count\":{},\"vendors\":[{}]}}",quote(&if vendors.is_empty(){"Unknown".into()}else{vendors.join(", ")}),quote(&models.join(", ")),gpu_adapter_count(raw),vendors.iter().map(|v|quote(v)).collect::<Vec<_>>().join(","))
 }
@@ -140,6 +169,11 @@ fn system_json_from(raw:&str)->String {
     let session=if session_env=="wayland"||session_env=="x11"{session_env}else if std::env::var_os("WAYLAND_DISPLAY").is_some(){"wayland".into()}else if std::env::var_os("DISPLAY").is_some(){"x11".into()}else{"unknown".into()};
     let mut gpu_vendors=HashSet::new();
     for line in raw.lines(){let lower=line.to_ascii_lowercase();if lower.contains("vga compatible controller")||lower.contains("3d controller")||lower.contains("display controller"){if lower.contains("nvidia")||lower.contains("[10de:"){gpu_vendors.insert("nvidia");}else if lower.contains("intel")||lower.contains("[8086:"){gpu_vendors.insert("intel");}else if has_vendor_token(&lower,"amd")||has_vendor_token(&lower,"ati")||lower.contains("[1002:"){gpu_vendors.insert("amd");}}}
+    for (vendor_id,_) in drm_gpu_adapters(){
+        if vendor_id.len()==4&&vendor_id.bytes().all(|byte|byte.is_ascii_hexdigit()){
+            gpu_vendors.insert(gpu_vendor_name_from_id(&vendor_id).to_ascii_lowercase());
+        }
+    }
     let gpu_count=gpu_adapter_count(raw);
     let multi_gpu=gpu_count>1;
     let hybrid=multi_gpu&&gpu_vendors.len()>1;
