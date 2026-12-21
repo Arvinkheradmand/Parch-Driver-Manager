@@ -13,7 +13,8 @@ fn allowed_package(name: &str) -> bool {
         "mesa" | "xf86-video-amdgpu" | "vulkan-radeon" | "vulkan-intel" | "intel-ucode" | "amd-ucode" | "linux-firmware" |
         "networkmanager" | "nm-connection-editor" | "iwd" | "broadcom-wl-dkms" | "rtl8821ce-dkms-git" |
         "pipewire" | "pipewire-alsa" | "pipewire-pulse" | "wireplumber" |
-        "bluez" | "bluez-utils" | "bluedevil" | "blueman" | "parch-bluetooth"
+        "bluez" | "bluez-utils" | "bluedevil" | "blueman" | "parch-bluetooth" |
+        "cups" | "cups-filters" | "ipp-usb" | "gutenprint" | "hplip" | "sane" | "sane-airscan"
     )
 }
 
