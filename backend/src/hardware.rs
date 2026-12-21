@@ -445,4 +445,31 @@ mod tests {
         );
         assert_eq!(db.products.get(&("0bda".to_owned(), "8153".to_owned())).map(String::as_str), Some("RTL8153 Gigabit Ethernet Adapter"));
     }
+
+    #[test]
+    fn id_parser_does_not_attach_malformed_or_orphaned_subsystems() {
+        let db = parse_ids(
+            "1234 Example Vendor\n\t5678 Example Device\n\t\t1abc 2def Valid Subsystem\n\t\tzzzz 2def Invalid Vendor ID\n\t\t1abc xyz Invalid Device ID\n\t\t1abc 2def\n\nC 03 Display controller\n\t0001 Orphaned class entry\n",
+        );
+        assert_eq!(
+            db.subsystem_products.get(&("1234".to_owned(), "5678".to_owned(), "1abc".to_owned(), "2def".to_owned())).map(String::as_str),
+            Some("Valid Subsystem")
+        );
+        assert_eq!(db.subsystem_products.len(), 1);
+        assert!(!db.products.contains_key(&("1234".to_owned(), "0001".to_owned())));
+    }
+
+    #[test]
+    fn id_parser_resets_parent_context_on_vendor_transitions() {
+        let db = parse_ids(
+            "1234 First Vendor\n\t0001 First Device\n5678 Second Vendor\n\t0002 Second Device\n\t\t1111 2222 Second Subsystem\n",
+        );
+        assert!(db.products.contains_key(&("1234".to_owned(), "0001".to_owned())));
+        assert!(db.products.contains_key(&("5678".to_owned(), "0002".to_owned())));
+        assert_eq!(
+            db.subsystem_products.get(&("5678".to_owned(), "0002".to_owned(), "1111".to_owned(), "2222".to_owned())).map(String::as_str),
+            Some("Second Subsystem")
+        );
+        assert!(!db.subsystem_products.contains_key(&("1234".to_owned(), "0001".to_owned(), "1111".to_owned(), "2222".to_owned())));
+    }
 }
