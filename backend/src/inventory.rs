@@ -1,6 +1,6 @@
 use std::{fs, path::{Path, PathBuf}};
 
-use super::{hardware, quote};
+use super::{device_databases, hardware, quote};
 
 fn host_path(path: &str) -> PathBuf {
     if std::env::var_os("FLATPAK_ID").is_some() {
@@ -134,7 +134,8 @@ fn network_interfaces() -> Vec<String> {
         let address = read(&path.join("address"));
         let state = read(&path.join("operstate"));
         let kind = read(&path.join("type"));
-        let model = format!("interface {}; state {}; type {}; address {}", ifname, state, kind, address);
+        let oui = device_databases::oui_vendor_name(&address).unwrap_or_default();
+        let model = format!("interface {}; state {}; type {}; address {}; vendor {}", ifname, state, kind, address, oui);
         result.push(json_device(&format!("net:{ifname}"), "Network", "Network Interface", &ifname, &model, &driver, "", "", "/sys/class/net"));
     }
     result
@@ -181,10 +182,18 @@ fn input_devices() -> Vec<String> {
         if label.is_empty() { continue; }
         let driver = link_name(&device.join("driver"));
         let phys = read(&device.join("phys"));
-        let category = if label.to_ascii_lowercase().contains("touchpad") || phys.to_ascii_lowercase().contains("i2c") {
+        let lower = label.to_ascii_lowercase();
+        let relative = read(&device.join("capabilities/rel"));
+        let category = if lower.contains("touchpad") || lower.contains("trackpad") {
             "Touchpad"
-        } else if name.starts_with("mouse") || name.starts_with("js") {
-            "Pointing Device"
+        } else if lower.contains("touchscreen") || lower.contains("touch screen") {
+            "Touchscreen"
+        } else if lower.contains("joystick") || lower.contains("gamepad") || name.starts_with("js") {
+            "Game Controller"
+        } else if lower.contains("keyboard") || (!read(&device.join("capabilities/key")).is_empty() && relative.is_empty()) {
+            "Keyboard"
+        } else if lower.contains("mouse") || !relative.is_empty() || name.starts_with("mouse") {
+            "Mouse"
         } else {
             "Input Device"
         };
@@ -212,7 +221,12 @@ fn display_devices() -> Vec<String> {
             let manufacturer = letters.iter().map(|v| if (1..=26).contains(v) { (b'A' + *v - 1) as char } else { '?' }).collect::<String>();
             (manufacturer, format!("{:04x}", u16::from_le_bytes([edid[10], edid[11]])))
         } else { (String::new(), String::new()) };
-        let label = if vendor.is_empty() { name.clone() } else { format!("Monitor {vendor}:{product}") };
+        let vendor_name = device_databases::pnp_vendor_name(&vendor).unwrap_or_default();
+        let label = if vendor_name.is_empty() {
+            if vendor.is_empty() { name.clone() } else { format!("Monitor {vendor}:{product}") }
+        } else {
+            format!("{vendor_name} Monitor {vendor}:{product}")
+        };
         let device = path.join("device");
         let driver = link_name(&device.join("driver"));
         result.push(json_device(&format!("display:{name}"), "DRM", "Monitor / Display", &label, &format!("connector {name}; {status}"), &driver, &vendor, &product, "/sys/class/drm"));
@@ -273,6 +287,7 @@ pub fn devices_json() -> Option<String> {
     extra.extend(bus_devices("I2C", "Controller", "/sys/bus/i2c/devices"));
     extra.extend(bus_devices("SPI", "Controller", "/sys/bus/spi/devices"));
     extra.extend(bus_devices("Thunderbolt", "Controller", "/sys/bus/thunderbolt/devices"));
+    extra.extend(bus_devices("SDIO", "Network", "/sys/bus/sdio/devices"));
 
     if extra.is_empty() && objects.is_empty() { return None; }
     objects.extend(extra);
