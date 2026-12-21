@@ -120,8 +120,8 @@ fn system_json_from(raw:&str)->String {
     let secure_primary=host_command("cat",&[secure_path.to_str().unwrap_or("")]);
     let secure_data=if secure_primary.status.success(){secure_primary.stdout}else{host_command("cat",&[legacy_secure_path.to_str().unwrap_or("")]).stdout};
     let secure=if secure_data.len()>=5{secure_data[4]==1}else{secure_data.first().copied().unwrap_or(0)==1};
-    format!("{{\"cpu\":{},\"memory\":{},\"hostname\":{},\"os\":{},\"kernel\":{},\"kernel_flavor\":{},\"session\":{},\"vendor\":{},\"model\":{},\"chassis\":{},\"secure_boot\":{},\"hybrid_graphics\":{}}}",
-        quote(&cpu),quote(&mem),quote(&host),quote(&os),quote(&kernel),quote(kernel_flavor),quote(&session),quote(&vendor),quote(&model),quote(&chassis),secure,hybrid)
+    format!("{{\"cpu\":{},\"memory\":{},\"hostname\":{},\"os\":{},\"kernel\":{},\"kernel_flavor\":{},\"session\":{},\"vendor\":{},\"model\":{},\"chassis\":{},\"secure_boot\":{},\"hybrid_graphics\":{},\"gpu_count\":{}}}",
+        quote(&cpu),quote(&mem),quote(&host),quote(&os),quote(&kernel),quote(kernel_flavor),quote(&session),quote(&vendor),quote(&model),quote(&chassis),secure,hybrid,gpu_count)
 }
 fn hardware_json()->String{hardware_json_from(&get_lspci())}
 fn gpu_json()->String{gpu_json_from(&get_lspci())}
