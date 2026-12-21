@@ -370,7 +370,7 @@ fn acpi_devices() -> Vec<String> {
         let mut item = json_device(&format!("acpi:{id}"), "ACPI", "ACPI Device", &name, &detail, &driver, &vendor, &hid, "/sys/bus/acpi/devices");
         let prefix = item.trim_end_matches('}').to_owned();
         let candidates = if driver.is_empty() { candidate_modules_json(&modalias) } else { "[]".to_owned() };
-        item = format!("{prefix},\\"modalias\\":{},\\"candidate_modules\\":{candidates}}}", quote(&modalias));
+        item = format!("{prefix},\"modalias\":{},\"candidate_modules\":{candidates}}}", quote(&modalias));
         result.push(item);
     }
     result
