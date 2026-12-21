@@ -131,7 +131,7 @@ fn main() -> ExitCode {
             run("/usr/bin/pacman", &pacman_args)
         }
         "service-enable" | "service-disable" => {
-            if rest.len() != 1 || !matches!(rest[0].as_str(), "bluetooth.service" | "NetworkManager.service") {
+            if rest.len() != 1 || !matches!(rest[0].as_str(), "bluetooth.service" | "NetworkManager.service" | "cups.service") {
                 eprintln!("Unsupported service operation");
                 return ExitCode::FAILURE;
             }
@@ -177,6 +177,7 @@ mod tests {
         assert!(allowed_package("sane-airscan"));
         assert!(!allowed_package("../pacman.conf"));
         assert!(!allowed_package("--config"));
+        assert!(!matches!("ssh.service", "bluetooth.service" | "NetworkManager.service" | "cups.service"));
         assert!(!allowed_package("bash"));
     }
 
