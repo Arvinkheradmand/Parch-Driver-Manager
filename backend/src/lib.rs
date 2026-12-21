@@ -785,10 +785,10 @@ mod tests {
 
     #[test]
     fn nvidia_generation_detection_never_confuses_old_cards_with_open_modules() {
-        assert_eq!(nvidia_generation("01:00.0 VGA compatible controller: NVIDIA Corporation TU104 [GeForce RTX 2080] [10de:1e82]"),"modern");
-        assert_eq!(nvidia_generation("01:00.0 VGA compatible controller: NVIDIA Corporation GP104 [GeForce GTX 1070] [10de:1b81]"),"legacy");
-        assert_eq!(nvidia_generation("01:00.0 3D controller: NVIDIA Corporation [10de:1234]"),"unknown");
-        assert_eq!(nvidia_generation("00:02.0 VGA compatible controller: Intel Corporation [8086:1234]"),"absent");
+        assert_eq!(nvidia_generation_from_sources("01:00.0 VGA compatible controller: NVIDIA Corporation TU104 [GeForce RTX 2080] [10de:1e82]",true),"modern");
+        assert_eq!(nvidia_generation_from_sources("01:00.0 VGA compatible controller: NVIDIA Corporation GP104 [GeForce GTX 1070] [10de:1b81]",true),"legacy");
+        assert_eq!(nvidia_generation_from_sources("01:00.0 3D controller: NVIDIA Corporation [10de:1234]",true),"unknown");
+        assert_eq!(nvidia_generation_from_sources("00:02.0 VGA compatible controller: Intel Corporation [8086:1234]",false),"absent");
     }
 
     #[test]
