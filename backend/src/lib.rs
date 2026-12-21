@@ -17,7 +17,9 @@ const BACKUP_PREFIX: &str = "parch-driver-backup-";
 #[derive(Clone)]
 struct Profile { name: &'static str, description: &'static str, category: &'static str, packages: &'static [&'static str], module: &'static str }
 const PROFILES: &[Profile] = &[
-    Profile{name:"NVIDIA Open Kernel Modules",description:"Open-source NVIDIA GPU driver (nvidia-open)",category:"GPU",packages:&["nvidia-open-dkms","nvidia-utils","nvidia-settings"],module:"nvidia"},
+    Profile{name:"NVIDIA Open Kernel Modules",description:"Turing and newer GPUs: open kernel modules with DKMS for supported kernels",category:"GPU",packages:&["nvidia-open-dkms","nvidia-utils","nvidia-settings"],module:"nvidia"},
+    Profile{name:"NVIDIA Legacy Proprietary",description:"Pascal and older GPUs: legacy proprietary branch; AUR packages are never installed automatically",category:"GPU",packages:&["nvidia-580xx-dkms"],module:"nvidia"},
+    Profile{name:"NVIDIA Generation Unknown",description:"GPU generation could not be identified safely; automatic driver installation is disabled",category:"GPU",packages:&["nvidia-open-dkms","nvidia-utils"],module:"nvidia"},
     Profile{name:"AMD Open Source",description:"Open-source AMDGPU stack (Mesa, Xorg and Vulkan)",category:"GPU",packages:&["mesa","xf86-video-amdgpu","vulkan-radeon"],module:"amdgpu"},
     Profile{name:"Intel Open Source",description:"Open-source Intel graphics stack (Mesa and Vulkan)",category:"GPU",packages:&["mesa","vulkan-intel"],module:"i915"},
     Profile{name:"NetworkManager",description:"NetworkManager, connection editor and basic networking tools",category:"Network",packages:&["networkmanager","nm-connection-editor"],module:""},
@@ -126,14 +128,38 @@ fn gpu_json()->String{gpu_json_from(&get_lspci())}
 fn system_json()->String{system_json_from(&get_lspci())}
 fn snapshot()->String { let raw=get_lspci();let devices=hardware::devices_json().unwrap_or_else(||hardware_json_from(&raw));let gpu=gpu_json_from(&raw);let sys=system_json_from(&raw);format!("{{\"devices\":{},\"gpu\":{},\"system\":{}}}",devices,gpu,sys) }
 fn network_profile_supported(raw:&str,name:&str)->bool {
-    raw.lines().filter(|line|line.to_ascii_lowercase().contains("network controller")).any(|line| {
+    if name.starts_with("NetworkManager") { return true; }
+    raw.lines().filter(|line| {
+        let lower=line.to_ascii_lowercase();
+        lower.contains("network controller") || lower.contains("ethernet controller")
+    }).any(|line| {
         let lower=line.to_ascii_lowercase();
         match name {
-            "Broadcom Wi-Fi (broadcom-wl)" => lower.contains("broadcom") || lower.contains("[14e4:"),
-            "RTL8821CE Wi-Fi" => lower.contains("rtl8821ce"),
+            "Broadcom Wi-Fi (broadcom-wl)" => lower.contains("network controller") && (lower.contains("broadcom") || lower.contains("[14e4:")),
+            "RTL8821CE Wi-Fi" => lower.contains("network controller") && (lower.contains("rtl8821ce") || lower.contains("[10ec:c821]")),
             _ => true,
         }
     })
+}
+fn nvidia_generation(raw:&str)->&'static str {
+    for line in raw.lines() {
+        let lower=line.to_ascii_lowercase();
+        if !(lower.contains("vga compatible controller") || lower.contains("3d controller") || lower.contains("display controller")) || !(lower.contains("nvidia") || lower.contains("[10de:")) { continue; }
+        let model=lower.split_once(": ").map(|part|part.1).unwrap_or(&lower);
+        if ["rtx 20","rtx 30","rtx 40","rtx 50","gtx 16","quadro rtx","rtx a","rtx pro","titan rtx","a100","a30","a40","l4","l40","h100","h200","b100","b200","blackwell"].iter().any(|token|model.contains(token)) {
+            return "modern";
+        }
+        if ["gtx 10","gtx 9","gtx 8","gtx 7","gtx 6","gtx 5","gtx 4","gtx 3","gtx 2","quadro m","quadro k","quadro p","tesla m","tesla k","tesla p","nvs","geforce 9","geforce 8","geforce 7","geforce 6","geforce 5","geforce 4"].iter().any(|token|model.contains(token)) {
+            return "legacy";
+        }
+    }
+    if raw.lines().any(|line| {
+        let lower=line.to_ascii_lowercase();
+        (lower.contains("vga compatible controller") || lower.contains("3d controller") || lower.contains("display controller")) && (lower.contains("nvidia") || lower.contains("[10de:"))
+    }) { "unknown" } else { "absent" }
+}
+fn module_toggle_safe(module:&str)->bool {
+    !matches!(module,"btusb"|"bluetooth"|"iwlwifi"|"iwlmvm"|"ath9k"|"ath10k_pci"|"ath11k_pci"|"brcmfmac"|"r8169"|"e1000e"|"igb"|"igc"|"xhci_hcd"|"xhci_pci"|"snd_hda_intel"|"snd_usb_audio"|"amdgpu"|"i915"|"xe"|"nouveau"|"nvidia")
 }
 fn gpu_vendor_present(raw:&str,vendor:&str)->bool {
     raw.lines().filter(|line| {
@@ -158,7 +184,10 @@ fn profiles_json(category:&str)->String {
     let rows:Vec<String>=PROFILES.iter().enumerate()
         .filter(|(_,p)|(category=="ALL" || p.category==category)
             && (p.category!="GPU" || gpu_vendor_present(&raw,p.name.split_whitespace().next().unwrap_or("")))
-            && (p.category!="Network" || network_profile_supported(&raw,p.name)))
+            && (p.category!="Network" || network_profile_supported(&raw,p.name))
+            && (!p.name.starts_with("NVIDIA Open") || nvidia_generation(&raw)=="modern")
+            && (!p.name.starts_with("NVIDIA Legacy") || nvidia_generation(&raw)=="legacy")
+            && (!p.name.starts_with("NVIDIA Generation") || nvidia_generation(&raw)=="unknown"))
         .map(|(i,p)|{
             let all_packages_installed=p.packages.iter().all(|pkg|installed.contains(*pkg));
             let any_package_installed=p.packages.iter().any(|pkg|installed.contains(*pkg));
@@ -193,6 +222,10 @@ fn operate(action:&str,id:usize)->String {
     };
     if action=="install"||action=="remove"{
         if action=="install" {
+            let detected_gpu=nvidia_generation(&get_lspci());
+            if p.name=="NVIDIA Open Kernel Modules" && detected_gpu!="modern" { return result(false,"The detected NVIDIA GPU is not confirmed as Turing or newer; refusing to install the open kernel module branch"); }
+            if p.name=="NVIDIA Legacy Proprietary" { return result(false,"This legacy driver is AUR-managed and is intentionally not installed by the official-repository package manager"); }
+            if p.name=="NVIDIA Generation Unknown" { return result(false,"The NVIDIA GPU generation is unknown; automatic installation is disabled to avoid a non-booting graphics stack"); }
             if p.packages.iter().any(|pkg|pkg.ends_with("-dkms")||pkg.ends_with("-dkms-git")) {
                 let kernel=command_text("uname",&["-r"]);
                 let headers=format!("/usr/lib/modules/{kernel}/build");
@@ -214,6 +247,7 @@ fn operate(action:&str,id:usize)->String {
     if action=="enable"||action=="disable"{
         if p.category=="GPU"{return result(false,"GPU kernel modules cannot be toggled from a running desktop session")};
         if p.module.is_empty(){return result(false,"This profile has no kernel module")};
+        if !module_toggle_safe(p.module){return result(false,"This is a shared or graphics-critical kernel module. Disabling it globally could disconnect hardware or break the desktop session; the operation was blocked")};
         if !p.module.chars().all(|c|c.is_ascii_alphanumeric()||c=='_'||c=='-'){return result(false,"Invalid module name")};
         let path="/etc/modprobe.d/parch-dm-blacklist.conf";
         let old_output=host_command("cat",&[path]);
