@@ -57,6 +57,11 @@ fn host_command(program:&str,args:&[&str])->Output {
     if std::env::var_os("FLATPAK_ID").is_some(){let mut a=vec!["--host",program];a.extend_from_slice(args);run("flatpak-spawn",&a)}else{run(program,args)}
 }
 fn command_text(program:&str,args:&[&str])->String { let o=host_command(program,args); if o.status.success(){output_text(&o)}else{String::new()} }
+fn service_status(service:&str)->String {
+    let output=host_command("systemctl",&["is-active",service]);
+    let status=String::from_utf8_lossy(&output.stdout).trim().to_ascii_lowercase();
+    if status.is_empty(){"unknown".into()}else{status}
+}
 fn repository_packages()->HashSet<String> {
     let out=host_command("pacman",&["-Sl"]);
     if !out.status.success(){return HashSet::new();}
@@ -215,8 +220,11 @@ fn system_json_from(raw:&str)->String {
     let initramfs_tool=if host_command("mkinitcpio",&["-V"]).status.success(){"mkinitcpio"}else if host_command("dracut",&["--version"]).status.success(){"dracut"}else if host_command("booster",&["--version"]).status.success(){"booster"}else{"Not detected"};
     let fwupd_output=host_command("fwupdmgr",&["get-devices"]);
     let fwupd_status=if fwupd_output.status.success(){let count=String::from_utf8_lossy(&fwupd_output.stdout).lines().filter(|line|line.trim_start().starts_with("Device ID:")).count();if count==0{"Installed; no supported devices reported".to_owned()}else{format!("Installed; {count} firmware device(s) reported")}}else if host_command("fwupdmgr",&["--version"]).status.success(){"Installed; device query unavailable".to_owned()}else{"Not installed".to_owned()};
-    format!("{{\"cpu\":{},\"memory\":{},\"hostname\":{},\"os\":{},\"kernel\":{},\"kernel_flavor\":{},\"session\":{},\"vendor\":{},\"model\":{},\"chassis\":{},\"secure_boot\":{},\"hybrid_graphics\":{},\"multi_gpu\":{},\"gpu_count\":{},\"nvidia_present\":{},\"prime_run_available\":{},\"kernel_headers\":{},\"dkms_status\":{},\"initramfs_tool\":{},\"fwupd_status\":{}}}",
-        quote(&cpu),quote(&mem),quote(&host),quote(&os),quote(&kernel),quote(kernel_flavor),quote(&session),quote(&vendor),quote(&model),quote(&chassis),quote(secure),hybrid,multi_gpu,gpu_count,nvidia_present,prime_run_available,quote(&kernel_headers),quote(&dkms_status),quote(initramfs_tool),quote(&fwupd_status))
+    let networkmanager_service=service_status("NetworkManager.service");
+    let bluetooth_service=service_status("bluetooth.service");
+    let cups_service=service_status("cups.service");
+    format!("{{\"cpu\":{},\"memory\":{},\"hostname\":{},\"os\":{},\"kernel\":{},\"kernel_flavor\":{},\"session\":{},\"vendor\":{},\"model\":{},\"chassis\":{},\"secure_boot\":{},\"hybrid_graphics\":{},\"multi_gpu\":{},\"gpu_count\":{},\"nvidia_present\":{},\"prime_run_available\":{},\"kernel_headers\":{},\"dkms_status\":{},\"initramfs_tool\":{},\"fwupd_status\":{},\"networkmanager_service\":{},\"bluetooth_service\":{},\"cups_service\":{}}}",
+        quote(&cpu),quote(&mem),quote(&host),quote(&os),quote(&kernel),quote(kernel_flavor),quote(&session),quote(&vendor),quote(&model),quote(&chassis),quote(secure),hybrid,multi_gpu,gpu_count,nvidia_present,prime_run_available,quote(&kernel_headers),quote(&dkms_status),quote(initramfs_tool),quote(&fwupd_status),quote(&networkmanager_service),quote(&bluetooth_service),quote(&cups_service))
 }
 fn snapshot()->String { let raw=get_lspci();let devices=inventory::devices_json().unwrap_or_else(||hardware_json_from(&raw));let gpu=gpu_json_from(&raw);let sys=system_json_from(&raw);format!("{{\"devices\":{},\"gpu\":{},\"system\":{}}}",devices,gpu,sys) }
 fn missing_kernel_headers()->Vec<String> {
