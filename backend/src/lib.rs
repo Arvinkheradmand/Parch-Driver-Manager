@@ -741,4 +741,12 @@ mod tests {
         assert!(module_toggle_safe("wl"));
     }
 
+    #[test]
+    fn safe_module_disable_has_a_confirmation_plan() {
+        let id=PROFILES.iter().position(|profile|profile.module=="wl").unwrap();
+        let plan=operation_plan_json("disable",id);
+        assert!(plan.contains("\"ok\":true"));
+        assert!(plan.contains("packages\":[]"));
+    }
+
 }
