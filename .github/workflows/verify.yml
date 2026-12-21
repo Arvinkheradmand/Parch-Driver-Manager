@@ -1,8 +1,8 @@
 name: verify-complete-source
 
 on:
-  # Push-triggered CI is temporarily paused while the hardware inventory is
-  # being completed. Run the full suite once the implementation is ready.
+  push:
+    branches: [feature/unified-hardware-coverage]
   workflow_dispatch:
 
 permissions:
@@ -127,3 +127,25 @@ jobs:
               exit 1
             fi
           done
+
+  arch-native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Build and test with current Arch Linux packages
+        run: |
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/workspace" \
+            -w /workspace \
+            archlinux:base-devel \
+            bash -euo pipefail -c '
+              pacman -Syu --noconfirm --needed cmake cargo gtk4 libadwaita json-glib gettext pkgconf
+              cargo test --manifest-path backend/Cargo.toml --offline --all-targets
+              cmake -S . -B build-arch -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+              cmake --build build-arch --parallel 2
+              DESTDIR=/tmp/pdm-arch-stage cmake --install build-arch
+              test -x /tmp/pdm-arch-stage/usr/bin/parch-driver-manager
+              test -x /tmp/pdm-arch-stage/usr/lib/parch-driver-manager/pdm-privileged-helper
+            '
