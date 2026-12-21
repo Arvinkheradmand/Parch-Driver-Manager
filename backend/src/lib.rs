@@ -142,11 +142,11 @@ fn gpu_json_from(raw:&str)->String { let mut vendors=Vec::new();let mut models=V
         let v=if l.contains("nvidia")||l.contains("[10de:"){"NVIDIA"}else if l.contains("intel")||l.contains("[8086:"){"Intel"}else if has_vendor_token(&l,"amd")||has_vendor_token(&l,"ati")||l.contains("[1002:"){"AMD"}else{""};
         if !v.is_empty()&&!vendors.contains(&v){vendors.push(v);} let name=line.split_once(": ").map(|x|x.1.split('[').next().unwrap_or("").trim()).unwrap_or("");if !name.is_empty(){models.push(name.to_string());}
     }
-    if vendors.is_empty(){
-        for (vendor_id,device_id) in drm_gpu_adapters(){
-            if vendor_id.len()!=4||!vendor_id.bytes().all(|byte|byte.is_ascii_hexdigit()){continue;}
-            let vendor=gpu_vendor_name_from_id(&vendor_id);
-            if !vendors.contains(&vendor){vendors.push(vendor);}
+    for (vendor_id,device_id) in drm_gpu_adapters(){
+        if vendor_id.len()!=4||!vendor_id.bytes().all(|byte|byte.is_ascii_hexdigit()){continue;}
+        let vendor=gpu_vendor_name_from_id(&vendor_id);
+        if !vendors.contains(&vendor){
+            vendors.push(vendor);
             if !device_id.is_empty(){models.push(format!("{vendor} GPU [{vendor_id}:{device_id}]"));}
         }
     }
