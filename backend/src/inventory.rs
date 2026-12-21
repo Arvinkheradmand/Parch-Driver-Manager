@@ -135,7 +135,12 @@ fn smbios_string(data: &[u8], index: u8) -> String {
     let formatted_len = data[1] as usize;
     if formatted_len < 4 || formatted_len > data.len() { return String::new(); }
     let strings = &data[formatted_len..];
-    let end = strings.windows(2).position(|pair| pair == [0, 0]).unwrap_or(strings.len());
+    // SMBIOS string sets must end with a double NUL. Do not expose a
+    // truncated firmware string as if it were a complete field.
+    let end = match strings.windows(2).position(|pair| pair == [0, 0]) {
+        Some(end) => end,
+        None => return String::new(),
+    };
     let mut current = 1u8;
     for value in strings[..end].split(|byte| *byte == 0) {
         if value.is_empty() { continue; }
@@ -174,6 +179,9 @@ fn parse_smbios_type17(data: &[u8]) -> Option<(String, String)> {
     if data.len() < 4 || data[0] != 17 { return None; }
     let formatted_len = data[1] as usize;
     if formatted_len < 0x15 || formatted_len > data.len() { return None; }
+    // A valid SMBIOS structure includes the terminating double NUL after
+    // its formatted section, even when it has no optional strings.
+    if !data[formatted_len..].windows(2).any(|pair| pair == [0, 0]) { return None; }
 
     let read_u16 = |offset: usize| -> Option<u16> {
         let bytes = data.get(offset..offset.checked_add(2)?)?;
@@ -678,6 +686,35 @@ mod tests {
         extended_kib[0x1c..0x20].copy_from_slice(&0x8000_2000u32.to_le_bytes());
         let parsed_kib = parse_smbios_type17(&extended_kib).unwrap();
         assert!(parsed_kib.1.contains("8192 KiB"));
+    }
+
+    #[test]
+    fn smbios_string_indices_are_bounded_and_require_a_terminated_string_set() {
+        let data = type17_fixture(8192);
+        assert_eq!(smbios_string(&data, 1), "DIMM 0");
+        assert_eq!(smbios_string(&data, 5), "PART-ABC");
+        assert!(smbios_string(&data, 0).is_empty());
+        assert!(smbios_string(&data, 6).is_empty());
+
+        let mut unterminated = data.clone();
+        unterminated.truncate(unterminated.len() - 2);
+        assert!(smbios_string(&unterminated, 1).is_empty());
+        assert!(parse_smbios_type17(&unterminated).is_none());
+    }
+
+    #[test]
+    fn smbios_type17_rejects_truncated_extended_fields_and_bad_lengths() {
+        let mut short_extended = type17_fixture(0x7fff);
+        short_extended[1] = 0x1f;
+        assert!(parse_smbios_type17(&short_extended).is_none());
+
+        let mut length_past_end = type17_fixture(8192);
+        length_past_end[1] = 0xff;
+        assert!(parse_smbios_type17(&length_past_end).is_none());
+
+        let mut truncated = type17_fixture(8192);
+        truncated.truncate(0x0d);
+        assert!(parse_smbios_type17(&truncated).is_none());
     }
 
     #[test]
