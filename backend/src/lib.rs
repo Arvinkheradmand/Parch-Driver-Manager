@@ -124,7 +124,7 @@ fn system_json_from(raw:&str)->String {
 fn hardware_json()->String{hardware_json_from(&get_lspci())}
 fn gpu_json()->String{gpu_json_from(&get_lspci())}
 fn system_json()->String{system_json_from(&get_lspci())}
-fn snapshot()->String { let raw=get_lspci();let devices=hardware_json_from(&raw);let gpu=gpu_json_from(&raw);let sys=system_json_from(&raw);format!("{{\"devices\":{},\"gpu\":{},\"system\":{}}}",devices,gpu,sys) }
+fn snapshot()->String { let raw=get_lspci();let devices=hardware::devices_json().unwrap_or_else(||hardware_json_from(&raw));let gpu=gpu_json_from(&raw);let sys=system_json_from(&raw);format!("{{\"devices\":{},\"gpu\":{},\"system\":{}}}",devices,gpu,sys) }
 fn network_profile_supported(raw:&str,name:&str)->bool {
     raw.lines().filter(|line|line.to_ascii_lowercase().contains("network controller")).any(|line| {
         let lower=line.to_ascii_lowercase();
