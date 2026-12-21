@@ -175,6 +175,23 @@ fn pci_category(class: &str) -> &'static str {
     }
 }
 
+fn usb_device_class_category(class: &str) -> &'static str {
+    match class {
+        "01" => "Audio",
+        "02" | "0a" => "Network",
+        "03" => "Input",
+        "07" => "Printer",
+        // USB class 0x06 is the broad Imaging class, not proof of a scanner.
+        // Interface-level descriptors are used below for narrower classification.
+        "06" => "USB",
+        "08" => "Storage",
+        "0e" => "Camera",
+        "e0" => "Bluetooth",
+        "09" => "USB",
+        _ => "USB",
+    }
+}
+
 fn usb_interface_category(class: &str, subclass: &str, protocol: &str, driver: &str) -> &'static str {
     let class = u8::from_str_radix(class.trim_start_matches("0x"), 16).unwrap_or(0);
     let subclass = u8::from_str_radix(subclass.trim_start_matches("0x"), 16).unwrap_or(0);
@@ -308,18 +325,8 @@ fn usb_devices(db: &IdDatabase, bluetooth_active: bool, rfkill_status: &str) -> 
             ));
         }
 
-        let device_category = match device_class.as_str() {
-            "01" => "Audio",
-            "02" | "0a" => "Network",
-            "03" => "Input",
-            "07" => "Printer",
-            "06" => "Scanner",
-            "08" => "Storage",
-            "0e" => "Camera",
-            "e0" => "Bluetooth",
-            "09" => "USB",
-            _ => categories.first().map(String::as_str).unwrap_or("USB"),
-        };
+        let device_category = usb_device_class_category(&device_class);
+
         let category = if device_category == "USB" {
             categories.first().map(String::as_str).unwrap_or("USB")
         } else {
@@ -417,6 +424,13 @@ mod tests {
         assert_eq!(pci_category("0x020000"), "Network");
         assert_eq!(pci_category("0x040300"), "Audio");
         assert_eq!(pci_category("0x010601"), "Storage");
+    }
+
+    #[test]
+    fn usb_imaging_device_class_is_not_assumed_to_be_a_scanner() {
+        assert_eq!(usb_device_class_category("06"), "USB");
+        assert_eq!(usb_device_class_category("07"), "Printer");
+        assert_eq!(usb_device_class_category("0e"), "Camera");
     }
 
     #[test]
