@@ -18,7 +18,7 @@ const BACKUP_PREFIX: &str = "parch-driver-backup-";
 struct Profile { name: &'static str, description: &'static str, category: &'static str, packages: &'static [&'static str], module: &'static str }
 const PROFILES: &[Profile] = &[
     Profile{name:"NVIDIA Open Kernel Modules",description:"Turing and newer GPUs: open kernel modules with DKMS for supported kernels",category:"GPU",packages:&["nvidia-open-dkms","nvidia-utils","nvidia-settings","nvidia-prime"],module:"nvidia"},
-    Profile{name:"NVIDIA Legacy Proprietary",description:"Pascal and older GPUs: legacy proprietary branch; AUR packages are never installed automatically",category:"GPU",packages:&["nvidia-580xx-dkms"],module:"nvidia"},
+    Profile{name:"NVIDIA Legacy Proprietary (manual)",description:"Pre-Turing GPUs need a model-specific legacy branch; automatic package selection and installation are disabled",category:"GPU",packages:&["nvidia-580xx-dkms"],module:"nvidia"},
     Profile{name:"NVIDIA Generation Unknown",description:"GPU generation could not be identified safely; automatic driver installation is disabled",category:"GPU",packages:&["nvidia-open-dkms","nvidia-utils"],module:"nvidia"},
     Profile{name:"AMD Open Source",description:"Open-source AMDGPU stack (Mesa, Xorg and Vulkan)",category:"GPU",packages:&["mesa","xf86-video-amdgpu","vulkan-radeon"],module:"amdgpu"},
     Profile{name:"Intel Open Source",description:"Open-source Intel graphics stack (Mesa and Vulkan); the active i915 or xe kernel driver is detected per device",category:"GPU",packages:&["mesa","vulkan-intel"],module:""},
@@ -315,7 +315,7 @@ fn operation_plan_json(action:&str,id:usize)->String {
     if action=="install" {
         let generation=nvidia_generation(&raw);
         if profile.name=="NVIDIA Open Kernel Modules"&&generation!="modern"{return "{\"ok\":false,\"message\":\"The NVIDIA GPU is not confirmed as Turing or newer\",\"packages\":[]}".into()}
-        if profile.name=="NVIDIA Legacy Proprietary"{return "{\"ok\":false,\"message\":\"The legacy NVIDIA package is AUR-managed and is not installed automatically\",\"packages\":[]}".into()}
+        if profile.name.starts_with("NVIDIA Legacy Proprietary"){return "{\"ok\":false,\"message\":\"The legacy NVIDIA package is AUR-managed and is not installed automatically\",\"packages\":[]}".into()}
         if profile.name=="NVIDIA Generation Unknown"{return "{\"ok\":false,\"message\":\"The NVIDIA GPU generation is unknown; automatic installation is disabled\",\"packages\":[]}".into()}
     }
     let installed=installed_packages();
@@ -369,7 +369,7 @@ fn operate(action:&str,id:usize)->String {
         if action=="install" {
             let detected_gpu=nvidia_generation(&get_lspci());
             if p.name=="NVIDIA Open Kernel Modules" && detected_gpu!="modern" { return result(false,"The detected NVIDIA GPU is not confirmed as Turing or newer; refusing to install the open kernel module branch"); }
-            if p.name=="NVIDIA Legacy Proprietary" { return result(false,"This legacy driver is AUR-managed and is intentionally not installed by the official-repository package manager"); }
+            if p.name.starts_with("NVIDIA Legacy Proprietary") { return result(false,"This legacy driver is AUR-managed and is intentionally not installed by the official-repository package manager"); }
             if p.name=="NVIDIA Generation Unknown" { return result(false,"The NVIDIA GPU generation is unknown; automatic installation is disabled to avoid a non-booting graphics stack"); }
             if p.packages.iter().any(|pkg|pkg.ends_with("-dkms")||pkg.ends_with("-dkms-git")) {
                 let missing=missing_kernel_headers();
