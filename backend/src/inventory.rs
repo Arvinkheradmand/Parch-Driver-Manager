@@ -130,22 +130,144 @@ fn dmi_devices() -> Vec<String> {
     result
 }
 
+fn smbios_string(data: &[u8], index: u8) -> String {
+    if index == 0 || data.len() < 4 { return String::new(); }
+    let formatted_len = data[1] as usize;
+    if formatted_len < 4 || formatted_len > data.len() { return String::new(); }
+    let strings = &data[formatted_len..];
+    let end = strings.windows(2).position(|pair| pair == [0, 0]).unwrap_or(strings.len());
+    let mut current = 1u8;
+    for value in strings[..end].split(|byte| *byte == 0) {
+        if value.is_empty() { continue; }
+        if current == index {
+            return String::from_utf8_lossy(value).trim().to_owned();
+        }
+        current = current.saturating_add(1);
+    }
+    String::new()
+}
+
+fn smbios_memory_type(value: u8) -> &'static str {
+    match value {
+        0x01 => "Other", 0x02 => "Unknown", 0x03 => "DRAM", 0x04 => "EDRAM",
+        0x05 => "VRAM", 0x06 => "SRAM", 0x07 => "RAM", 0x08 => "ROM",
+        0x0f => " SDRAM", 0x10 => "SGRAM", 0x11 => "RDRAM", 0x12 => "DDR",
+        0x13 => "DDR2", 0x14 => "DDR2 FB-DIMM", 0x18 => "DDR3",
+        0x1a => "DDR4", 0x1b => "LPDDR", 0x1c => "LPDDR2",
+        0x1d => "LPDDR3", 0x1e => "LPDDR4", 0x22 => "DDR5",
+        0x23 => "LPDDR5", _ => "Unspecified",
+    }
+}
+
+fn smbios_form_factor(value: u8) -> &'static str {
+    match value {
+        0x01 => "Other", 0x02 => "Unknown", 0x04 => "SIMM", 0x05 => "SIP",
+        0x06 => "Chip", 0x07 => "DIP", 0x08 => "ZIP", 0x09 => "Proprietary",
+        0x0c => "DIMM", 0x0d => "TSOP", 0x0f => "RIMM", 0x10 => "SODIMM",
+        0x11 => "SRIMM", 0x12 => "FB-DIMM", _ => "Unspecified",
+    }
+}
+
+/// Parse one raw SMBIOS Type 17 structure. Missing or malformed fields stay
+/// unknown; no model, manufacturer, or speed is guessed.
+fn parse_smbios_type17(data: &[u8]) -> Option<(String, String)> {
+    if data.len() < 4 || data[0] != 17 { return None; }
+    let formatted_len = data[1] as usize;
+    if formatted_len < 0x15 || formatted_len > data.len() { return None; }
+
+    let read_u16 = |offset: usize| -> Option<u16> {
+        let bytes = data.get(offset..offset.checked_add(2)?)?;
+        Some(u16::from_le_bytes([bytes[0], bytes[1]]))
+    };
+    let read_u32 = |offset: usize| -> Option<u32> {
+        let bytes = data.get(offset..offset.checked_add(4)?)?;
+        Some(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+    };
+
+    let raw_size = read_u16(0x0c)?;
+    let capacity = if raw_size == 0 || raw_size == 0xffff {
+        return None;
+    } else if raw_size == 0x7fff {
+        if formatted_len < 0x20 { return None; }
+        let extended = read_u32(0x1c)?;
+        let megabytes = extended & 0x7fff_ffff;
+        if megabytes == 0 || megabytes == 0x7fff_ffff { return None; }
+        format!("{} GiB", megabytes as f64 / 1024.0)
+    } else if raw_size & 0x8000 != 0 {
+        format!("{} KiB", raw_size & 0x7fff)
+    } else {
+        format!("{} MiB", raw_size)
+    };
+
+    let locator = smbios_string(data, *data.get(0x10)?);
+    let bank = smbios_string(data, *data.get(0x11)?);
+    let manufacturer = if formatted_len > 0x17 { smbios_string(data, data[0x17]) } else { String::new() };
+    let serial = if formatted_len > 0x18 { smbios_string(data, data[0x18]) } else { String::new() };
+    let part = if formatted_len > 0x1a { smbios_string(data, data[0x1a]) } else { String::new() };
+    let memory_type = if formatted_len > 0x12 { smbios_memory_type(data[0x12]) } else { "Unspecified" };
+    let form_factor = if formatted_len > 0x0e { smbios_form_factor(data[0x0e]) } else { "Unspecified" };
+    let speed = if formatted_len >= 0x17 {
+        read_u16(0x15).filter(|value| *value != 0 && *value != 0xffff)
+            .map(|value| format!("{value} MT/s")).unwrap_or_default()
+    } else { String::new() };
+    let configured_speed = if formatted_len >= 0x22 {
+        read_u16(0x20).filter(|value| *value != 0 && *value != 0xffff)
+            .map(|value| format!("{value} MT/s")).unwrap_or_default()
+    } else { String::new() };
+
+    let label = if locator.is_empty() { "Memory device".to_owned() } else { locator };
+    let mut fields = vec![capacity, memory_type.to_owned(), form_factor.to_owned()];
+    if !bank.is_empty() { fields.push(format!("bank {bank}")); }
+    if !manufacturer.is_empty() { fields.push(format!("manufacturer {manufacturer}")); }
+    if !part.is_empty() { fields.push(format!("part {part}")); }
+    if !speed.is_empty() { fields.push(format!("speed {speed}")); }
+    if !configured_speed.is_empty() { fields.push(format!("configured {configured_speed}")); }
+    if !serial.is_empty() { fields.push(format!("serial {serial}")); }
+    Some((label, fields.join("; ")))
+}
+
+fn smbios_memory_devices() -> Vec<String> {
+    let root = host_path("/sys/firmware/dmi/entries");
+    let mut result = Vec::new();
+    for path in entries(&root) {
+        let Some(filename) = path.file_name().map(|value| value.to_string_lossy().into_owned()) else { continue; };
+        if !filename.starts_with("17-") { continue; }
+        let Ok(data) = fs::read(&path) else { continue; };
+        if data.len() > 4096 { continue; }
+        let Some((label, detail)) = parse_smbios_type17(&data) else { continue; };
+        result.push(json_device(&format!("memory:smbios:{filename}"), "SMBIOS", "Memory Module",
+            &label, &detail, "", "", "", "/sys/firmware/dmi/entries"));
+    }
+    result
+}
+
 fn memory_devices() -> Vec<String> {
     let data = fs::read_to_string(host_path("/proc/meminfo")).unwrap_or_default();
     let total_kib = data.lines().find_map(|line| {
         line.strip_prefix("MemTotal:")?.split_whitespace().next()?.parse::<u64>().ok()
     });
-    let Some(kib) = total_kib else { return Vec::new(); };
-    let gib = kib as f64 / 1024.0 / 1024.0;
-    let name = format!("{gib:.1} GiB system memory");
-    let edac_count = entries(&host_path("/sys/devices/system/edac/mc")).len();
-    let detail = if edac_count == 0 { "Capacity reported by the Linux kernel".to_owned() }
-        else { format!("Capacity reported by the Linux kernel; {edac_count} EDAC memory controller(s)") };
-    let mut result = vec![json_device("memory:system", "System", "Memory", &name, &detail, "", "", "", "/proc/meminfo")];
+    let mut result = Vec::new();
+    if let Some(kib) = total_kib {
+        let gib = kib as f64 / 1024.0 / 1024.0;
+        let name = format!("{gib:.1} GiB system memory");
+        result.push(json_device("memory:system", "System", "Memory", &name,
+            "Usable capacity reported by the Linux kernel; module details are read separately from SMBIOS",
+            "", "", "", "/proc/meminfo"));
+    }
+
+    // Prefer SMBIOS Type 17 because it exposes per-slot capacity, locator,
+    // manufacturer, part number and memory speed on systems without EDAC.
+    let smbios = smbios_memory_devices();
+    if !smbios.is_empty() {
+        result.extend(smbios);
+        return result;
+    }
+
+    // EDAC is a fallback for systems where firmware tables are unavailable.
     let edac_root = host_path("/sys/devices/system/edac/mc");
     for controller in entries(&edac_root) {
         for dimm in entries(&controller) {
-            let Some(dimm_name) = dimm.file_name().map(|v| v.to_string_lossy().into_owned()) else { continue; };
+            let Some(dimm_name) = dimm.file_name().map(|value| value.to_string_lossy().into_owned()) else { continue; };
             if !dimm_name.starts_with("dimm") { continue; }
             let size = read(&dimm.join("size"));
             if size.is_empty() || size == "0" { continue; }
@@ -505,5 +627,56 @@ mod tests {
     #[test]
     fn module_names_are_not_inferred_when_driver_symlink_is_missing() {
         assert!(!module_loaded(""));
+    }
+
+    fn type17_fixture(size: u16) -> Vec<u8> {
+        let mut data = vec![0u8; 0x22];
+        data[0] = 17;
+        data[1] = 0x22;
+        data[0x0c..0x0e].copy_from_slice(&size.to_le_bytes());
+        data[0x0e] = 0x10; // SODIMM
+        data[0x10] = 1;   // locator string
+        data[0x11] = 2;   // bank string
+        data[0x12] = 0x1a; // DDR4
+        data[0x15..0x17].copy_from_slice(&3200u16.to_le_bytes());
+        data[0x17] = 3;   // manufacturer
+        data[0x18] = 4;   // serial
+        data[0x1a] = 5;   // part number
+        data[0x20..0x22].copy_from_slice(&2933u16.to_le_bytes());
+        data.extend_from_slice(b"DIMM 0\\0BANK 0\\0Example Vendor\\0SERIAL123\\0PART-ABC\\0\\0");
+        data
+    }
+
+    #[test]
+    fn smbios_type17_extracts_dimm_identity_capacity_and_speeds() {
+        let parsed = parse_smbios_type17(&type17_fixture(8192)).unwrap();
+        assert_eq!(parsed.0, "DIMM 0");
+        assert!(parsed.1.contains("8192 MiB"));
+        assert!(parsed.1.contains("DDR4"));
+        assert!(parsed.1.contains("SODIMM"));
+        assert!(parsed.1.contains("Example Vendor"));
+        assert!(parsed.1.contains("PART-ABC"));
+        assert!(parsed.1.contains("3200 MT/s"));
+        assert!(parsed.1.contains("configured 2933 MT/s"));
+    }
+
+    #[test]
+    fn smbios_type17_handles_kib_and_extended_capacity() {
+        let kib = parse_smbios_type17(&type17_fixture(0x8008)).unwrap();
+        assert!(kib.1.contains("8 KiB"));
+
+        let mut extended = type17_fixture(0x7fff);
+        extended[0x1c..0x20].copy_from_slice(&32768u32.to_le_bytes());
+        let parsed = parse_smbios_type17(&extended).unwrap();
+        assert!(parsed.1.contains("32.0 GiB"));
+    }
+
+    #[test]
+    fn smbios_type17_rejects_malformed_or_unknown_structures() {
+        assert!(parse_smbios_type17(&[]).is_none());
+        assert!(parse_smbios_type17(&[16, 0x22, 0, 0]).is_none());
+        assert!(parse_smbios_type17(&[17, 0x40, 0, 0]).is_none());
+        assert!(parse_smbios_type17(&type17_fixture(0)).is_none());
+        assert!(parse_smbios_type17(&type17_fixture(0xffff)).is_none());
     }
 }
