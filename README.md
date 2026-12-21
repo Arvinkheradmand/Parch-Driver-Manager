@@ -37,7 +37,7 @@ flatpak-builder --user --install --force-clean --repo=/tmp/pdm-repo /tmp/pdm-bui
 ### Native development build (Arch-based)
 
 ```bash
-sudo pacman -S --needed base-devel cmake cargo gtk4 libadwaita json-glib
+sudo pacman -S --needed base-devel cmake cargo gettext gtk4 libadwaita json-glib polkit pciutils usbutils curl
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
 sudo cmake --install build
