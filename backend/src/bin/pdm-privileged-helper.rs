@@ -170,6 +170,11 @@ mod tests {
         assert!(allowed_package("amd-ucode"));
         assert!(allowed_package("linux-firmware"));
         assert!(allowed_package("networkmanager"));
+        assert!(allowed_package("cups"));
+        assert!(allowed_package("gutenprint"));
+        assert!(allowed_package("hplip"));
+        assert!(allowed_package("sane"));
+        assert!(allowed_package("sane-airscan"));
         assert!(!allowed_package("../pacman.conf"));
         assert!(!allowed_package("--config"));
         assert!(!allowed_package("bash"));
