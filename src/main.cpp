@@ -36,6 +36,7 @@ struct AppState {
     bool refreshing{};
     bool refresh_pending{};
     bool database_busy{};
+    std::string database_summary{"Checking hardware ID databases..."};
     bool authorizing{};
     bool planning{};
     bool admin_authorized{};
@@ -170,10 +171,18 @@ void refresh_hardware_databases(bool force){
             const bool ok=json_object_get_boolean_member(object,"ok");
             const bool updated=json_object_has_member(object,"updated")&&json_object_get_boolean_member(object,"updated");
             const std::string message=member(object,"message",_("Hardware database status unavailable"));
+            JsonObject* pci=json_object_get_object_member(object,"pci");
+            JsonObject* usb=json_object_get_object_member(object,"usb");
+            auto database_info=[](JsonObject* item)->std::string{
+                if(!item)return _("Unknown");
+                if(member(item,"available")!="true")return _("Not cached");
+                return member(item,"size_bytes","0")+" bytes";
+            };
+            state.database_summary=std::string("PCI: ")+database_info(pci)+" • USB: "+database_info(usb);
             log_line(std::string(ok?"✓ ":"✗ ")+message);
             if(!ok)toast(std::string(_("Database update failed: "))+message);
             else if(updated||force)toast(message);
-            if(updated)refresh_all();
+            refresh_all();
             json_node_unref(node);
             delete result;
             return G_SOURCE_REMOVE;
@@ -398,6 +407,7 @@ void info_page(JsonObject* root){
         adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(features),_("Platform Features"));
         add_info_row(features,_("Hybrid Graphics"),member(sys,"hybrid_graphics")=="true"?_("Enabled"):_("Disabled"));
         add_info_row(features,_("Detected GPU adapters"),member(sys,"gpu_count","0"));
+        add_info_row(features,_("Hardware ID databases"),state.database_summary);
         if(member(sys,"nvidia_present")=="true"){
             add_info_row(features,_("NVIDIA PRIME Offload"),member(sys,"prime_run_available")=="true"?_("Available: prime-run is installed"):_("Install the NVIDIA PRIME package to enable render offload"));
         }else if(member(sys,"multi_gpu")=="true"){
