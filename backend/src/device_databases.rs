@@ -122,6 +122,37 @@ fn metadata(spec: &Spec) -> String {
         quote(spec.name), quote(spec.url), size, updated, available)
 }
 
+
+pub fn pnp_vendor_name(id: &str) -> Option<String> {
+    let normalized = id.trim().to_ascii_uppercase();
+    if normalized.len() != 3 || !normalized.bytes().all(|b| b.is_ascii_alphanumeric()) { return None; }
+    let spec = SPECS.iter().find(|item| item.kind == "pnp")?;
+    let data = cached(spec)?;
+    data.lines().find_map(|line| {
+        let mut fields = line.split_whitespace();
+        let key = fields.next()?;
+        if key.eq_ignore_ascii_case(&normalized) {
+            let name = fields.collect::<Vec<_>>().join(" ");
+            if name.is_empty() { None } else { Some(name) }
+        } else { None }
+    })
+}
+
+pub fn oui_vendor_name(mac: &str) -> Option<String> {
+    let prefix = mac.split(':').take(3).collect::<Vec<_>>().join("").to_ascii_uppercase();
+    if prefix.len() != 6 || !prefix.bytes().all(|b| b.is_ascii_hexdigit()) { return None; }
+    let spec = SPECS.iter().find(|item| item.kind == "oui")?;
+    let data = cached(spec)?;
+    data.lines().find_map(|line| {
+        let (assignment, name) = line.split_once("(hex)")?;
+        let normalized = assignment.chars().filter(|c| c.is_ascii_hexdigit()).collect::<String>().to_ascii_uppercase();
+        if normalized.ends_with(&prefix) {
+            let value = name.trim();
+            if value.is_empty() { None } else { Some(value.to_owned()) }
+        } else { None }
+    })
+}
+
 pub fn status_json() -> String {
     format!("{{{}}}", SPECS.iter().map(|spec| format!("{}:{}", quote(spec.kind), metadata(spec))).collect::<Vec<_>>().join(","))
 }
