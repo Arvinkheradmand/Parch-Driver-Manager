@@ -37,6 +37,7 @@ struct AppState {
     bool refresh_pending{};
     bool database_busy{};
     bool authorizing{};
+    bool planning{};
     bool admin_authorized{};
     GtkWidget* authorization_button{};
     guint authorization_timeout{};
@@ -186,11 +187,67 @@ void run_profile(const char* action,guint id) {
     if(state.busy)return;log_line(std::string(_("Running "))+action+"...");std::string op=action;
     run_async([op,id](){return pdm_operation_json(op.c_str(),id);},op=="install"?_("Installed: "):_("Completed: "),true);
 }
-void confirm_action(GtkWindow* parent,const char* title,const char* body,const char* action,guint id) {
-    GtkWidget* dialog=gtk_message_dialog_new(parent,GTK_DIALOG_MODAL,GTK_MESSAGE_WARNING,GTK_BUTTONS_NONE,"%s",title);
-    gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),"%s",body);gtk_dialog_add_buttons(GTK_DIALOG(dialog),_("Cancel"),GTK_RESPONSE_CANCEL,_("Continue"),GTK_RESPONSE_ACCEPT,nullptr);
-    struct Payload{std::string action;guint id;};auto* p=new Payload{action,id};
-    g_signal_connect(dialog,"response",G_CALLBACK(+[](GtkDialog* d,int response,gpointer data){auto* p=static_cast<Payload*>(data);if(response==GTK_RESPONSE_ACCEPT)run_profile(p->action.c_str(),p->id);delete p;gtk_window_destroy(GTK_WINDOW(d));}),p);gtk_window_present(GTK_WINDOW(dialog));
+void present_operation_confirmation(const std::string& title,const std::string& body,const std::string& action,guint id,const std::string& packages){
+    std::string details=body;
+    if(!packages.empty())details+="\n\n"+std::string(_("Resolved package transaction:"))+"\n"+packages;
+    else details+="\n\n"+std::string(_("No package changes are required."));
+    GtkWidget* dialog=gtk_message_dialog_new(GTK_WINDOW(state.window),GTK_DIALOG_MODAL,GTK_MESSAGE_WARNING,GTK_BUTTONS_NONE,"%s",title.c_str());
+    gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),"%s",details.c_str());
+    gtk_dialog_add_buttons(GTK_DIALOG(dialog),_("Cancel"),GTK_RESPONSE_CANCEL,_("Continue"),GTK_RESPONSE_ACCEPT,nullptr);
+    struct Payload{std::string action;guint id;};
+    auto* payload=new Payload{action,id};
+    g_signal_connect(dialog,"response",G_CALLBACK(+[](GtkDialog* dialog,int response,gpointer data){
+        auto* payload=static_cast<Payload*>(data);
+        if(response==GTK_RESPONSE_ACCEPT)run_profile(payload->action.c_str(),payload->id);
+        delete payload;
+        gtk_window_destroy(GTK_WINDOW(dialog));
+    }),payload);
+    gtk_window_present(GTK_WINDOW(dialog));
+}
+void confirm_action(GtkWindow*,const char* title,const char* body,const char* action,guint id){
+    if(state.busy||state.planning)return;
+    state.planning=true;
+    const std::string title_text=title;
+    const std::string body_text=body;
+    const std::string action_text=action;
+    std::thread([title_text,body_text,action_text,id](){
+        char* raw=pdm_operation_plan_json(action_text.c_str(),id);
+        struct PlanResult{char* raw;std::string title;std::string body;std::string action;guint id;};
+        auto* result=new PlanResult{raw,title_text,body_text,action_text,id};
+        g_idle_add_full(G_PRIORITY_DEFAULT,+[](gpointer data)->gboolean{
+            auto* result=static_cast<PlanResult*>(data);
+            state.planning=false;
+            JsonNode* node=parse_json(result->raw);
+            if(!node||!JSON_NODE_HOLDS_OBJECT(node)){
+                if(node)json_node_unref(node);
+                toast(_("Unable to create a package transaction preview"));
+                delete result;
+                return G_SOURCE_REMOVE;
+            }
+            JsonObject* object=json_node_get_object(node);
+            if(!json_object_get_boolean_member(object,"ok")){
+                toast(std::string(_("Cannot continue: "))+member(object,"message",_("Package transaction could not be resolved")));
+                json_node_unref(node);
+                delete result;
+                return G_SOURCE_REMOVE;
+            }
+            std::string packages;
+            JsonArray* array=json_object_get_array_member(object,"packages");
+            if(array){
+                const guint count=json_array_get_length(array);
+                const guint shown=std::min(count,40u);
+                for(guint i=0;i<shown;++i){
+                    if(i)packages+="\n";
+                    packages+=json_array_get_string_element(array,i);
+                }
+                if(count>shown)packages+="\n… "+std::to_string(count-shown)+" "+_("additional packages");
+            }
+            present_operation_confirmation(result->title,result->body,result->action,result->id,packages);
+            json_node_unref(node);
+            delete result;
+            return G_SOURCE_REMOVE;
+        },result,nullptr);
+    }).detach();
 }
 void confirm_backup(const char* action,const std::string& path){const bool restore=std::string(action)=="restore";GtkWidget* dialog=gtk_message_dialog_new(GTK_WINDOW(state.window),GTK_DIALOG_MODAL,GTK_MESSAGE_WARNING,GTK_BUTTONS_NONE,"%s",restore?_("Restore this backup?") :_("Delete this backup?"));gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),"%s",restore?_("Packages listed in this backup will be installed.") :_("This backup folder will be permanently deleted."));gtk_dialog_add_buttons(GTK_DIALOG(dialog),_("Cancel"),GTK_RESPONSE_CANCEL,restore?_("Restore"):_("Delete"),GTK_RESPONSE_ACCEPT,nullptr);struct Payload{std::string action,path;};auto* p=new Payload{action,path};g_signal_connect(dialog,"response",G_CALLBACK(+[](GtkDialog* d,int response,gpointer data){auto* p=static_cast<Payload*>(data);if(response==GTK_RESPONSE_ACCEPT){auto action=p->action;auto path=p->path;run_async([action,path](){return pdm_backup_action_json(action.c_str(),path.c_str());},action=="restore"?_("Restored: "):_("Deleted: "),false);}delete p;gtk_window_destroy(GTK_WINDOW(d));}),p);gtk_window_present(GTK_WINDOW(dialog));}
 GtkWidget* page_shell() {
@@ -523,7 +580,7 @@ GtkWidget* settings_menu(){GtkWidget* pop=gtk_popover_new();GtkWidget* box=gtk_b
     for(auto [label,value]:themes){GtkWidget* b=gtk_button_new_with_label(label);gtk_widget_add_css_class(b,"flat");g_signal_connect(b,"clicked",G_CALLBACK(+[](GtkButton* b,gpointer data){save_pref("theme",static_cast<const char*>(data));apply_theme();gtk_popover_popdown(GTK_POPOVER(gtk_widget_get_ancestor(GTK_WIDGET(b),GTK_TYPE_POPOVER)));}),const_cast<char*>(value));gtk_box_append(GTK_BOX(box),b);}
     GtkWidget* divider=gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);gtk_box_append(GTK_BOX(box),divider);GtkWidget* db=gtk_button_new_with_label(_("Update hardware databases"));gtk_widget_add_css_class(db,"flat");g_signal_connect(db,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){refresh_hardware_databases(true);}),nullptr);gtk_box_append(GTK_BOX(box),db);GtkWidget* lang=gtk_label_new(_("Language (restart required)"));gtk_label_set_xalign(GTK_LABEL(lang),0);gtk_box_append(GTK_BOX(box),lang);
     const std::array<std::pair<const char*,const char*>,2> languages{{{"English","en"},{"فارسی","fa"}}};for(auto [label,value]:languages){GtkWidget* b=gtk_button_new_with_label(label);gtk_widget_add_css_class(b,"flat");g_signal_connect(b,"clicked",G_CALLBACK(+[](GtkButton* b,gpointer data){save_pref("language",static_cast<const char*>(data));gtk_popover_popdown(GTK_POPOVER(gtk_widget_get_ancestor(GTK_WIDGET(b),GTK_TYPE_POPOVER)));toast(_("Restart the application to apply the language change."));}),const_cast<char*>(value));gtk_box_append(GTK_BOX(box),b);}
-    gtk_box_append(GTK_BOX(box),gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));GtkWidget* shortcuts=gtk_button_new_with_label(_("Keyboard Shortcuts"));gtk_widget_add_css_class(shortcuts,"flat");g_signal_connect(shortcuts,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){GtkWidget* d=gtk_message_dialog_new(GTK_WINDOW(state.window),GTK_DIALOG_MODAL,GTK_MESSAGE_INFO,GTK_BUTTONS_CLOSE,"%s",_("Keyboard Shortcuts"));gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(d),"%s",_("Ctrl + R  Refresh hardware\nCtrl + Q  Quit application"));g_signal_connect(d,"response",G_CALLBACK(+[](GtkDialog* dialog,int,gpointer){gtk_window_destroy(GTK_WINDOW(dialog));}),nullptr);gtk_window_present(GTK_WINDOW(d));}),nullptr);gtk_box_append(GTK_BOX(box),shortcuts);GtkWidget* about=gtk_button_new_with_label(_("About Parch Driver Manager"));gtk_widget_add_css_class(about,"flat");g_signal_connect(about,"clicked",G_CALLBACK(+[](GtkButton* b,gpointer){AdwAboutWindow* w=ADW_ABOUT_WINDOW(adw_about_window_new());adw_about_window_set_application_name(w,_("Parch Driver Manager"));adw_about_window_set_application_icon(w,APP_ID);adw_about_window_set_version(w,"2.0.0");adw_about_window_set_developer_name(w,"Parch GNU/Linux");adw_about_window_set_website(w,"https://github.com/Arvinkheradmand/Parch-Driver-Manager");adw_about_window_set_issue_url(w,"https://github.com/Arvinkheradmand/Parch-Driver-Manager/issues");adw_about_window_set_license_type(w,GTK_LICENSE_GPL_3_0);gtk_window_set_transient_for(GTK_WINDOW(w),GTK_WINDOW(state.window));gtk_window_present(GTK_WINDOW(w));}),nullptr);gtk_box_append(GTK_BOX(box),about);GtkWidget* quit=gtk_button_new_with_label(_("Quit"));gtk_widget_add_css_class(quit,"flat");g_signal_connect(quit,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){if(state.busy||state.refreshing||state.database_busy||state.authorizing){toast(_("An operation or system refresh is still running. Wait for it to finish before closing."));return;}g_application_quit(G_APPLICATION(state.app));}),nullptr);gtk_box_append(GTK_BOX(box),quit);
+    gtk_box_append(GTK_BOX(box),gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));GtkWidget* shortcuts=gtk_button_new_with_label(_("Keyboard Shortcuts"));gtk_widget_add_css_class(shortcuts,"flat");g_signal_connect(shortcuts,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){GtkWidget* d=gtk_message_dialog_new(GTK_WINDOW(state.window),GTK_DIALOG_MODAL,GTK_MESSAGE_INFO,GTK_BUTTONS_CLOSE,"%s",_("Keyboard Shortcuts"));gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(d),"%s",_("Ctrl + R  Refresh hardware\nCtrl + Q  Quit application"));g_signal_connect(d,"response",G_CALLBACK(+[](GtkDialog* dialog,int,gpointer){gtk_window_destroy(GTK_WINDOW(dialog));}),nullptr);gtk_window_present(GTK_WINDOW(d));}),nullptr);gtk_box_append(GTK_BOX(box),shortcuts);GtkWidget* about=gtk_button_new_with_label(_("About Parch Driver Manager"));gtk_widget_add_css_class(about,"flat");g_signal_connect(about,"clicked",G_CALLBACK(+[](GtkButton* b,gpointer){AdwAboutWindow* w=ADW_ABOUT_WINDOW(adw_about_window_new());adw_about_window_set_application_name(w,_("Parch Driver Manager"));adw_about_window_set_application_icon(w,APP_ID);adw_about_window_set_version(w,"2.0.0");adw_about_window_set_developer_name(w,"Parch GNU/Linux");adw_about_window_set_website(w,"https://github.com/Arvinkheradmand/Parch-Driver-Manager");adw_about_window_set_issue_url(w,"https://github.com/Arvinkheradmand/Parch-Driver-Manager/issues");adw_about_window_set_license_type(w,GTK_LICENSE_GPL_3_0);gtk_window_set_transient_for(GTK_WINDOW(w),GTK_WINDOW(state.window));gtk_window_present(GTK_WINDOW(w));}),nullptr);gtk_box_append(GTK_BOX(box),about);GtkWidget* quit=gtk_button_new_with_label(_("Quit"));gtk_widget_add_css_class(quit,"flat");g_signal_connect(quit,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){if(state.busy||state.refreshing||state.database_busy||state.authorizing||state.planning){toast(_("An operation or system refresh is still running. Wait for it to finish before closing."));return;}g_application_quit(G_APPLICATION(state.app));}),nullptr);gtk_box_append(GTK_BOX(box),quit);
     gtk_popover_set_child(GTK_POPOVER(pop),box);return pop;
 }
 void apply_css();
