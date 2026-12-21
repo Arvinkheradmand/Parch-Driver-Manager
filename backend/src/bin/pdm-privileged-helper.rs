@@ -9,7 +9,7 @@ use std::{
 
 fn allowed_package(name: &str) -> bool {
     matches!(name,
-        "nvidia-open-dkms" | "nvidia-utils" | "nvidia-settings" | "nvidia-580xx-dkms" |
+        "nvidia-open-dkms" | "nvidia-utils" | "nvidia-settings" | "nvidia-prime" | "nvidia-580xx-dkms" |
         "mesa" | "xf86-video-amdgpu" | "vulkan-radeon" | "vulkan-intel" |
         "networkmanager" | "nm-connection-editor" | "iwd" | "broadcom-wl-dkms" | "rtl8821ce-dkms-git" |
         "pipewire" | "pipewire-alsa" | "pipewire-pulse" | "wireplumber" |
