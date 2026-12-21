@@ -171,7 +171,10 @@ fn system_json_from(raw:&str)->String {
     for line in raw.lines(){let lower=line.to_ascii_lowercase();if lower.contains("vga compatible controller")||lower.contains("3d controller")||lower.contains("display controller"){if lower.contains("nvidia")||lower.contains("[10de:"){gpu_vendors.insert("nvidia");}else if lower.contains("intel")||lower.contains("[8086:"){gpu_vendors.insert("intel");}else if has_vendor_token(&lower,"amd")||has_vendor_token(&lower,"ati")||lower.contains("[1002:"){gpu_vendors.insert("amd");}}}
     for (vendor_id,_) in drm_gpu_adapters(){
         if vendor_id.len()==4&&vendor_id.bytes().all(|byte|byte.is_ascii_hexdigit()){
-            gpu_vendors.insert(gpu_vendor_name_from_id(&vendor_id).to_ascii_lowercase());
+            let vendor=match gpu_vendor_name_from_id(&vendor_id) {
+                "NVIDIA"=>"nvidia","Intel"=>"intel","AMD"=>"amd",_=>"other"
+            };
+            gpu_vendors.insert(vendor);
         }
     }
     let gpu_count=gpu_adapter_count(raw);
