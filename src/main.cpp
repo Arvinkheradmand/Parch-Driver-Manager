@@ -282,6 +282,10 @@ void profile_page(const char* category,const char* title,const char* description
             ++device_count;
             const std::string driver=member(d,"driver",_("None"));
             std::string subtitle=std::string(_("Driver in use: "))+driver;
+            const std::string bus=member(d,"bus","");
+            const std::string vendor_id=member(d,"vendor_id","");
+            const std::string device_id=member(d,"device_id","");
+            if(!vendor_id.empty()&&!device_id.empty())subtitle+=std::string(" • ")+bus+" "+vendor_id+":"+device_id;
             if(member(d,"module_loaded","false")=="true")subtitle+=std::string(" • ")+_("Kernel module loaded");
             else if(driver!="None"&&member(d,"driver_bound","false")=="true")subtitle+=std::string(" • ")+_("Driver bound; module state unavailable");
             if(category==std::string("Bluetooth")){
