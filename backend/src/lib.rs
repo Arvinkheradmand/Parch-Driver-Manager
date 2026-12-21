@@ -227,12 +227,72 @@ fn profiles_json(category:&str)->String {
         }).collect();
     format!("[{}]",rows.join(","))
 }
+fn helper_operation(args:&[&str],input:Option<&str>)->Result<Vec<String>,String>{
+    let Some(program)=args.first().copied() else{return Err("Missing privileged operation".into())};
+    match program {
+        "/usr/bin/pacman" => {
+            let mode=*args.get(1).ok_or_else(||"Missing package operation".to_owned())?;
+            let operation=match mode{"-S"=>"pacman-install","-R"=>"pacman-remove",_=>return Err("Unsupported package-manager operation".into())};
+            if input.is_some(){return Err("Unexpected input for package operation".into())}
+            let mut packages=Vec::new();
+            for value in args.iter().skip(2) {
+                if *value=="--noconfirm"||*value=="--needed"{continue;}
+                if !valid_package_name(value){return Err("Invalid package name in privileged request".into())}
+                packages.push((*value).to_owned());
+            }
+            if packages.is_empty(){return Err("No package targets were supplied".into())}
+            let mut result=vec![operation.to_owned()];
+            result.extend(packages);
+            Ok(result)
+        }
+        "/usr/bin/systemctl" => {
+            if input.is_some()||args.len()!=4||args[2]!="--now"{return Err("Unsupported service-manager request".into())}
+            let operation=match args[1]{"enable"=>"service-enable","disable"=>"service-disable",_=>return Err("Unsupported service action".into())};
+            if !matches!(args[3],"bluetooth.service"|"NetworkManager.service"){return Err("Unsupported system service".into())}
+            Ok(vec![operation.to_owned(),args[3].to_owned()])
+        }
+        "/usr/bin/modprobe" => {
+            if input.is_some(){return Err("Unexpected input for kernel-module request".into())}
+            if args.len()==3&&args[1]=="-r"&&module_toggle_safe(args[2]){
+                Ok(vec!["module-unload".to_owned(),args[2].to_owned()])
+            }else if args.len()==2&&module_toggle_safe(args[1]){
+                Ok(vec!["module-load".to_owned(),args[1].to_owned()])
+            }else{
+                Err("Unsupported or unsafe kernel-module request".into())
+            }
+        }
+        "/usr/bin/tee" => {
+            if args.len()!=2||args[1]!="/etc/modprobe.d/parch-dm-blacklist.conf"||input.is_none(){
+                return Err("Unsupported module-configuration write".into())
+            }
+            Ok(vec!["write-blacklist".to_owned()])
+        }
+        _=>Err("This privileged command is not allowlisted".into())
+    }
+}
 fn privileged(args:&[&str],input:Option<&str>)->Result<String,String>{
-    let mut cmd=if std::env::var_os("FLATPAK_ID").is_some(){let mut c=Command::new("flatpak-spawn");c.args(["--host","pkexec"]);c.args(args);c}else{let mut c=Command::new("pkexec");c.args(args);c};
-    if input.is_some(){cmd.stdin(Stdio::piped());}cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
-    let mut child=cmd.spawn().map_err(|e|format!("Unable to start pkexec: {e}"))?;
-    if let Some(data)=input{if let Some(mut stdin)=child.stdin.take(){stdin.write_all(data.as_bytes()).map_err(|e|e.to_string())?;}}
-    let out=child.wait_with_output().map_err(|e|e.to_string())?;if out.status.success(){Ok(output_text(&out))}else{Err({let message=String::from_utf8_lossy(&out.stderr).trim().to_string();if message.is_empty(){"Authentication cancelled or command failed".into()}else{message}})}
+    let helper_args=helper_operation(args,input)?;
+    let helper="/usr/lib/parch-driver-manager/pdm-privileged-helper";
+    let mut cmd=if std::env::var_os("FLATPAK_ID").is_some(){
+        let mut command=Command::new("flatpak-spawn");
+        command.args(["--host","pkexec",helper]);
+        command.args(&helper_args);
+        command
+    }else{
+        let mut command=Command::new("pkexec");
+        command.arg(helper);
+        command.args(&helper_args);
+        command
+    };
+    if input.is_some(){cmd.stdin(Stdio::piped());}
+    cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut child=cmd.spawn().map_err(|error|format!("Unable to start the restricted Polkit helper: {error}"))?;
+    if let Some(data)=input{if let Some(mut stdin)=child.stdin.take(){stdin.write_all(data.as_bytes()).map_err(|error|error.to_string())?;}}
+    let output=child.wait_with_output().map_err(|error|error.to_string())?;
+    if output.status.success(){Ok(output_text(&output))}else{
+        let message=String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        Err(if message.is_empty(){"Authentication cancelled or privileged operation failed".into()}else{message})
+    }
 }
 fn result(ok:bool,message:&str)->String{format!("{{\"ok\":{},\"message\":{}}}",ok,quote(message))}
 fn operate(action:&str,id:usize)->String {
