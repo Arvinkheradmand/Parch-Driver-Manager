@@ -148,11 +148,14 @@ fn drm_non_pci_adapter_count()->usize {
 fn gpu_adapter_count_from_sources(pci_count:usize,drm_count:usize,non_pci_drm_count:usize)->usize {
     if pci_count==0 {drm_count} else {pci_count+non_pci_drm_count}
 }
-fn gpu_adapter_count(raw:&str)->usize {
-    let pci_count=raw.lines().filter(|line|{
+fn pci_gpu_count(raw:&str)->usize {
+    raw.lines().filter(|line|{
         let lower=line.to_ascii_lowercase();
         lower.contains("vga compatible controller")||lower.contains("3d controller")||lower.contains("display controller")
-    }).count();
+    }).count()
+}
+fn gpu_adapter_count(raw:&str)->usize {
+    let pci_count=pci_gpu_count(raw);
     gpu_adapter_count_from_sources(pci_count,drm_gpu_adapters().len(),drm_non_pci_adapter_count())
 }
 fn gpu_json_from(raw:&str)->String { let mut vendors=Vec::new();let mut models=Vec::new();
@@ -878,12 +881,12 @@ mod tests {
     }
 
     #[test]
-    fn hybrid_gpu_count_includes_two_or_three_adapters_even_from_one_vendor() {
+    fn pci_gpu_count_counts_two_or_three_controllers_from_lspci_fixtures() {
         let two="00:02.0 VGA compatible controller: Intel UHD [8086:1234]\n01:00.0 3D controller: NVIDIA RTX [10de:1234]";
         let three="00:02.0 VGA compatible controller: Intel UHD [8086:1234]\n01:00.0 3D controller: NVIDIA RTX [10de:1234]\n02:00.0 Display controller: AMD Radeon [1002:1234]";
-        assert_eq!(gpu_adapter_count(two),2);
-        assert_eq!(gpu_adapter_count(three),3);
-        assert_eq!(gpu_adapter_count("00:02.0 VGA compatible controller: Intel UHD"),1);
+        assert_eq!(pci_gpu_count(two),2);
+        assert_eq!(pci_gpu_count(three),3);
+        assert_eq!(pci_gpu_count("00:02.0 VGA compatible controller: Intel UHD"),1);
     }
 
     #[test]
