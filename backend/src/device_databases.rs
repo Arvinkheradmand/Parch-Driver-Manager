@@ -10,7 +10,7 @@ struct Spec { name: &'static str, url: &'static str, kind: &'static str, minimum
 
 const SPECS: &[Spec] = &[
     Spec { name: "pnp.ids", url: "https://raw.githubusercontent.com/vcrhonek/hwdata/master/pnp.ids", kind: "pnp", minimum: 100 },
-    Spec { name: "sdio.ids", url: "https://raw.githubusercontent.com/vcrhonek/hwdata/master/sdio.ids", kind: "sdio", minimum: 30 },
+    Spec { name: "iab.txt", url: "https://raw.githubusercontent.com/vcrhonek/hwdata/master/iab.txt", kind: "iab", minimum: 100 },
     Spec { name: "oui.txt", url: "https://standards-oui.ieee.org/oui/oui.txt", kind: "oui", minimum: 500 },
 ];
 
@@ -58,7 +58,7 @@ fn valid(spec: &Spec, data: &str) -> bool {
             let id = line.split_whitespace().next().unwrap_or("");
             id.len() == 4 && id.bytes().all(|b| b.is_ascii_hexdigit())
         }).count(),
-        "oui" => data.lines().filter(|line| line.contains("(hex)") || line.contains("(base 16)")).count(),
+        "oui" | "iab" => data.lines().filter(|line| line.contains("(hex)") || line.contains("(base 16)")).count(),
         _ => return false,
     };
     count >= spec.minimum
@@ -139,41 +139,26 @@ pub fn pnp_vendor_name(id: &str) -> Option<String> {
 }
 
 
-pub fn sdio_device_name(vendor_id: &str, device_id: &str) -> Option<String> {
-    let vendor = vendor_id.trim().trim_start_matches("0x").to_ascii_lowercase();
-    let device = device_id.trim().trim_start_matches("0x").to_ascii_lowercase();
-    if vendor.len() != 4 || device.len() != 4
-        || !vendor.bytes().all(|b| b.is_ascii_hexdigit())
-        || !device.bytes().all(|b| b.is_ascii_hexdigit()) { return None; }
-    let spec = SPECS.iter().find(|item| item.kind == "sdio")?;
-    let data = cached(spec)?;
-    let mut current_vendor = String::new();
-    for line in data.lines() {
-        let trimmed = line.trim();
-        if trimmed.is_empty() || trimmed.starts_with('#') { continue; }
-        let mut fields = trimmed.split_whitespace();
-        let id = fields.next().unwrap_or("").to_ascii_lowercase();
-        let name = fields.collect::<Vec<_>>().join(" ");
-        if id.len() != 4 || !id.bytes().all(|b| b.is_ascii_hexdigit()) || name.is_empty() { continue; }
-        if line.starts_with('\t') {
-            if current_vendor == vendor && id == device { return Some(name); }
-        } else {
-            current_vendor = id;
-            if current_vendor == vendor { return Some(name); }
-        }
-    }
-    None
-}
-
 pub fn oui_vendor_name(mac: &str) -> Option<String> {
     let prefix = mac.split(':').take(3).collect::<Vec<_>>().join("").to_ascii_uppercase();
     if prefix.len() != 6 || !prefix.bytes().all(|b| b.is_ascii_hexdigit()) { return None; }
-    let spec = SPECS.iter().find(|item| item.kind == "oui")?;
-    let data = cached(spec)?;
-    data.lines().find_map(|line| {
+    let oui_spec = SPECS.iter().find(|item| item.kind == "oui")?;
+    let oui_data = cached(oui_spec)?;
+    if let Some(name) = oui_data.lines().find_map(|line| {
         let (assignment, name) = line.split_once("(hex)")?;
         let normalized = assignment.chars().filter(|c| c.is_ascii_hexdigit()).collect::<String>().to_ascii_uppercase();
         if normalized.ends_with(&prefix) {
+            let value = name.trim();
+            if value.is_empty() { None } else { Some(value.to_owned()) }
+        } else { None }
+    }) { return Some(name); }
+    let iab_spec = SPECS.iter().find(|item| item.kind == "iab")?;
+    let iab_data = cached(iab_spec)?;
+    let extended = mac.split(':').take(4).collect::<Vec<_>>().join("").to_ascii_uppercase();
+    iab_data.lines().find_map(|line| {
+        let (assignment, name) = line.split_once("(hex)")?;
+        let normalized = assignment.chars().filter(|c| c.is_ascii_hexdigit()).collect::<String>().to_ascii_uppercase();
+        if normalized.len() == 9 && extended.starts_with(&normalized) {
             let value = name.trim();
             if value.is_empty() { None } else { Some(value.to_owned()) }
         } else { None }
@@ -254,10 +239,10 @@ mod tests {
     }
 
     #[test]
-    fn sdio_database_requires_hexadecimal_ids() {
-        let spec = SPECS.iter().find(|s| s.kind == "sdio").unwrap();
-        assert!(valid(spec, &format!("{}","1234 Example SDIO device\n".repeat(30))));
-        assert!(!valid(spec, &format!("{}","not-an-id Example\n".repeat(30))));
+    fn iab_database_requires_registry_records() {
+        let spec = SPECS.iter().find(|s| s.kind == "iab").unwrap();
+        assert!(valid(spec, &format!("{}","00-00-00-00-0   (hex) Example Vendor\n".repeat(100))));
+        assert!(!valid(spec, &format!("{}","random text\n".repeat(100))));
     }
 
     #[test]
