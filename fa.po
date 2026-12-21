@@ -911,3 +911,24 @@ msgstr "سرویس بلوتوث"
 
 msgid "Printing Service"
 msgstr "سرویس چاپ"
+
+msgid "Unavailable"
+msgstr "در دسترس نیست"
+
+msgid "No kernel warnings or errors in this boot"
+msgstr "در این راه‌اندازی، هشدار یا خطای کرنل ثبت نشده است"
+
+msgid "Kernel journal unavailable"
+msgstr "گزارش کرنل در دسترس نیست"
+
+msgid "%s loaded kernel modules"
+msgstr "تعداد %s ماژول کرنل بارگذاری شده است"
+
+msgid "Kernel Diagnostics"
+msgstr "گزارش‌های عیب‌یابی کرنل"
+
+msgid "Loaded Kernel Modules"
+msgstr "ماژول‌های بارگذاری‌شدهٔ کرنل"
+
+msgid "Recent Kernel Warnings"
+msgstr "هشدارهای اخیر کرنل"
