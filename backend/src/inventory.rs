@@ -490,6 +490,51 @@ fn bus_devices(bus: &str, category: &str, root_path: &str) -> Vec<String> {
 }
 
 
+fn class_devices(bus: &str, category: &str, root_path: &str, attributes: &[&str]) -> Vec<String> {
+    let root = host_path(root_path);
+    let mut result = Vec::new();
+    for path in entries(&root) {
+        let Some(name) = path.file_name().map(|value| value.to_string_lossy().into_owned()) else { continue; };
+        let device = path.join("device");
+        let mut details = Vec::new();
+        let mut label = String::new();
+        for attribute in attributes {
+            let value = read(&path.join(attribute));
+            if value.is_empty() { continue; }
+            if label.is_empty() && matches!(*attribute, "name" | "model" | "identity" | "clock_name" | "proc_name" | "type") {
+                label = value.clone();
+            }
+            details.push(format!("{attribute}: {value}"));
+        }
+        let modalias = {
+            let direct = read(&path.join("modalias"));
+            if direct.is_empty() { read(&device.join("modalias")) } else { direct }
+        };
+        let vendor = {
+            let direct = read(&path.join("vendor"));
+            if direct.is_empty() { read(&device.join("vendor")) } else { direct }
+        };
+        let product = {
+            let direct = read(&path.join("device"));
+            if direct.is_empty() { read(&device.join("device")) } else { direct }
+        };
+        let mut driver = link_name(&device.join("driver"));
+        if driver.is_empty() { driver = link_name(&path.join("driver")); }
+        if label.is_empty() { label = name.clone(); }
+        if !modalias.is_empty() { details.push(format!("modalias: {modalias}")); }
+        if details.is_empty() { details.push(name.clone()); }
+        let mut item = json_device(&format!("{bus}:{name}"), bus, category, &label,
+            &details.join("; "), &driver, &vendor, &product, root_path);
+        if !modalias.is_empty() {
+            let prefix = item.trim_end_matches('}').to_owned();
+            let candidates = if driver.is_empty() { candidate_modules_json(&modalias) } else { "[]".to_owned() };
+            item = format!("{prefix},\"modalias\":{},\"candidate_modules\":{candidates}}}", quote(&modalias));
+        }
+        result.push(item);
+    }
+    result
+}
+
 fn video_devices() -> Vec<String> {
     let root = host_path("/sys/class/video4linux");
     let mut result = Vec::new();
@@ -707,7 +752,9 @@ fn serial_devices() -> Vec<String> {
     let mut result = Vec::new();
     for path in entries(&root) {
         let Some(name) = path.file_name().map(|v| v.to_string_lossy().into_owned()) else { continue; };
-        if !(name.starts_with("ttyS") || name.starts_with("ttyUSB") || name.starts_with("ttyACM")) { continue; }
+        if !["ttyS", "ttyUSB", "ttyACM", "ttyAMA", "ttyTHS", "ttyGS", "ttyLP", "ttyAP",
+            "ttymxc", "ttyO", "ttyXRUSB", "ttyCH", "ttySC", "hvc", "hvcs"]
+            .iter().any(|prefix| name.starts_with(prefix)) { continue; }
         let driver = link_name(&path.join("device/driver"));
         result.push(json_device(&format!("serial:{name}"), "TTY", "Serial Device", &name, &name, &driver, "", "", "/sys/class/tty"));
     }
@@ -792,6 +839,25 @@ pub fn devices_json() -> Option<String> {
     extra.extend(watchdog_devices());
     extra.extend(led_devices());
     extra.extend(gpio_devices());
+    extra.extend(class_devices("Backlight", "Display Controller", "/sys/class/backlight", &["type", "brightness", "actual_brightness", "max_brightness", "bl_power"]));
+    extra.extend(class_devices("RTC", "Real-Time Clock", "/sys/class/rtc", &["name", "date", "time", "since_epoch"]));
+    extra.extend(class_devices("RFKill", "Wireless Radio", "/sys/class/rfkill", &["name", "type", "state", "soft", "hard"]));
+    extra.extend(class_devices("Bluetooth", "Bluetooth Controller", "/sys/class/bluetooth", &["name", "address", "type"]));
+    extra.extend(class_devices("Type-C", "USB-C Port", "/sys/class/typec", &["power_role", "data_role", "preferred_role", "port_type", "accessory_mode"]));
+    extra.extend(class_devices("USB-Role", "USB Role Switch", "/sys/class/usb_role", &["role"]));
+    extra.extend(class_devices("PTP", "Precision Clock", "/sys/class/ptp", &["clock_name", "max_adjustment", "n_alarms", "n_ext_ts"]));
+    extra.extend(class_devices("RemoteProc", "Remote Processor", "/sys/class/remoteproc", &["name", "firmware", "state"]));
+    extra.extend(class_devices("VirtIO-Port", "Virtual I/O Port", "/sys/class/virtio-ports", &["name"]));
+    extra.extend(class_devices("Framebuffer", "Display Controller", "/sys/class/graphics", &["name", "mode", "virtual_size", "bits_per_pixel"]));
+    extra.extend(class_devices("Infiniband", "RDMA Adapter", "/sys/class/infiniband", &["node_type", "node_desc", "fw_ver", "hca_type"]));
+    extra.extend(class_devices("SCSI-Host", "SCSI Host Controller", "/sys/class/scsi_host", &["proc_name", "unique_id"]));
+    extra.extend(class_devices("FPGA-Manager", "FPGA Manager", "/sys/class/fpga_manager", &["name", "state", "status"]));
+    extra.extend(class_devices("FPGA-Region", "FPGA Region", "/sys/class/fpga_region", &["name", "compat_id"]));
+    extra.extend(class_devices("MEI", "Management Engine Interface", "/sys/class/mei", &["name"]));
+    extra.extend(class_devices("Accelerator", "Compute Accelerator", "/sys/class/accel", &["name", "device"]));
+    extra.extend(class_devices("WWAN", "WWAN Modem", "/sys/class/wwan", &["name", "type"]));
+    extra.extend(class_devices("PHY", "Network PHY", "/sys/class/phy", &["name", "type"]));
+    extra.extend(class_devices("DMA", "DMA Controller", "/sys/class/dma", &["name"]));
     extra.extend(tpm_devices());
     extra.extend(serial_devices());
     extra.extend(acpi_devices());
