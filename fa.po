@@ -622,3 +622,39 @@ msgstr "بسته میکروکد پردازنده اینتل؛ ممکن است ل
 
 msgid "AMD processor microcode package; the bootloader entry may need an explicit microcode initrd line"
 msgstr "بسته میکروکد پردازنده AMD؛ ممکن است لازم باشد ورودی بوت‌لودر به‌صورت دستی فایل میکروکد را نیز بارگذاری کند."
+
+msgid "Printer"
+msgstr "چاپگر"
+
+msgid "Scanner"
+msgstr "اسکنر"
+
+msgid "Printing Drivers"
+msgstr "درایورهای چاپگر"
+
+msgid "Scanner Backends"
+msgstr "پشتیبان‌های اسکنر"
+
+msgid "Printing drivers and services"
+msgstr "درایورها و سرویس‌های چاپ"
+
+msgid "Scanner backends and device support"
+msgstr "پشتیبان‌ها و پشتیبانی دستگاه‌های اسکنر"
+
+msgid "No printers detected"
+msgstr "هیچ چاپگری شناسایی نشد"
+
+msgid "No scanners detected"
+msgstr "هیچ اسکنری شناسایی نشد"
+
+msgid "Print stack installed"
+msgstr "بسته‌های چاپ نصب شده‌اند"
+
+msgid "Print support"
+msgstr "پشتیبانی چاپ"
+
+msgid "Scanner stack installed"
+msgstr "بسته‌های اسکنر نصب شده‌اند"
+
+msgid "Scanner support"
+msgstr "پشتیبانی اسکنر"
