@@ -215,7 +215,7 @@ fn cpu_vendor_present(name:&str)->bool {
     else { false }
 }
 fn gpu_vendor_present(raw:&str,vendor:&str)->bool {
-    raw.lines().filter(|line| {
+    let pci_match=raw.lines().filter(|line| {
         let lower=line.to_ascii_lowercase();
         lower.contains("vga compatible controller") || lower.contains("3d controller") || lower.contains("display controller")
     }).any(|line| {
@@ -229,7 +229,27 @@ fn gpu_vendor_present(raw:&str,vendor:&str)->bool {
                 || lower.contains("amd") || lower.contains("ati") || lower.contains("[1002:")),
             _ => false,
         }
-    })
+    });
+    if pci_match { return true; }
+    let root=if std::env::var_os("FLATPAK_ID").is_some()&&Path::new("/run/host/sys/class/drm").is_dir(){
+        PathBuf::from("/run/host/sys/class/drm")
+    }else{PathBuf::from("/sys/class/drm")};
+    let Ok(entries)=fs::read_dir(root) else{return false};
+    for entry in entries.flatten(){
+        let name=entry.file_name().to_string_lossy().into_owned();
+        if !name.starts_with("card")||name.contains('-')||name.starts_with("render"){continue;}
+        let device=entry.path().join("device");
+        let id=fs::read_to_string(device.join("vendor")).unwrap_or_default().trim().to_ascii_lowercase();
+        let matched=match vendor{
+            "NVIDIA"=>id=="0x10de",
+            "AMD"=>id=="0x1002",
+            "Intel"=>id=="0x8086",
+            "Other"=>!id.is_empty()&&!matches!(id.as_str(),"0x10de"|"0x1002"|"0x8086"),
+            _=>false,
+        };
+        if matched{return true;}
+    }
+    false
 }
 fn profiles_json(category:&str)->String {
     let raw=get_lspci().to_ascii_lowercase();
