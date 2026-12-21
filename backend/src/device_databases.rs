@@ -1,7 +1,7 @@
 use std::{
     env, fs::{self, File, OpenOptions}, io::Write,
     path::{Path, PathBuf}, process::Command,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 use super::quote;
