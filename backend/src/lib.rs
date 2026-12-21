@@ -327,7 +327,8 @@ fn operation_plan_json(action:&str,id:usize)->String {
         let output=host_command("pacman",&args);
         if !output.status.success(){
             let detail=String::from_utf8_lossy(&output.stderr).trim().to_owned();
-            return format!("{{\"ok\":false,\"message\":{},\"packages\":[]}}",quote(if detail.is_empty(){"Pacman could not resolve the installation transaction"}else{&detail}));
+            let message=if detail.is_empty(){"Pacman could not resolve the installation transaction"}else{detail.as_str()};
+            return format!("{{\"ok\":false,\"message\":{},\"packages\":[]}}",quote(message));
         }
         for line in String::from_utf8_lossy(&output.stdout).lines().map(str::trim).filter(|line|!line.is_empty()){
             if valid_package_name(line)&&!resolved.iter().any(|existing:&String|existing==line){resolved.push(line.to_owned());}
