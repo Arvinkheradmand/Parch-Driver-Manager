@@ -307,7 +307,8 @@ void profile_page(const char* category,const char* title,const char* description
         adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(hw),description);
         if(devices)for(guint i=0;i<json_array_get_length(devices);++i){
             JsonObject* d=json_array_get_object_element(devices,i);
-            if(member(d,"category","")!=category)continue;
+            const std::string device_category=member(d,"category","");
+            if(device_category!=category&&!(category==std::string("Network")&&device_category==std::string("Network Interface")))continue;
             ++device_count;
             const std::string driver=member(d,"driver",_("None"));
             std::string subtitle=std::string(_("Driver in use: "))+driver;
