@@ -187,7 +187,7 @@ fn network_profile_supported(raw:&str,name:&str)->bool {
         }
     })
 }
-fn nvidia_generation(raw:&str)->&'static str {
+fn nvidia_generation_from_sources(raw:&str,nvidia_detected:bool)->&'static str {
     for line in raw.lines() {
         let lower=line.to_ascii_lowercase();
         if !(lower.contains("vga compatible controller") || lower.contains("3d controller") || lower.contains("display controller")) || !(lower.contains("nvidia") || lower.contains("[10de:")) { continue; }
@@ -199,10 +199,12 @@ fn nvidia_generation(raw:&str)->&'static str {
             return "legacy";
         }
     }
-    if raw.lines().any(|line| {
-        let lower=line.to_ascii_lowercase();
-        (lower.contains("vga compatible controller") || lower.contains("3d controller") || lower.contains("display controller")) && (lower.contains("nvidia") || lower.contains("[10de:"))
-    }) { "unknown" } else { "absent" }
+    if nvidia_detected { "unknown" } else { "absent" }
+}
+fn nvidia_generation(raw:&str)->&'static str {
+    // lspci may be unavailable in minimal installs and sandboxed builds.
+    // The DRM/sysfs probe is an independent source of NVIDIA presence.
+    nvidia_generation_from_sources(raw,gpu_vendor_present(raw,"NVIDIA"))
 }
 fn pdm_blacklist_contains(module:&str)->bool {
     if !module.chars().all(|c|c.is_ascii_alphanumeric()||c=='_'||c=='-'){return false}
@@ -775,6 +777,12 @@ mod tests {
     fn json_quoting_escapes_control_characters() {
         assert_eq!(quote("a\nb\"c"), "\"a\\nb\\\"c\"");
     }
+    #[test]
+    fn nvidia_sysfs_detection_without_lspci_keeps_manual_review_profile_visible() {
+        assert_eq!(nvidia_generation_from_sources("", true), "unknown");
+        assert_eq!(nvidia_generation_from_sources("", false), "absent");
+    }
+
     #[test]
     fn nvidia_generation_detection_never_confuses_old_cards_with_open_modules() {
         assert_eq!(nvidia_generation("01:00.0 VGA compatible controller: NVIDIA Corporation TU104 [GeForce RTX 2080] [10de:1e82]"),"modern");
