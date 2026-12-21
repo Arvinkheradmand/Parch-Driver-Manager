@@ -138,11 +138,20 @@ fn gpu_json()->String{gpu_json_from(&get_lspci())}
 fn system_json()->String{system_json_from(&get_lspci())}
 fn snapshot()->String { let raw=get_lspci();let devices=hardware::devices_json().unwrap_or_else(||hardware_json_from(&raw));let gpu=gpu_json_from(&raw);let sys=system_json_from(&raw);format!("{{\"devices\":{},\"gpu\":{},\"system\":{}}}",devices,gpu,sys) }
 fn missing_kernel_headers()->Vec<String> {
-    let root=if std::env::var_os("FLATPAK_ID").is_some(){PathBuf::from("/run/host/usr/lib/modules")}else{PathBuf::from("/usr/lib/modules")};
+    let output=host_command("find",&["/usr/lib/modules","-mindepth","1","-maxdepth","1","-type","d"]);
+    let mut kernels=if output.status.success(){
+        String::from_utf8_lossy(&output.stdout).lines().filter_map(|line|Path::new(line).file_name().map(|name|name.to_string_lossy().into_owned())).collect::<Vec<_>>()
+    }else{Vec::new()};
+    if kernels.is_empty(){
+        let running=command_text("uname",&["-r"]);
+        if !running.is_empty(){kernels.push(running);}
+    }
     let mut missing=Vec::new();
-    if let Ok(entries)=fs::read_dir(&root){for entry in entries.flatten(){let path=entry.path();if !path.is_dir(){continue;}let kernel=entry.file_name().to_string_lossy().into_owned();if !path.join("build").is_dir(){missing.push(kernel);}}}
-    if missing.is_empty() && !root.is_dir(){let kernel=command_text("uname",&["-r"]);if !kernel.is_empty(){let path=root.join(&kernel);if !path.join("build").is_dir(){missing.push(kernel);}}}
-    missing.sort();missing
+    for kernel in kernels {
+        let path=format!("/usr/lib/modules/{kernel}/build");
+        if !host_command("test",&["-d",&path]).status.success(){missing.push(kernel);}
+    }
+    missing.sort();missing.dedup();missing
 }
 fn network_profile_supported(raw:&str,name:&str)->bool {
     if name.starts_with("NetworkManager") { return true; }
@@ -177,8 +186,8 @@ fn nvidia_generation(raw:&str)->&'static str {
 }
 fn pdm_blacklist_contains(module:&str)->bool {
     if !module.chars().all(|c|c.is_ascii_alphanumeric()||c=='_'||c=='-'){return false}
-    let path=if std::env::var_os("FLATPAK_ID").is_some(){"/run/host/etc/modprobe.d/parch-dm-blacklist.conf"}else{"/etc/modprobe.d/parch-dm-blacklist.conf"};
-    fs::read_to_string(path).map(|data|data.lines().any(|line|line.trim()==format!("blacklist {module}"))).unwrap_or(false)
+    let path="/etc/modprobe.d/parch-dm-blacklist.conf";
+    command_text("cat",&[path]).lines().any(|line|line.trim()==format!("blacklist {module}"))
 }
 fn module_toggle_safe(module:&str)->bool {
     !matches!(module,"btusb"|"bluetooth"|"iwlwifi"|"iwlmvm"|"ath9k"|"ath10k_pci"|"ath11k_pci"|"brcmfmac"|"r8169"|"e1000e"|"igb"|"igc"|"xhci_hcd"|"xhci_pci"|"snd_hda_intel"|"snd_usb_audio"|"amdgpu"|"i915"|"xe"|"nouveau"|"nvidia")
@@ -474,7 +483,7 @@ fn backup_create()->String{
     let sys=system_json_from(&raw);
     let gpu=gpu_json_from(&raw);
     let hardware=hardware::devices_json().unwrap_or_else(||hardware_json_from(&raw));
-    let blacklist_raw=fs::read_to_string("/etc/modprobe.d/parch-dm-blacklist.conf").unwrap_or_default();
+    let blacklist_raw=command_text("cat",&["/etc/modprobe.d/parch-dm-blacklist.conf"]);
     let blacklist=blacklist_raw.lines().filter(|line|{
         let line=line.trim();
         line.is_empty()||line.starts_with('#')||line=="blacklist wl"||line=="blacklist 8821ce"
