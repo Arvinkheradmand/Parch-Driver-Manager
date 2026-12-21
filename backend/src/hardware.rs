@@ -389,6 +389,8 @@ mod tests {
         assert_eq!(usb_interface_category("0x01", "0x01", "0x00", ""), "Audio");
         assert_eq!(usb_interface_category("0x03", "0x01", "0x01", ""), "Input");
         assert_eq!(usb_interface_category("0x08", "0x06", "0x50", ""), "Storage");
+        assert_eq!(usb_interface_category("0x06", "0x01", "0x01", ""), "Scanner");
+        assert_eq!(usb_interface_category("0x07", "0x01", "0x02", ""), "Printer");
     }
 
     #[test]
