@@ -30,7 +30,13 @@ fn link_name(path: &Path) -> String {
 
 fn module_loaded(name: &str) -> bool {
     if name.is_empty() { return false; }
-    host_path("/sys/module").join(name.replace('-', "_")).is_dir()
+    let normalized=name.replace('-', "_");
+    if host_path("/sys/module").join(&normalized).is_dir() { return true; }
+    if std::env::var_os("FLATPAK_ID").is_some() {
+        let path=format!("/sys/module/{normalized}");
+        return host_command("test",&["-d",&path]).status.success();
+    }
+    false
 }
 
 fn json_device(
