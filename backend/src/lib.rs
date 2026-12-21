@@ -218,9 +218,6 @@ fn system_json_from(raw:&str)->String {
     format!("{{\"cpu\":{},\"memory\":{},\"hostname\":{},\"os\":{},\"kernel\":{},\"kernel_flavor\":{},\"session\":{},\"vendor\":{},\"model\":{},\"chassis\":{},\"secure_boot\":{},\"hybrid_graphics\":{},\"multi_gpu\":{},\"gpu_count\":{},\"nvidia_present\":{},\"prime_run_available\":{},\"kernel_headers\":{},\"dkms_status\":{},\"initramfs_tool\":{},\"fwupd_status\":{}}}",
         quote(&cpu),quote(&mem),quote(&host),quote(&os),quote(&kernel),quote(kernel_flavor),quote(&session),quote(&vendor),quote(&model),quote(&chassis),quote(secure),hybrid,multi_gpu,gpu_count,nvidia_present,prime_run_available,quote(&kernel_headers),quote(&dkms_status),quote(initramfs_tool),quote(&fwupd_status))
 }
-fn hardware_json()->String{hardware_json_from(&get_lspci())}
-fn gpu_json()->String{gpu_json_from(&get_lspci())}
-fn system_json()->String{system_json_from(&get_lspci())}
 fn snapshot()->String { let raw=get_lspci();let devices=inventory::devices_json().unwrap_or_else(||hardware_json_from(&raw));let gpu=gpu_json_from(&raw);let sys=system_json_from(&raw);format!("{{\"devices\":{},\"gpu\":{},\"system\":{}}}",devices,gpu,sys) }
 fn missing_kernel_headers()->Vec<String> {
     let output=host_command("find",&["/usr/lib/modules","-mindepth","1","-maxdepth","1","-type","d"]);
