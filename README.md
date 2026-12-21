@@ -6,6 +6,7 @@ Native driver-management application for Parch Linux and compatible Arch-based s
 
 - PCI and USB hardware inventory from sysfs, with vendor/device names resolved through validated `pci.ids` and `usb.ids` databases
 - Automatic database refresh on startup and daily, with manual refresh, atomic replacement, SHA-256 verification and a retained known-good copy
+- Upstream hardware IDs: [PCI ID Repository](https://pci-ids.ucw.cz/) and [Linux USB ID Repository](https://www.linux-usb.org/usb.ids); local `hwdata` copies are used as fallback. These databases identify devices; actual driver binding is read from sysfs and kernel module state.
 - GPU inventory counts for dual/triple-adapter systems and per-device driver/module binding state
 - NVIDIA generation-aware profile selection: open modules are offered only when the detected model is recognized as Turing or newer; unknown generations fail closed, and legacy AUR packages are never installed automatically
 - Package transaction preview using pacman's dependency resolver before confirmation; shared packages are retained during profile removal
