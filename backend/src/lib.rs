@@ -213,7 +213,7 @@ fn profiles_json(category:&str)->String {
                 Path::new(&path).is_dir()
             };
             let can_toggle_module=module_toggle_safe(p.module);
-            let installable=p.packages.iter().all(|pkg|installed.contains(*pkg)||available.contains(*pkg));
+            let installable=!p.name.starts_with("NVIDIA Generation") && p.packages.iter().all(|pkg|installed.contains(*pkg)||available.contains(*pkg));
             let service_active=if p.category=="Bluetooth"{bluetooth_service_active}else if p.packages.contains(&"networkmanager"){network_manager_active}else{true};
             format!("{{\"id\":{},\"category\":{},\"name\":{},\"description\":{},\"module\":{},\"packages\":[{}],\"installed\":{},\"fully_installed\":{},\"installable\":{},\"service_active\":{},\"module_disabled\":{},\"module_loaded\":{},\"module_toggle_safe\":{}}}",
                 i,quote(p.category),quote(p.name),quote(p.description),quote(p.module),packages_json(p.packages),any_package_installed,all_packages_installed,installable,service_active,module_disabled,module_loaded,can_toggle_module)
@@ -259,6 +259,15 @@ fn operate(action:&str,id:usize)->String {
         }
         if p.category=="Network" && p.packages.contains(&"networkmanager") && action=="install" {
             if let Err(e)=privileged(&["/usr/bin/systemctl","enable","--now","NetworkManager.service"],None){return result(false,&format!("Packages installed, but NetworkManager service could not be enabled: {e}"))}
+        }
+        if action=="remove" {
+            let after=installed_packages();
+            if p.category=="Bluetooth" && !after.contains("bluez") {
+                if let Err(e)=privileged(&["/usr/bin/systemctl","disable","--now","bluetooth.service"],None){return result(false,&format!("Packages were removed, but Bluetooth service could not be stopped: {e}"))}
+            }
+            if p.category=="Network" && p.packages.contains(&"networkmanager") && !after.contains("networkmanager") {
+                if let Err(e)=privileged(&["/usr/bin/systemctl","disable","--now","NetworkManager.service"],None){return result(false,&format!("Packages were removed, but NetworkManager service could not be stopped: {e}"))}
+            }
         }
         return if action=="install" {result(true,"Driver profile installed")} else if shared_retained>0 {result(true,&format!("Driver profile packages removed; {shared_retained} shared package(s) retained for other installed profiles"))} else {result(true,"Driver profile removed")};
     }
