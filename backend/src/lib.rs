@@ -963,6 +963,11 @@ mod tests {
         let linked=root.join(format!("{BACKUP_PREFIX}symlink"));
         symlink(&valid,&linked).unwrap();
         assert!(validated_backup_path(&root,&linked).is_err());
+
+        let root_link=root.with_file_name(format!("pdm-backup-root-link-{}-{nonce}",std::process::id()));
+        symlink(&root,&root_link).unwrap();
+        assert!(validated_backup_path(&root_link,&root_link.join(valid.file_name().unwrap())).is_err());
+        fs::remove_file(&root_link).unwrap();
         fs::remove_dir_all(&root).unwrap();
     }
 
