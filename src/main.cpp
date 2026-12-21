@@ -434,7 +434,7 @@ std::string localized_diagnostic_value(const std::string& value){
         const auto count=value.substr(std::char_traits<char>::length(firmware_prefix),
             value.size()-std::char_traits<char>::length(firmware_prefix)-std::char_traits<char>::length(firmware_suffix));
         gchar* translated=g_strdup_printf(_("Installed; %s firmware device(s) reported"),count.c_str());
-        std::string result=translated?translated:value;
+        std::string result=translated?std::string(translated):value;
         g_free(translated);
         return result;
     }
