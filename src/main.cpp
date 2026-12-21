@@ -406,6 +406,16 @@ void add_info_row(GtkWidget* group,const std::string& title,const std::string& v
     adw_action_row_set_subtitle(ADW_ACTION_ROW(row),value.c_str());
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(group),row);
 }
+std::string localized_service_status(const std::string& status){
+    if(status=="active")return _("Active");
+    if(status=="inactive"||status=="dead")return _("Inactive");
+    if(status=="failed")return _("Failed");
+    if(status=="activating")return _("Activating");
+    if(status=="deactivating")return _("Deactivating");
+    if(status=="reloading"||status=="refreshing")return _("Updating");
+    if(status=="not-found")return _("Not found");
+    return _("Unknown");
+}
 std::string localized_diagnostic_value(const std::string& value){
     static const char* const messages[]={
         "Available for detected installed kernels",
@@ -470,6 +480,13 @@ void info_page(JsonObject* root){
         add_info_row(features,_("Secure Boot"),secure_boot=="true"?_("Enabled"):secure_boot=="false"?_("Disabled"):_("Unknown"));
         add_info_row(features,_("Firmware Update Support (fwupd)"),localized_diagnostic_value(member(sys,"fwupd_status",_("Unknown"))));
         gtk_box_append(GTK_BOX(box),features);
+        GtkWidget* services=adw_preferences_group_new();
+        adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(services),_("System Services"));
+        adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(services),_("Read-only status of the core network, Bluetooth and printing services."));
+        add_info_row(services,_("NetworkManager Service"),localized_service_status(member(sys,"networkmanager_service","unknown")));
+        add_info_row(services,_("Bluetooth Service"),localized_service_status(member(sys,"bluetooth_service","unknown")));
+        add_info_row(services,_("Printing Service"),localized_service_status(member(sys,"cups_service","unknown")));
+        gtk_box_append(GTK_BOX(box),services);
         JsonArray* devices=json_object_get_array_member(root,"devices");
         if(devices&&json_array_get_length(devices)>0){
             GtkWidget* inventory=adw_preferences_group_new();
