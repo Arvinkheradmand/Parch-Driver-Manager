@@ -198,11 +198,8 @@ fn profiles_json(category:&str)->String {
         .map(|(i,p)|{
             let all_packages_installed=p.packages.iter().all(|pkg|installed.contains(*pkg));
             let any_package_installed=p.packages.iter().any(|pkg|installed.contains(*pkg));
-            let module_disabled=if p.module.is_empty(){false}else{
-                command_text("cat",&["/etc/modprobe.d/parch-dm-blacklist.conf"]).lines().any(|line|line.trim()==format!("blacklist {}",p.module))
-            };
-            let installable=p.packages.iter().all(|pkg|installed.contains(*pkg)||available.contains(*pkg));
-            let service_active=if p.category=="Bluetooth"{bluetooth_service_active}else if p.packages.contains(&"networkmanager"){network_manager_active}else{true};
+            format!("{{\"id\":{},\"category\":{},\"name\":{},\"description\":{},\"module\":{},\"packages\":[{}],\"installed\":{},\"fully_installed\":{},\"installable\":{},\"service_active\":{},\"module_disabled\":{},\"module_loaded\":{}}}",
+                i,quote(p.category),quote(p.name),quote(p.description),quote(p.module),packages_json(p.packages),any_package_installed,all_packages_installed,installable,service_active,module_disabled,module_loaded)
             format!("{{\"id\":{},\"category\":{},\"name\":{},\"description\":{},\"module\":{},\"packages\":[{}],\"installed\":{},\"fully_installed\":{},\"installable\":{},\"service_active\":{},\"module_disabled\":{}}}",
                 i,quote(p.category),quote(p.name),quote(p.description),quote(p.module),packages_json(p.packages),any_package_installed,all_packages_installed,installable,service_active,module_disabled)
         }).collect();
