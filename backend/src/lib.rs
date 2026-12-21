@@ -112,9 +112,9 @@ fn system_json_from(raw:&str)->String {
     let kernel_flavor=if kernel.contains("-lts"){"lts"}else if kernel.contains("-zen"){"zen"}else if kernel.contains("-hardened"){"hardened"}else{"default"};
     let session_env=std::env::var("XDG_SESSION_TYPE").unwrap_or_default().to_ascii_lowercase();
     let session=if session_env=="wayland"||session_env=="x11"{session_env}else if std::env::var_os("WAYLAND_DISPLAY").is_some(){"wayland".into()}else if std::env::var_os("DISPLAY").is_some(){"x11".into()}else{"unknown".into()};
-    let mut gpu_vendors=HashSet::new();
-    for line in raw.lines(){let lower=line.to_ascii_lowercase();if lower.contains("vga compatible controller")||lower.contains("3d controller")||lower.contains("display controller"){if lower.contains("nvidia"){gpu_vendors.insert("nvidia");}else if lower.contains("intel"){gpu_vendors.insert("intel");}else if lower.contains("amd")||lower.contains("ati"){gpu_vendors.insert("amd");}}}
-    let hybrid=gpu_vendors.len()>1;
+    let mut gpu_vendors=HashSet::new();let mut gpu_count=0usize;
+    for line in raw.lines(){let lower=line.to_ascii_lowercase();if lower.contains("vga compatible controller")||lower.contains("3d controller")||lower.contains("display controller"){gpu_count+=1;if lower.contains("nvidia")||lower.contains("[10de:"){gpu_vendors.insert("nvidia");}else if lower.contains("intel")||lower.contains("[8086:"){gpu_vendors.insert("intel");}else if lower.contains("amd")||lower.contains("ati")||lower.contains("[1002:"){gpu_vendors.insert("amd");}}}
+    let hybrid=gpu_count>1;
     let secure_path=Path::new("/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c");
     let legacy_secure_path=Path::new("/sys/firmware/efi/vars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c/data");
     let secure_primary=host_command("cat",&[secure_path.to_str().unwrap_or("")]);
@@ -127,6 +127,13 @@ fn hardware_json()->String{hardware_json_from(&get_lspci())}
 fn gpu_json()->String{gpu_json_from(&get_lspci())}
 fn system_json()->String{system_json_from(&get_lspci())}
 fn snapshot()->String { let raw=get_lspci();let devices=hardware::devices_json().unwrap_or_else(||hardware_json_from(&raw));let gpu=gpu_json_from(&raw);let sys=system_json_from(&raw);format!("{{\"devices\":{},\"gpu\":{},\"system\":{}}}",devices,gpu,sys) }
+fn missing_kernel_headers()->Vec<String> {
+    let root=if std::env::var_os("FLATPAK_ID").is_some(){PathBuf::from("/run/host/usr/lib/modules")}else{PathBuf::from("/usr/lib/modules")};
+    let mut missing=Vec::new();
+    if let Ok(entries)=fs::read_dir(&root){for entry in entries.flatten(){let path=entry.path();if !path.is_dir(){continue;}let kernel=entry.file_name().to_string_lossy().into_owned();if !path.join("build").is_dir(){missing.push(kernel);}}}
+    if missing.is_empty() && !root.is_dir(){let kernel=command_text("uname",&["-r"]);if !kernel.is_empty(){let path=root.join(&kernel);if !path.join("build").is_dir(){missing.push(kernel);}}}
+    missing.sort();missing
+}
 fn network_profile_supported(raw:&str,name:&str)->bool {
     if name.starts_with("NetworkManager") { return true; }
     raw.lines().filter(|line| {
@@ -227,9 +234,8 @@ fn operate(action:&str,id:usize)->String {
             if p.name=="NVIDIA Legacy Proprietary" { return result(false,"This legacy driver is AUR-managed and is intentionally not installed by the official-repository package manager"); }
             if p.name=="NVIDIA Generation Unknown" { return result(false,"The NVIDIA GPU generation is unknown; automatic installation is disabled to avoid a non-booting graphics stack"); }
             if p.packages.iter().any(|pkg|pkg.ends_with("-dkms")||pkg.ends_with("-dkms-git")) {
-                let kernel=command_text("uname",&["-r"]);
-                let headers=format!("/usr/lib/modules/{kernel}/build");
-                if !host_command("test",&["-d",&headers]).status.success(){return result(false,"Kernel headers for the running kernel are missing; install the matching headers before installing this DKMS driver")}
+                let missing=missing_kernel_headers();
+                if !missing.is_empty(){return result(false,&format!("Kernel headers are missing for installed kernel(s): {}. Install matching headers before installing this DKMS driver",missing.join(", ")))}
             }
             let available=repository_packages();
             let missing:Vec<&str>=p.packages.iter().copied().filter(|pkg|!installed.contains(*pkg)&&!available.contains(*pkg)).collect();
