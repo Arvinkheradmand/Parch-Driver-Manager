@@ -14,7 +14,11 @@ fn valid_package(name: &str) -> bool {
         && name.chars().all(|c| c.is_ascii_alphanumeric() || "@._+-".contains(c))
 }
 
-fn allowed_module(name: &str) -> bool {
+fn allowed_module_load(name: &str) -> bool {
+    matches!(name, "wl" | "8821ce" | "btusb" | "nvidia" | "amdgpu" | "i915" | "nouveau")
+}
+
+fn allowed_module_unload(name: &str) -> bool {
     matches!(name, "wl" | "8821ce")
 }
 
@@ -132,7 +136,7 @@ fn main() -> ExitCode {
             run("/usr/bin/systemctl", &service_args)
         }
         "module-load" | "module-unload" => {
-            if rest.len() != 1 || !allowed_module(&rest[0]) {
+            if rest.len() != 1 || !(if operation == "module-unload" { allowed_module_unload(&rest[0]) } else { allowed_module_load(&rest[0]) }) {
                 eprintln!("Unsupported kernel module operation");
                 return ExitCode::FAILURE;
             }
@@ -164,9 +168,10 @@ mod tests {
 
     #[test]
     fn only_profile_managed_modules_are_allowed() {
-        assert!(allowed_module("wl"));
-        assert!(allowed_module("8821ce"));
-        assert!(!allowed_module("btusb"));
-        assert!(!allowed_module("nvidia"));
+        assert!(allowed_module_unload("wl"));
+        assert!(allowed_module_unload("8821ce"));
+        assert!(!allowed_module_unload("btusb"));
+        assert!(!allowed_module_unload("nvidia"));
+        assert!(allowed_module_load("nvidia"));
     }
 }
