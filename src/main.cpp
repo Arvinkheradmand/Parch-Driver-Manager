@@ -152,28 +152,39 @@ void refresh_hardware_databases(bool force){
     state.database_busy=true;
     std::thread([force](){
         char* raw=pdm_database_refresh_json(force?1:0);
-        struct DbResult{char* raw;bool force;};
-        auto* result=new DbResult{raw,force};
+        char* extended=pdm_device_database_refresh_json(force?1:0);
+        struct DbResult{char* raw;char* extended;bool force;};
+        auto* result=new DbResult{raw,extended,force};
         g_idle_add_full(G_PRIORITY_DEFAULT,+[](gpointer data)->gboolean{
             auto* result=static_cast<DbResult*>(data);
             state.database_busy=false;
             if(state.shutting_down){
                 pdm_free_string(result->raw);
+                pdm_free_string(result->extended);
                 delete result;
                 return G_SOURCE_REMOVE;
             }
             JsonNode* node=parse_json(result->raw);
+            JsonNode* extended_node=parse_json(result->extended);
             if(!node||!JSON_NODE_HOLDS_OBJECT(node)){
                 if(node)json_node_unref(node);
+                if(extended_node)json_node_unref(extended_node);
+                pdm_free_string(result->raw);
+                pdm_free_string(result->extended);
                 log_line(_("Hardware database update returned invalid data"));
                 toast(_("Unable to update hardware databases"));
                 delete result;
                 return G_SOURCE_REMOVE;
             }
             JsonObject* object=json_node_get_object(node);
-            const bool ok=json_object_get_boolean_member(object,"ok");
-            const bool updated=json_object_has_member(object,"updated")&&json_object_get_boolean_member(object,"updated");
+            JsonObject* extra=extended_node&&JSON_NODE_HOLDS_OBJECT(extended_node)?json_node_get_object(extended_node):nullptr;
+            const bool base_ok=json_object_get_boolean_member(object,"ok");
+            const bool extra_ok=extra?json_object_get_boolean_member(extra,"ok"):false;
+            const bool ok=base_ok&&extra_ok;
+            const bool updated=(json_object_has_member(object,"updated")&&json_object_get_boolean_member(object,"updated"))
+                ||(extra&&json_object_has_member(extra,"updated")&&json_object_get_boolean_member(extra,"updated"));
             const std::string message=member(object,"message",_("Hardware database status unavailable"));
+            const std::string extra_message=extra?member(extra,"message",_("Extended hardware database status unavailable")):_("Extended hardware database status unavailable");
             JsonObject* pci=json_object_get_object_member(object,"pci");
             JsonObject* usb=json_object_get_object_member(object,"usb");
             auto database_info=[](JsonObject* item)->std::string{
@@ -181,12 +192,22 @@ void refresh_hardware_databases(bool force){
                 if(member(item,"available")!="true")return _("Not cached");
                 return member(item,"size_bytes","0")+" bytes";
             };
-            state.database_summary=std::string("PCI: ")+database_info(pci)+" • USB: "+database_info(usb);
-            log_line(std::string(ok?"✓ ":"✗ ")+message);
-            if(!ok)toast(std::string(_("Database update failed: "))+message);
-            else if(updated||result->force)toast(message);
+            auto extra_info=[&](const char* key)->std::string{
+                return extra?database_info(json_object_get_object_member(extra,key)):_("Unknown");
+            };
+            state.database_summary=std::string("PCI: ")+database_info(pci)
+                +" • USB: "+database_info(usb)
+                +" • PNP: "+extra_info("pnp")
+                +" • SDIO: "+extra_info("sdio")
+                +" • IEEE OUI: "+extra_info("oui");
+            log_line(std::string(ok?"✓ ":"✗ ")+message+" "+extra_message);
+            if(!ok)toast(std::string(_("Database update incomplete: "))+message+" "+extra_message);
+            else if(updated||result->force)toast(message+" "+extra_message);
             refresh_all();
             json_node_unref(node);
+            if(extended_node)json_node_unref(extended_node);
+            pdm_free_string(result->raw);
+            pdm_free_string(result->extended);
             delete result;
             return G_SOURCE_REMOVE;
         },result,nullptr);
