@@ -391,6 +391,32 @@ fn backup_list()->String{
     }}
     rows.sort();format!("[{}]",rows.into_iter().rev().collect::<Vec<_>>().join(","))
 }
+fn verify_backup_integrity(directory:&Path)->Result<(),String>{
+    let manifest=directory.join("checksums.sha256");
+    let metadata=fs::symlink_metadata(&manifest).map_err(|_|"Backup has no integrity manifest; create a fresh backup before restoring".to_owned())?;
+    if metadata.file_type().is_symlink()||!metadata.is_file()||metadata.len()>4096{return Err("Invalid backup integrity manifest".into())}
+    let contents=fs::read_to_string(&manifest).map_err(|error|format!("Cannot read backup integrity manifest: {error}"))?;
+    let expected_files=["pkglist.txt","explicit-packages.txt","modules.txt","module-blacklist.conf","hardware.json","metadata.json"];
+    let rows=contents.lines().collect::<Vec<_>>();
+    if rows.len()!=expected_files.len(){return Err("Backup integrity manifest is incomplete".into())}
+    for name in expected_files {
+        let expected=rows.iter().find_map(|row|{
+            let mut fields=row.split_whitespace();
+            let digest=fields.next()?;
+            let file=fields.next()?;
+            if file==name{Some(digest)}else{None}
+        }).ok_or_else(||format!("Backup integrity entry is missing for {name}"))?;
+        if expected.len()!=64||!expected.bytes().all(|byte|byte.is_ascii_hexdigit()){return Err(format!("Invalid SHA-256 entry for {name}"))}
+        let file=directory.join(name);
+        let file_meta=fs::symlink_metadata(&file).map_err(|error|format!("Backup file {name} is missing: {error}"))?;
+        if file_meta.file_type().is_symlink()||!file_meta.is_file()||file_meta.len()>32*1024*1024{return Err(format!("Backup file {name} is invalid or oversized"))}
+        let output=host_command("sha256sum",&[file.to_str().unwrap_or("")]);
+        if !output.status.success(){return Err(format!("Cannot verify backup file {name}"))}
+        let actual=String::from_utf8_lossy(&output.stdout).split_whitespace().next().unwrap_or("").to_owned();
+        if actual!=expected{return Err(format!("Backup integrity check failed for {name}; restore was cancelled"))}
+    }
+    Ok(())
+}
 fn backup_action(action:&str,path:&str)->String{
     let root=backup_dir();
     let canonical_root=match root.canonicalize(){Ok(p)=>p,Err(e)=>return result(false,&format!("Backup directory unavailable: {e}"))};
@@ -406,6 +432,7 @@ fn backup_action(action:&str,path:&str)->String{
     }
     if action=="delete"{return match fs::remove_dir_all(&canonical){Ok(_)=>result(true,"Backup deleted"),Err(e)=>result(false,&e.to_string())};}
     if action=="restore"{
+        if let Err(error)=verify_backup_integrity(&canonical){return result(false,&error)}
         let manifest=canonical.join("pkglist.txt");
         let manifest_meta=match fs::symlink_metadata(&manifest){Ok(m)=>m,Err(e)=>return result(false,&e.to_string())};
         if manifest_meta.file_type().is_symlink()||!manifest_meta.is_file()||manifest_meta.len()>1024*1024{return result(false,"Invalid or oversized backup package manifest")};
