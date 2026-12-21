@@ -295,6 +295,51 @@ fn privileged(args:&[&str],input:Option<&str>)->Result<String,String>{
     }
 }
 fn result(ok:bool,message:&str)->String{format!("{{\"ok\":{},\"message\":{}}}",ok,quote(message))}
+fn operation_plan_json(action:&str,id:usize)->String {
+    let Some(profile)=PROFILES.get(id) else{return "{\"ok\":false,\"message\":\"Unknown driver profile\",\"packages\":[]}".into()};
+    if action!="install"&&action!="remove"{return "{\"ok\":false,\"message\":\"Unsupported package operation\",\"packages\":[]}".into()}
+    let raw=get_lspci().to_ascii_lowercase();
+    if action=="install" {
+        let generation=nvidia_generation(&raw);
+        if profile.name=="NVIDIA Open Kernel Modules"&&generation!="modern"{return "{\"ok\":false,\"message\":\"The NVIDIA GPU is not confirmed as Turing or newer\",\"packages\":[]}".into()}
+        if profile.name=="NVIDIA Legacy Proprietary"{return "{\"ok\":false,\"message\":\"The legacy NVIDIA package is AUR-managed and is not installed automatically\",\"packages\":[]}".into()}
+        if profile.name=="NVIDIA Generation Unknown"{return "{\"ok\":false,\"message\":\"The NVIDIA GPU generation is unknown; automatic installation is disabled\",\"packages\":[]}".into()}
+    }
+    let installed=installed_packages();
+    let targets:Vec<&str>=if action=="install"{
+        profile.packages.iter().copied().filter(|package|!installed.contains(*package)).collect()
+    }else{
+        profile.packages.iter().copied().filter(|package|installed.contains(*package)&&!package_shared_with_installed_profile(id,package,&installed)).collect()
+    };
+    if action=="install" {
+        let available=repository_packages();
+        let missing:Vec<&str>=targets.iter().copied().filter(|package|!available.contains(*package)).collect();
+        if !missing.is_empty(){return format!("{{\"ok\":false,\"message\":{},\"packages\":[]}}",quote(&format!("Packages unavailable in configured repositories: {}",missing.join(", "))))}
+    }
+    if targets.is_empty(){
+        let message=if action=="install"{"No package changes are required; the service may already be installed."}else{"No removable packages were found; shared packages are retained."};
+        return format!("{{\"ok\":true,\"message\":{},\"packages\":[]}}",quote(message));
+    }
+    let mut resolved=Vec::new();
+    if action=="install" {
+        let mut args=vec!["-Sp","--needed","--print-format","%n"];
+        args.extend(targets.iter().copied());
+        let output=host_command("pacman",&args);
+        if !output.status.success(){
+            let detail=String::from_utf8_lossy(&output.stderr).trim().to_owned();
+            return format!("{{\"ok\":false,\"message\":{},\"packages\":[]}}",quote(if detail.is_empty(){"Pacman could not resolve the installation transaction"}else{&detail}));
+        }
+        for line in String::from_utf8_lossy(&output.stdout).lines().map(str::trim).filter(|line|!line.is_empty()){
+            if valid_package_name(line)&&!resolved.iter().any(|existing:&String|existing==line){resolved.push(line.to_owned());}
+        }
+        if resolved.is_empty(){return "{\"ok\":false,\"message\":\"Pacman returned an empty transaction preview\",\"packages\":[]}".into()}
+    }else{
+        resolved=targets.iter().map(|package|package.to_string()).collect();
+    }
+    let packages=resolved.iter().map(|package|quote(package)).collect::<Vec<_>>().join(",");
+    let message=if action=="install"{"Pacman resolved the following packages, including required dependencies."}else{"Only the listed profile packages will be removed; dependencies are not recursively removed."};
+    format!("{{\"ok\":true,\"message\":{},\"package_count\":{},\"packages\":[{}]}}",quote(message),resolved.len(),packages)
+}
 fn operate(action:&str,id:usize)->String {
     let Some(p)=PROFILES.get(id) else{return result(false,"Unknown driver profile")};
     let installed=installed_packages();
@@ -530,6 +575,7 @@ unsafe fn arg<'a>(p:*const c_char)->&'a str{if p.is_null(){""}else{CStr::from_pt
 #[no_mangle] pub extern "C" fn pdm_snapshot_json()->*mut c_char{c_string(snapshot())}
 #[no_mangle] pub unsafe extern "C" fn pdm_profiles_json(category:*const c_char)->*mut c_char{c_string(profiles_json(arg(category)))}
 #[no_mangle] pub unsafe extern "C" fn pdm_operation_json(action:*const c_char,id:u32)->*mut c_char{c_string(operate(arg(action),id as usize))}
+#[no_mangle] pub unsafe extern "C" fn pdm_operation_plan_json(action:*const c_char,id:u32)->*mut c_char{c_string(operation_plan_json(arg(action),id as usize))}
 #[no_mangle] pub extern "C" fn pdm_database_status_json()->*mut c_char{c_string(database::status_json())}
 #[no_mangle] pub extern "C" fn pdm_database_refresh_json(force:u8)->*mut c_char{c_string(database::refresh_json(force!=0))}
 #[no_mangle] pub extern "C" fn pdm_backup_create_json()->*mut c_char{c_string(backup_create())}
