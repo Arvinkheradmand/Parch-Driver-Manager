@@ -12,6 +12,8 @@ Native driver-management application for Parch Linux and compatible Arch-based s
 - NVIDIA generation-aware profile selection: open modules are offered only when the detected model is recognized as Turing or newer; unknown generations fail closed, and legacy AUR packages are never installed automatically
 - Package transaction preview using pacman's dependency resolver before confirmation; shared packages are retained during profile removal
 - Module-state reporting from the effective modprobe configuration and `/sys/module`; global unload controls are blocked for shared and graphics-critical modules
+- Kernel environment diagnostics for installed-kernel headers, registered DKMS modules and the detected initramfs generator
+- Read-only fwupd discovery showing whether the firmware update service is installed and how many supported devices it reports; firmware updates are not applied by the app
 - Versioned driver snapshots with package inventory, module configuration and SHA-256 integrity verification before restore
 - Background hardware/package discovery so the GTK interface remains responsive
 - English/Persian interface direction and persistent language preference
