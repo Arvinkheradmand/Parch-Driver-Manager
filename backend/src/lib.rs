@@ -462,7 +462,11 @@ fn backup_create()->String{
     let sys=system_json_from(&raw);
     let gpu=gpu_json_from(&raw);
     let hardware=hardware::devices_json().unwrap_or_else(||hardware_json_from(&raw));
-    let blacklist=fs::read_to_string("/etc/modprobe.d/parch-dm-blacklist.conf").unwrap_or_default();
+    let blacklist_raw=fs::read_to_string("/etc/modprobe.d/parch-dm-blacklist.conf").unwrap_or_default();
+    let blacklist=blacklist_raw.lines().filter(|line|{
+        let line=line.trim();
+        line.is_empty()||line.starts_with('#')||line=="blacklist wl"||line=="blacklist 8821ce"
+    }).collect::<Vec<_>>().join("\n");
     let write=write_private_file(&path.join("pkglist.txt"),&format!("{}\n",pkgs.join("\n")))
         .and_then(|_|write_private_file(&path.join("explicit-packages.txt"),&format!("{}\n",explicit.join("\n"))))
         .and_then(|_|write_private_file(&path.join("modules.txt"),&command_text("lsmod",&[])))
@@ -565,9 +569,22 @@ fn backup_action(action:&str,path:&str)->String{
             if unique.insert(line.to_owned()){pkgs.push(line);}
             if pkgs.len()>1000{return result(false,"Backup contains too many packages")};
         }
-        if pkgs.is_empty(){return result(true,"No packages to restore")};
-        args.extend(pkgs);
-        return match privileged(&args,None){Ok(_)=>result(true,"Backup restored"),Err(e)=>result(false,&e)}
+        if !pkgs.is_empty(){
+            args.extend(pkgs);
+            if let Err(error)=privileged(&args,None){return result(false,&error)}
+        }
+        let config_path=canonical.join("module-blacklist.conf");
+        let config_meta=match fs::symlink_metadata(&config_path){Ok(metadata)=>metadata,Err(error)=>return result(false,&format!("Module configuration snapshot is missing: {error}"))};
+        if config_meta.file_type().is_symlink()||!config_meta.is_file()||config_meta.len()>65_536{return result(false,"Invalid or oversized module configuration snapshot")}
+        let config=match fs::read_to_string(&config_path){Ok(value)=>value,Err(error)=>return result(false,&format!("Cannot read module configuration snapshot: {error}"))};
+        let safe_config=config.lines().filter(|line|{
+            let line=line.trim();
+            line.is_empty()||line.starts_with('#')||line=="blacklist wl"||line=="blacklist 8821ce"
+        }).collect::<Vec<_>>().join("\n");
+        if let Err(error)=privileged(&["/usr/bin/tee","/etc/modprobe.d/parch-dm-blacklist.conf"],Some(&safe_config)){
+            return result(false,&format!("Driver packages were restored, but the managed module configuration was not: {error}"))
+        }
+        return result(true,if pkgs.is_empty(){"Module configuration restored; no driver packages needed installation. A reboot may be required."}else{"Driver packages and managed module configuration restored. A reboot may be required."})
     }
     result(false,"Unsupported backup action")
 }
