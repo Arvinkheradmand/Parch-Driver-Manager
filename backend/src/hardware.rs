@@ -209,7 +209,7 @@ fn pci_devices(db: &IdDatabase) -> Vec<String> {
         devices.push(format!(
             "{{\"bus\":\"PCI\",\"pci\":{},\"address\":{},\"vendor_id\":{},\"device_id\":{},\"subsystem_vendor_id\":{},\"subsystem_device_id\":{},\"revision\":{},\"class\":{},\"modalias\":{},\"candidate_modules\":{},\"driver\":{},\"driver_bound\":{},\"module_loaded\":{},\"category\":{},\"name\":{}}}",
             quote(&address), quote(&address), quote(&vendor), quote(&device), quote(&subsystem_vendor),
-            quote(&subsystem_device), quote(&revision), quote(&class), quote(&modalias), candidate_modules_json(&modalias),
+            quote(&subsystem_device), quote(&revision), quote(&class), quote(&modalias), if driver.is_empty() { candidate_modules_json(&modalias) } else { "[]".to_owned() },
             if driver.is_empty() { "null".to_owned() } else { quote(&driver) },
             !driver.is_empty(), module_loaded(&driver), quote(category), quote(&name)
         ));
@@ -265,7 +265,7 @@ fn usb_devices(db: &IdDatabase, bluetooth_active: bool, rfkill_status: &str) -> 
             interface_json.push(format!(
                 "{{\"name\":{},\"class\":{},\"subclass\":{},\"protocol\":{},\"modalias\":{},\"candidate_modules\":{},\"driver\":{},\"module_loaded\":{}}}",
                 quote(&interface), quote(&class), quote(&subclass), quote(&protocol),
-                quote(&interface_modalias), candidate_modules_json(&interface_modalias),
+                quote(&interface_modalias), if driver.is_empty() { candidate_modules_json(&interface_modalias) } else { "[]".to_owned() },
                 if driver.is_empty() { "null".to_owned() } else { quote(&driver) }, module_loaded(&driver)
             ));
         }
