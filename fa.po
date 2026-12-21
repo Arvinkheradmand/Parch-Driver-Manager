@@ -417,3 +417,120 @@ msgstr "بسته‌های NetworkManager و iwd؛ تنظیمات فعلی Backen
 
 msgid "Open-source Intel graphics stack (Mesa and Vulkan)"
 msgstr "مجموعهٔ گرافیکی متن‌باز Intel شامل Mesa و Vulkan"
+
+msgid "Detected GPU adapters"
+msgstr "تعداد کارت‌های گرافیکی شناسایی‌شده"
+
+msgid "Kernel module loaded"
+msgstr "ماژول کرنل بارگذاری شده است"
+
+msgid "Driver bound; module state unavailable"
+msgstr "درایور به دستگاه متصل است؛ وضعیت ماژول در دسترس نیست"
+
+msgid "Blacklisted"
+msgstr "در فهرست مسدودشده"
+
+msgid "Module loaded"
+msgstr "ماژول بارگذاری شده"
+
+msgid "Module not loaded"
+msgstr "ماژول بارگذاری نشده"
+
+msgid "Update hardware databases"
+msgstr "به‌روزرسانی پایگاه‌های سخت‌افزار"
+
+msgid "Authorize administrative operations for a short time"
+msgstr "اجازهٔ موقت برای عملیات مدیریتی"
+
+msgid "Administrative authorization active temporarily"
+msgstr "مجوز مدیریتی به‌صورت موقت فعال است"
+
+msgid "Administrative operations are temporarily authorized"
+msgstr "عملیات مدیریتی به‌صورت موقت مجاز شدند"
+
+msgid "Temporary administrative authorization granted by Polkit"
+msgstr "مجوز موقت مدیریتی توسط Polkit صادر شد"
+
+msgid "Authentication was cancelled or Polkit is unavailable"
+msgstr "احراز هویت لغو شد یا Polkit در دسترس نیست"
+
+msgid "Authorization failed: "
+msgstr "احراز هویت ناموفق بود: "
+
+msgid "Administrative authorization failed: "
+msgstr "احراز هویت مدیریتی ناموفق بود: "
+
+msgid "Portable builds use per-operation Polkit authentication; one-time unlock requires the native package."
+msgstr "در نسخه‌های قابل‌حمل، برای هر عملیات جداگانه احراز هویت Polkit انجام می‌شود؛ بازکردن یک‌باره فقط در نسخهٔ بومی امکان‌پذیر است."
+
+msgid "Resolved package transaction:"
+msgstr "تراکنش بسته‌های شناسایی‌شده:"
+
+msgid "No package changes are required."
+msgstr "نیازی به تغییر بسته‌ها نیست."
+
+msgid "additional packages"
+msgstr "بستهٔ دیگر"
+
+msgid "Cannot continue: "
+msgstr "امکان ادامه نیست: "
+
+msgid "Unable to create a package transaction preview"
+msgstr "ساخت پیش‌نمایش تراکنش بسته‌ها ممکن نشد"
+
+msgid "Verified driver packages and managed Wi-Fi module settings will be restored. A reboot may be required."
+msgstr "بسته‌های درایور و تنظیمات مدیریت‌شدهٔ ماژول‌های وای‌فای بازیابی می‌شوند. ممکن است راه‌اندازی مجدد لازم باشد."
+
+msgid "Create, restore or remove a verified driver package and module-configuration snapshot."
+msgstr "ساخت، بازیابی یا حذف نسخهٔ پشتیبانِ تأییدشده از بسته‌های درایور و تنظیمات ماژول."
+
+msgid "BlueZ Core"
+msgstr "هستهٔ BlueZ"
+
+msgid "Desktop-independent Bluetooth service and command-line utilities"
+msgstr "سرویس بلوتوث مستقل از محیط دسکتاپ و ابزارهای خط فرمان"
+
+msgid "Turing and newer GPUs: open kernel modules with DKMS for supported kernels"
+msgstr "کارت‌های Turing و جدیدتر: ماژول‌های متن‌باز کرنل با DKMS برای کرنل‌های پشتیبانی‌شده"
+
+msgid "Pascal and older GPUs: legacy proprietary branch; AUR packages are never installed automatically"
+msgstr "کارت‌های Pascal و قدیمی‌تر: شاخهٔ اختصاصی قدیمی؛ بسته‌های AUR هرگز به‌صورت خودکار نصب نمی‌شوند"
+
+msgid "GPU generation could not be identified safely; automatic driver installation is disabled"
+msgstr "نسل کارت گرافیک با اطمینان شناسایی نشد؛ نصب خودکار درایور غیرفعال است"
+
+msgid "The NVIDIA GPU is not confirmed as Turing or newer"
+msgstr "تأیید نشده است که کارت NVIDIA از نسل Turing یا جدیدتر باشد"
+
+msgid "The legacy NVIDIA package is AUR-managed and is not installed automatically"
+msgstr "بستهٔ قدیمی NVIDIA از طریق AUR مدیریت می‌شود و به‌صورت خودکار نصب نخواهد شد"
+
+msgid "The NVIDIA GPU generation is unknown; automatic installation is disabled"
+msgstr "نسل کارت NVIDIA نامشخص است؛ نصب خودکار غیرفعال شده است"
+
+msgid "Pacman could not resolve the installation transaction"
+msgstr "Pacman نتوانست تراکنش نصب را محاسبه کند"
+
+msgid "Pacman returned an empty transaction preview"
+msgstr "Pacman پیش‌نمایش خالی برگرداند"
+
+msgid "Pacman resolved the following packages, including required dependencies."
+msgstr "Pacman بسته‌های زیر و وابستگی‌های لازم را شناسایی کرد."
+
+msgid "Only the listed profile packages will be removed; dependencies are not recursively removed."
+msgstr "فقط بسته‌های فهرست‌شدهٔ این پروفایل حذف می‌شوند؛ وابستگی‌ها به‌صورت بازگشتی حذف نخواهند شد."
+
+msgid "No package changes are required; the service may already be installed."
+msgstr "نیازی به تغییر بسته‌ها نیست؛ ممکن است سرویس از قبل نصب شده باشد."
+
+msgid "No removable packages were found; shared packages are retained."
+msgstr "بسته‌ای برای حذف پیدا نشد؛ بسته‌های مشترک نگه داشته می‌شوند."
+
+msgid "This module is not blacklisted by Parch Driver Manager; external configuration was left untouched"
+msgstr "این ماژول توسط Parch Driver Manager مسدود نشده است؛ تنظیمات خارجی دست‌نخورده باقی ماند."
+
+msgid "This module is not managed by a known driver profile"
+msgstr "این ماژول در هیچ پروفایل شناخته‌شده‌ای مدیریت نمی‌شود."
+
+msgid "This is a shared or graphics-critical kernel module. Disabling it globally could disconnect hardware or break the desktop session; the operation was blocked"
+msgstr "این ماژول بین دستگاه‌ها مشترک است یا برای گرافیک حیاتی است. غیرفعال‌کردن سراسری آن می‌تواند اتصال سخت‌افزار یا نشست دسکتاپ را مختل کند؛ عملیات مسدود شد."
