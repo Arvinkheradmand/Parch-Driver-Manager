@@ -154,11 +154,10 @@ pub fn oui_vendor_name(mac: &str) -> Option<String> {
     }) { return Some(name); }
     let iab_spec = SPECS.iter().find(|item| item.kind == "iab")?;
     let iab_data = cached(iab_spec)?;
-    let extended = mac.split(':').take(4).collect::<Vec<_>>().join("").to_ascii_uppercase();
     iab_data.lines().find_map(|line| {
         let (assignment, name) = line.split_once("(hex)")?;
         let normalized = assignment.chars().filter(|c| c.is_ascii_hexdigit()).collect::<String>().to_ascii_uppercase();
-        if normalized.len() == 9 && extended.starts_with(&normalized) {
+        if normalized.ends_with(&prefix) {
             let value = name.trim();
             if value.is_empty() { None } else { Some(value.to_owned()) }
         } else { None }
