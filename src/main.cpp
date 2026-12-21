@@ -449,6 +449,15 @@ void info_page(JsonObject* root){
                 const std::string device_id=member(device,"device_id","");
                 if(!vendor_id.empty()&&!device_id.empty())subtitle+=" "+vendor_id+":"+device_id;
                 subtitle+=" • "+std::string(_("Driver: "))+driver;
+                if(driver=="None"&&json_object_has_member(device,"candidate_modules")){
+                    JsonArray* candidates=json_object_get_array_member(device,"candidate_modules");
+                    if(candidates&&json_array_get_length(candidates)>0){
+                        subtitle+=std::string(" • ")+_("Kernel driver candidates: ");
+                        const guint shown=std::min(json_array_get_length(candidates),3u);
+                        for(guint j=0;j<shown;++j){if(j)subtitle+=", ";subtitle+=json_array_get_string_element(candidates,j);}
+                        if(json_array_get_length(candidates)>shown)subtitle+="…";
+                    }
+                }
                 if(member(device,"module_loaded","false")=="true")subtitle+=std::string(" • ")+_("Kernel module loaded");
                 add_status_row(inventory,member(device,"name"),subtitle,member(device,"driver_bound","false")=="true");
             }
