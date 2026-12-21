@@ -278,11 +278,14 @@ fn helper_operation(args:&[&str],input:Option<&str>)->Result<Vec<String>,String>
 fn privileged(args:&[&str],input:Option<&str>)->Result<String,String>{
     let helper_args=helper_operation(args,input)?;
     let mut cmd=if std::env::var_os("FLATPAK_ID").is_some(){
-        // The Flatpak sandbox cannot install a host Polkit action or host helper.
-        // Keep the already-validated fixed command path and let host Polkit
-        // authenticate each operation rather than weakening host policy.
+        // Flatpak cannot install host Polkit policy; use per-operation host authentication.
         let mut command=Command::new("flatpak-spawn");
         command.args(["--host","pkexec"]);
+        command.args(args);
+        command
+    }else if std::env::var_os("APPDIR").is_some(){
+        // AppImage also cannot install a host Polkit action; retain per-operation authentication.
+        let mut command=Command::new("pkexec");
         command.args(args);
         command
     }else{
