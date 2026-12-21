@@ -68,6 +68,9 @@ fn cache_path(spec: &Spec) -> PathBuf { cache_dir().join(spec.name) }
 
 fn system_path(spec: &Spec) -> Option<PathBuf> {
     let candidates = [
+        PathBuf::from("/run/host/usr/share/hwdata").join(spec.name),
+        PathBuf::from("/run/host/usr/share/misc").join(spec.name),
+        PathBuf::from("/run/host/usr/share").join(spec.name),
         PathBuf::from("/usr/share/hwdata").join(spec.name),
         PathBuf::from("/usr/share/misc").join(spec.name),
         PathBuf::from("/usr/share").join(spec.name),
@@ -83,8 +86,34 @@ fn read_valid(path: &Path, spec: &Spec) -> Option<String> {
     valid(spec, &data).then_some(data)
 }
 
+fn checksum(path: &Path) -> Option<String> {
+    let output = run("sha256sum", &[path.to_str()?]);
+    if !output.status.success() { return None; }
+    let digest = String::from_utf8_lossy(&output.stdout).split_whitespace().next()?.to_owned();
+    (digest.len() == 64 && digest.bytes().all(|b| b.is_ascii_hexdigit())).then_some(digest)
+}
+
+fn checksum_verified(path: &Path, manifest: &Path) -> bool {
+    let expected = fs::read_to_string(manifest).ok()
+        .and_then(|value| value.split_whitespace().next().map(str::to_owned));
+    match (expected, checksum(path)) {
+        (Some(expected), Some(actual)) => expected == actual,
+        _ => false,
+    }
+}
+
 fn cached(spec: &Spec) -> Option<String> {
-    read_valid(&cache_path(spec), spec).or_else(|| system_path(spec).and_then(|path| read_valid(&path, spec)))
+    let current = cache_path(spec);
+    if read_valid(&current, spec).is_some()
+        && checksum_verified(&current, &cache_dir().join(format!("{}.sha256", spec.name))) {
+        return read_valid(&current, spec);
+    }
+    let previous = PathBuf::from(format!("{}.previous", current.display()));
+    let previous_manifest = PathBuf::from(format!("{}.sha256", previous.display()));
+    if read_valid(&previous, spec).is_some() && checksum_verified(&previous, &previous_manifest) {
+        return read_valid(&previous, spec);
+    }
+    system_path(spec).and_then(|path| read_valid(&path, spec))
 }
 
 fn timestamp(path: &Path) -> u64 {
@@ -192,11 +221,24 @@ fn download(spec: &Spec) -> Result<usize, String> {
     let text = std::str::from_utf8(&data).map_err(|_| format!("{} is not valid UTF-8", spec.name))?;
     if !valid(spec, text) { let _ = fs::remove_file(&temporary); return Err(format!("{} failed structural validation", spec.name)); }
     let size = data.len();
-    let old = read_valid(&destination, spec);
-    if let Some(previous) = old {
-        atomic_write(&PathBuf::from(format!("{}.previous", destination.display())), previous.as_bytes())?;
+    let downloaded_digest = checksum(&temporary).ok_or_else(|| format!("Cannot calculate SHA-256 for {}", spec.name))?;
+    let previous_path = PathBuf::from(format!("{}.previous", destination.display()));
+    if let Some(previous) = read_valid(&destination, spec) {
+        atomic_write(&previous_path, previous.as_bytes())?;
+        let previous_digest = checksum(&previous_path).ok_or_else(|| format!("Cannot verify previous {}", spec.name))?;
+        atomic_write(&PathBuf::from(format!("{}.sha256", previous_path.display())), previous_digest.as_bytes())?;
     }
     fs::rename(&temporary, &destination).map_err(|e| format!("Cannot replace {}: {e}", spec.name))?;
+    if let Err(error) = atomic_write(&parent.join(format!("{}.sha256", spec.name)), downloaded_digest.as_bytes()) {
+        let rollback = if read_valid(&previous_path, spec).is_some()
+            && checksum_verified(&previous_path, &PathBuf::from(format!("{}.sha256", previous_path.display()))) {
+            fs::read(&previous_path).and_then(|bytes| fs::write(&destination, bytes))
+        } else {
+            fs::remove_file(&destination)
+        };
+        return Err(format!("Cannot persist checksum for {}: {error}; rollback {}",
+            spec.name, if rollback.is_ok() { "succeeded" } else { "failed" }));
+    }
     atomic_write(&parent.join(format!("{}.updated", spec.name)), now().to_string().as_bytes())?;
     Ok(size)
 }
