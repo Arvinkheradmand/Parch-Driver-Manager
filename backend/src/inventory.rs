@@ -151,7 +151,7 @@ fn smbios_memory_type(value: u8) -> &'static str {
     match value {
         0x01 => "Other", 0x02 => "Unknown", 0x03 => "DRAM", 0x04 => "EDRAM",
         0x05 => "VRAM", 0x06 => "SRAM", 0x07 => "RAM", 0x08 => "ROM",
-        0x0f => " SDRAM", 0x10 => "SGRAM", 0x11 => "RDRAM", 0x12 => "DDR",
+        0x0f => "SDRAM", 0x10 => "SGRAM", 0x11 => "RDRAM", 0x12 => "DDR",
         0x13 => "DDR2", 0x14 => "DDR2 FB-DIMM", 0x18 => "DDR3",
         0x1a => "DDR4", 0x1b => "LPDDR", 0x1c => "LPDDR2",
         0x1d => "LPDDR3", 0x1e => "LPDDR4", 0x22 => "DDR5",
@@ -643,7 +643,7 @@ mod tests {
         data[0x18] = 4;   // serial
         data[0x1a] = 5;   // part number
         data[0x20..0x22].copy_from_slice(&2933u16.to_le_bytes());
-        data.extend_from_slice(b"DIMM 0\\0BANK 0\\0Example Vendor\\0SERIAL123\\0PART-ABC\\0\\0");
+        data.extend_from_slice(b"DIMM 0\0BANK 0\0Example Vendor\0SERIAL123\0PART-ABC\0\0");
         data
     }
 
