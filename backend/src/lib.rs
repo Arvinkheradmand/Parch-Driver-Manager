@@ -708,6 +708,10 @@ fn verify_backup_integrity(directory:&Path)->Result<(),String>{
     Ok(())
 }
 fn validated_backup_path(root:&Path,candidate:&Path)->Result<PathBuf,String>{
+    let root_metadata=fs::symlink_metadata(root).map_err(|error|format!("Backup directory unavailable: {error}"))?;
+    if root_metadata.file_type().is_symlink()||!root_metadata.is_dir(){
+        return Err("Backup directory must be a real directory, not a symlink".into());
+    }
     let canonical_root=root.canonicalize().map_err(|error|format!("Backup directory unavailable: {error}"))?;
     let metadata=fs::symlink_metadata(candidate).map_err(|error|error.to_string())?;
     if metadata.file_type().is_symlink()||!metadata.is_dir()
