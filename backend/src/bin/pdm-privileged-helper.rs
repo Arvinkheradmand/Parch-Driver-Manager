@@ -135,7 +135,7 @@ fn main() -> ExitCode {
                 return ExitCode::FAILURE;
             }
             let action = if operation == "service-enable" { "enable" } else { "disable" };
-            let mut service_args = vec![action.to_owned(), "--now".to_owned(), rest[0].clone()];
+            let service_args = vec![action.to_owned(), "--now".to_owned(), rest[0].clone()];
             run("/usr/bin/systemctl", &service_args)
         }
         "module-load" | "module-unload" => {
