@@ -139,11 +139,22 @@ fn atomic_write(path: &Path, data: &[u8]) -> Result<(), String> {
 }
 
 fn metadata(spec: &Spec) -> String {
-    let cached_path = cache_path(spec);
-    let cached_data = read_valid(&cached_path, spec);
-    let system = if cached_data.is_none() { system_path(spec) } else { None };
-    let path = if cached_data.is_some() { cached_path.clone() } else { system.clone().unwrap_or(cached_path) };
-    let available = cached_data.is_some() || system.as_ref().and_then(|p| read_valid(p, spec)).is_some();
+    let current = cache_path(spec);
+    let previous = PathBuf::from(format!("{}.previous", current.display()));
+    let current_ok = read_valid(&current, spec).is_some()
+        && checksum_verified(&current, &cache_dir().join(format!("{}.sha256", spec.name)));
+    let previous_ok = read_valid(&previous, spec).is_some()
+        && checksum_verified(&previous, &PathBuf::from(format!("{}.sha256", previous.display())));
+    let system = system_path(spec).filter(|path| read_valid(path, spec).is_some());
+    let (path, available) = if current_ok {
+        (current, true)
+    } else if previous_ok {
+        (previous, true)
+    } else if let Some(path) = system {
+        (path, true)
+    } else {
+        (current, false)
+    };
     let size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
     let updated = fs::metadata(&path).ok().and_then(|m| m.modified().ok())
         .and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|t| t.as_secs()).unwrap_or(0);
