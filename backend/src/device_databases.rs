@@ -223,9 +223,17 @@ fn download(spec: &Spec) -> Result<usize, String> {
         "--output", output_path, spec.url,
     ]);
     if !output.status.success() {
-        let detail = String::from_utf8_lossy(&output.stderr).trim().to_owned();
-        let _ = fs::remove_file(&temporary);
-        return Err(if detail.is_empty() { format!("Download failed for {}", spec.name) } else { detail });
+        let curl_detail = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        let fallback = run("wget", &[
+            "--https-only", "--timeout=40", "--tries=1", "--quota=32m",
+            "--output-document", output_path, spec.url,
+        ]);
+        if !fallback.status.success() {
+            let _ = fs::remove_file(&temporary);
+            let wget_detail = String::from_utf8_lossy(&fallback.stderr).trim().to_owned();
+            let detail = [curl_detail, wget_detail].into_iter().filter(|value| !value.is_empty()).collect::<Vec<_>>().join("; ");
+            return Err(if detail.is_empty() { format!("Download failed for {}", spec.name) } else { detail });
+        }
     }
     let meta = fs::metadata(&temporary).map_err(|e| format!("Cannot inspect {}: {e}", spec.name))?;
     if meta.len() > MAX_BYTES { let _ = fs::remove_file(&temporary); return Err(format!("{} exceeds the size limit", spec.name)); }
