@@ -390,11 +390,46 @@ fn serial_devices() -> Vec<String> {
 
 fn printer_devices() -> Vec<String> {
     let root = host_path("/sys/class/printer");
-    entries(&root).into_iter().filter_map(|path| {
+    let mut result: Vec<String> = entries(&root).into_iter().filter_map(|path| {
         let name = path.file_name()?.to_string_lossy().into_owned();
         let driver = link_name(&path.join("device/driver"));
         Some(json_device(&format!("printer:{name}"), "Printer", "Printer", &name, &name, &driver, "", "", "/sys/class/printer"))
-    }).collect()
+    }).collect();
+
+    // CUPS also exposes configured network and driverless printers that do not
+    // necessarily appear under /sys/class/printer.
+    let printers = host_command("lpstat", &["-p"]);
+    if printers.status.success() {
+        let destinations = host_command("lpstat", &["-v"]);
+        let destination_text = String::from_utf8_lossy(&destinations.stdout);
+        for line in String::from_utf8_lossy(&printers.stdout).lines() {
+            let Some(rest) = line.strip_prefix("printer ") else { continue; };
+            let Some(name) = rest.split_whitespace().next() else { continue; };
+            if name.is_empty() || result.iter().any(|item| item.contains(&format!("cups:{name}"))) { continue; }
+            let uri = destination_text.lines().find(|entry| entry.starts_with(&format!("device for {name}:")))
+                .unwrap_or("");
+            let detail = if uri.is_empty() { line.to_owned() } else { format!("{line}; {uri}") };
+            result.push(json_device(&format!("cups:{name}"), "CUPS", "Printer", name, &detail, "", "", "", "lpstat"));
+        }
+    }
+    result
+}
+
+fn scanner_devices() -> Vec<String> {
+    let output = host_command("scanimage", &["-L"]);
+    if !output.status.success() { return Vec::new(); }
+    let mut result = Vec::new();
+    for line in String::from_utf8_lossy(&output.stdout).lines() {
+        let Some(rest) = line.trim().strip_prefix("device ") else { continue; };
+        let (identifier, description) = rest.split_once(" is ").unwrap_or((rest, rest));
+        let identifier = identifier.trim().trim_matches(|character| character == '\'' || character == '"');
+        if identifier.is_empty() { continue; }
+        let description = description.trim();
+        result.push(json_device(&format!("sane:{identifier}"), "SANE", "Scanner",
+            if description.is_empty() { identifier } else { description },
+            identifier, "", "", "", "scanimage -L"));
+    }
+    result
 }
 
 /// Build one inventory from kernel-exposed device information. PCI/USB devices
@@ -421,6 +456,7 @@ pub fn devices_json() -> Option<String> {
     extra.extend(drm_gpu_devices());
     extra.extend(display_devices());
     extra.extend(printer_devices());
+    extra.extend(scanner_devices());
     extra.extend(video_devices());
     extra.extend(sensor_devices());
     extra.extend(tpm_devices());
