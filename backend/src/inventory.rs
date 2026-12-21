@@ -668,7 +668,7 @@ mod tests {
         let mut extended = type17_fixture(0x7fff);
         extended[0x1c..0x20].copy_from_slice(&32768u32.to_le_bytes());
         let parsed = parse_smbios_type17(&extended).unwrap();
-        assert!(parsed.1.contains("32.0 GiB"));
+        assert!(parsed.1.contains("32 GiB"));
     }
 
     #[test]
