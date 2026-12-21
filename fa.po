@@ -815,3 +815,6 @@ msgstr "رادیوی بی‌سیم"
 
 msgid "WWAN Modem"
 msgstr "مودم WWAN"
+
+msgid "Serial"
+msgstr "سریال"
