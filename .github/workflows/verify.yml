@@ -75,17 +75,20 @@ jobs:
       - name: Launch application under Xvfb and D-Bus (X11)
         shell: bash
         run: |
-          set +e
-          timeout --signal=TERM --kill-after=3s 12s \
-            dbus-run-session -- xvfb-run -a env \
-            GTK_A11Y=none GDK_BACKEND=x11 \
-            ./build/parch-driver-manager
-          status=$?
-          set -e
-          if [ "$status" -ne 124 ]; then
-            echo "X11 startup smoke test exited unexpectedly with status $status"
-            exit 1
-          fi
+          set -euo pipefail
+          for desktop in GNOME KDE XFCE LXQt Cinnamon Hyprland; do
+            set +e
+            timeout --signal=TERM --kill-after=3s 10s \
+              dbus-run-session -- xvfb-run -a env \
+              GTK_A11Y=none GDK_BACKEND=x11 XDG_CURRENT_DESKTOP="$desktop" \
+              ./build/parch-driver-manager
+            status=$?
+            set -e
+            if [ "$status" -ne 124 ]; then
+              echo "X11 startup failed for XDG_CURRENT_DESKTOP=$desktop with status $status"
+              exit 1
+            fi
+          done
 
       - name: Launch application with a headless Wayland compositor
         shell: bash
@@ -111,14 +114,16 @@ jobs:
             sleep 0.2
           done
           test -S "$XDG_RUNTIME_DIR/wayland-test"
-          set +e
-          timeout --signal=TERM --kill-after=3s 12s \
-            dbus-run-session -- env GTK_A11Y=none GDK_BACKEND=wayland \
-            WAYLAND_DISPLAY=wayland-test ./build/parch-driver-manager
-          status=$?
-          set -e
-          if [ "$status" -ne 124 ]; then
-            echo "Wayland startup smoke test exited unexpectedly with status $status"
-            cat "$RUNNER_TEMP/weston.log"
-            exit 1
-          fi
+          for desktop in GNOME KDE XFCE LXQt Cinnamon Hyprland; do
+            set +e
+            timeout --signal=TERM --kill-after=3s 10s \
+              dbus-run-session -- env GTK_A11Y=none GDK_BACKEND=wayland \
+              XDG_CURRENT_DESKTOP="$desktop" WAYLAND_DISPLAY=wayland-test ./build/parch-driver-manager
+            status=$?
+            set -e
+            if [ "$status" -ne 124 ]; then
+              echo "Wayland startup failed for XDG_CURRENT_DESKTOP=$desktop with status $status"
+              cat "$RUNNER_TEMP/weston.log"
+              exit 1
+            fi
+          done
