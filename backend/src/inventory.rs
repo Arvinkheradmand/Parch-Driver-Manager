@@ -273,8 +273,10 @@ fn bus_devices(bus: &str, category: &str, root_path: &str) -> Vec<String> {
         let modalias = read(&path.join("modalias"));
         let vendor = read(&path.join("vendor"));
         let device = read(&path.join("device"));
+        let sdio_name = if bus == "SDIO" { device_databases::sdio_device_name(&vendor, &device).unwrap_or_default() } else { String::new() };
+        let label = if sdio_name.is_empty() { name.clone() } else { format!("{sdio_name} ({name})") };
         let detail = if modalias.is_empty() { name.clone() } else { modalias };
-        result.push(json_device(&format!("{bus}:{name}"), bus, category, &name, &detail, &driver, &vendor, &device, root_path));
+        result.push(json_device(&format!("{bus}:{name}"), bus, category, &label, &detail, &driver, &vendor, &device, root_path));
     }
     result
 }
