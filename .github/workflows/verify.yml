@@ -26,7 +26,7 @@ jobs:
           sudo apt-get install -y \
             cmake g++ cargo gettext pkg-config \
             libgtk-4-dev libadwaita-1-dev libjson-glib-dev \
-            desktop-file-utils appstream xvfb dbus-x11
+            desktop-file-utils appstream xvfb dbus-x11 weston
 
       - name: Run Rust unit tests
         run: cargo test --manifest-path backend/Cargo.toml --offline
@@ -54,7 +54,7 @@ jobs:
           test -f "$RUNNER_TEMP/stage/usr/share/locale/fa/LC_MESSAGES/parch-driver-manager.mo"
           test -f "$RUNNER_TEMP/stage/usr/share/icons/hicolor/scalable/apps/com.parchlinux.DriverManager.svg"
 
-      - name: Launch application under Xvfb and D-Bus
+      - name: Launch application under Xvfb and D-Bus (X11)
         shell: bash
         run: |
           set +e
@@ -65,6 +65,42 @@ jobs:
           status=$?
           set -e
           if [ "$status" -ne 124 ]; then
-            echo "Application startup smoke test exited unexpectedly with status $status"
+            echo "X11 startup smoke test exited unexpectedly with status $status"
+            exit 1
+          fi
+
+      - name: Launch application with a headless Wayland compositor
+        shell: bash
+        run: |
+          set -euo pipefail
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/wayland-runtime"
+          mkdir -p "$XDG_RUNTIME_DIR"
+          chmod 700 "$XDG_RUNTIME_DIR"
+          weston --backend=headless-backend.so --socket=wayland-test \
+            --idle-time=0 --log="$RUNNER_TEMP/weston.log" &
+          weston_pid=$!
+          cleanup() {
+            kill "$weston_pid" 2>/dev/null || true
+            wait "$weston_pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          for attempt in $(seq 1 50); do
+            if [ -S "$XDG_RUNTIME_DIR/wayland-test" ]; then break; fi
+            if ! kill -0 "$weston_pid" 2>/dev/null; then
+              cat "$RUNNER_TEMP/weston.log"
+              exit 1
+            fi
+            sleep 0.2
+          done
+          test -S "$XDG_RUNTIME_DIR/wayland-test"
+          set +e
+          timeout --signal=TERM --kill-after=3s 12s \
+            dbus-run-session -- env GTK_A11Y=none GDK_BACKEND=wayland \
+            WAYLAND_DISPLAY=wayland-test ./build/parch-driver-manager
+          status=$?
+          set -e
+          if [ "$status" -ne 124 ]; then
+            echo "Wayland startup smoke test exited unexpectedly with status $status"
+            cat "$RUNNER_TEMP/weston.log"
             exit 1
           fi
