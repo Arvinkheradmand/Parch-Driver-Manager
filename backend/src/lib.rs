@@ -213,8 +213,10 @@ fn system_json_from(raw:&str)->String {
     let dkms_output=command_text("dkms",&["status"]);
     let dkms_status=if dkms_output.is_empty(){"Unavailable or no DKMS modules registered".to_owned()}else{dkms_output.lines().take(6).collect::<Vec<_>>().join("; ")};
     let initramfs_tool=if host_command("mkinitcpio",&["-V"]).status.success(){"mkinitcpio"}else if host_command("dracut",&["--version"]).status.success(){"dracut"}else if host_command("booster",&["--version"]).status.success(){"booster"}else{"Not detected"};
-    format!("{{\"cpu\":{},\"memory\":{},\"hostname\":{},\"os\":{},\"kernel\":{},\"kernel_flavor\":{},\"session\":{},\"vendor\":{},\"model\":{},\"chassis\":{},\"secure_boot\":{},\"hybrid_graphics\":{},\"multi_gpu\":{},\"gpu_count\":{},\"nvidia_present\":{},\"prime_run_available\":{},\"kernel_headers\":{},\"dkms_status\":{},\"initramfs_tool\":{}}}",
-        quote(&cpu),quote(&mem),quote(&host),quote(&os),quote(&kernel),quote(kernel_flavor),quote(&session),quote(&vendor),quote(&model),quote(&chassis),quote(secure),hybrid,multi_gpu,gpu_count,nvidia_present,prime_run_available,quote(&kernel_headers),quote(&dkms_status),quote(initramfs_tool))
+    let fwupd_output=host_command("fwupdmgr",&["get-devices"]);
+    let fwupd_status=if fwupd_output.status.success(){let count=String::from_utf8_lossy(&fwupd_output.stdout).lines().filter(|line|line.trim_start().starts_with("Device ID:")).count();if count==0{"Installed; no supported devices reported".to_owned()}else{format!("Installed; {count} firmware device(s) reported")}}else if host_command("fwupdmgr",&["--version"]).status.success(){"Installed; device query unavailable".to_owned()}else{"Not installed".to_owned()};
+    format!("{{\"cpu\":{},\"memory\":{},\"hostname\":{},\"os\":{},\"kernel\":{},\"kernel_flavor\":{},\"session\":{},\"vendor\":{},\"model\":{},\"chassis\":{},\"secure_boot\":{},\"hybrid_graphics\":{},\"multi_gpu\":{},\"gpu_count\":{},\"nvidia_present\":{},\"prime_run_available\":{},\"kernel_headers\":{},\"dkms_status\":{},\"initramfs_tool\":{},\"fwupd_status\":{}}}",
+        quote(&cpu),quote(&mem),quote(&host),quote(&os),quote(&kernel),quote(kernel_flavor),quote(&session),quote(&vendor),quote(&model),quote(&chassis),quote(secure),hybrid,multi_gpu,gpu_count,nvidia_present,prime_run_available,quote(&kernel_headers),quote(&dkms_status),quote(initramfs_tool),quote(&fwupd_status))
 }
 fn hardware_json()->String{hardware_json_from(&get_lspci())}
 fn gpu_json()->String{gpu_json_from(&get_lspci())}
