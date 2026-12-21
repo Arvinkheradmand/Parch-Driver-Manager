@@ -549,3 +549,9 @@ msgstr "رندر آفلود کارت گرافیک"
 
 msgid "Mesa DRI_PRIME support can select a secondary GPU per application"
 msgstr "قابلیت DRI_PRIME در Mesa می‌تواند برای هر برنامه کارت گرافیک دوم را انتخاب کند"
+
+msgid "NVIDIA Legacy Proprietary (manual)"
+msgstr "درایور اختصاصی قدیمی NVIDIA (انتخاب دستی)"
+
+msgid "Pre-Turing GPUs need a model-specific legacy branch; automatic package selection and installation are disabled"
+msgstr "کارت‌های قدیمی‌تر از Turing به شاخهٔ درایور متناسب با مدل دقیق نیاز دارند؛ انتخاب و نصب خودکار بسته غیرفعال است."
