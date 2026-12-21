@@ -933,6 +933,30 @@ mod tests {
         assert!(plan.contains("packages\":[]"));
     }
 
+    #[test]
+    fn backup_path_validation_rejects_symlinks_nested_paths_and_unmanaged_names() {
+        use std::os::unix::fs::symlink;
+        let nonce=SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+        let root=std::env::temp_dir().join(format!("pdm-backup-validation-{}-{nonce}",std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let valid=root.join(format!("{BACKUP_PREFIX}valid"));
+        fs::create_dir(&valid).unwrap();
+        assert_eq!(validated_backup_path(&root,&valid).unwrap(),valid.canonicalize().unwrap());
+
+        let unmanaged=root.join("ordinary-folder");
+        fs::create_dir(&unmanaged).unwrap();
+        assert!(validated_backup_path(&root,&unmanaged).is_err());
+
+        let nested=valid.join(format!("{BACKUP_PREFIX}nested"));
+        fs::create_dir(&nested).unwrap();
+        assert!(validated_backup_path(&root,&nested).is_err());
+
+        let linked=root.join(format!("{BACKUP_PREFIX}symlink"));
+        symlink(&valid,&linked).unwrap();
+        assert!(validated_backup_path(&root,&linked).is_err());
+        fs::remove_dir_all(&root).unwrap();
+    }
+
 }
 
 #[no_mangle] pub extern "C" fn pdm_device_database_status_json()->*mut c_char{c_string(device_databases::status_json())}
