@@ -151,7 +151,7 @@ void profile_page(const char* category,const char* title,const char* description
         GtkWidget* list=gtk_list_box_new();
         gtk_list_box_set_selection_mode(GTK_LIST_BOX(list),GTK_SELECTION_NONE);
         gtk_widget_add_css_class(list,"boxed-list");
-        adw_preferences_group_add(ADW_PREFERENCES_GROUP(group),list);
+
         for(const auto& profile:state.profiles){
             if(profile.category!=category)continue;
             GtkWidget* row=adw_action_row_new();
@@ -191,6 +191,7 @@ void profile_page(const char* category,const char* title,const char* description
             gtk_list_box_append(GTK_LIST_BOX(list),row);
         }
         gtk_box_append(GTK_BOX(box),group);
+        gtk_box_append(GTK_BOX(box),list);
     }
     gtk_stack_add_named(state.stack,scroll,title);
 }
@@ -265,8 +266,8 @@ void backup_page(){
     gtk_widget_add_css_class(del,"destructive-action");
     g_signal_connect(del,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){if(state.selected_backup.empty()){toast(_("Select a backup first"));return;}confirm_backup("delete",state.selected_backup);}),nullptr);
     gtk_flow_box_insert(GTK_FLOW_BOX(actions),del,-1);
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(operations),actions);
     gtk_box_append(GTK_BOX(box),operations);
+    gtk_box_append(GTK_BOX(box),actions);
     GtkWidget* group=adw_preferences_group_new();
     adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(group),_("Existing Backups"));
     adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(group),_("Select a snapshot to restore or delete it."));
@@ -274,8 +275,8 @@ void backup_page(){
     gtk_list_box_set_selection_mode(state.backup_list,GTK_SELECTION_SINGLE);
     gtk_widget_add_css_class(GTK_WIDGET(state.backup_list),"boxed-list");
     g_signal_connect(state.backup_list,"row-selected",G_CALLBACK(+[](GtkListBox*,GtkListBoxRow* row,gpointer){state.selected_backup.clear();if(row){GtkWidget* child=gtk_list_box_row_get_child(row);const char* path=static_cast<const char*>(g_object_get_data(G_OBJECT(child),"backup-path"));if(path)state.selected_backup=path;}}),nullptr);
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(group),GTK_WIDGET(state.backup_list));
     gtk_box_append(GTK_BOX(box),group);
+    gtk_box_append(GTK_BOX(box),GTK_WIDGET(state.backup_list));
     gtk_stack_add_named(state.stack,scroll,"Backup");
     refresh_backups();
 }
