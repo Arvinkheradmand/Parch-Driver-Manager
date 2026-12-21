@@ -138,6 +138,33 @@ pub fn pnp_vendor_name(id: &str) -> Option<String> {
     })
 }
 
+
+pub fn sdio_device_name(vendor_id: &str, device_id: &str) -> Option<String> {
+    let vendor = vendor_id.trim().trim_start_matches("0x").to_ascii_lowercase();
+    let device = device_id.trim().trim_start_matches("0x").to_ascii_lowercase();
+    if vendor.len() != 4 || device.len() != 4
+        || !vendor.bytes().all(|b| b.is_ascii_hexdigit())
+        || !device.bytes().all(|b| b.is_ascii_hexdigit()) { return None; }
+    let spec = SPECS.iter().find(|item| item.kind == "sdio")?;
+    let data = cached(spec)?;
+    let mut current_vendor = String::new();
+    for line in data.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') { continue; }
+        let mut fields = trimmed.split_whitespace();
+        let id = fields.next().unwrap_or("").to_ascii_lowercase();
+        let name = fields.collect::<Vec<_>>().join(" ");
+        if id.len() != 4 || !id.bytes().all(|b| b.is_ascii_hexdigit()) || name.is_empty() { continue; }
+        if line.starts_with('\t') {
+            if current_vendor == vendor && id == device { return Some(name); }
+        } else {
+            current_vendor = id;
+            if current_vendor == vendor { return Some(name); }
+        }
+    }
+    None
+}
+
 pub fn oui_vendor_name(mac: &str) -> Option<String> {
     let prefix = mac.split(':').take(3).collect::<Vec<_>>().join("").to_ascii_uppercase();
     if prefix.len() != 6 || !prefix.bytes().all(|b| b.is_ascii_hexdigit()) { return None; }
