@@ -10,6 +10,7 @@ use std::{
 };
 
 mod database;
+mod device_databases;
 mod hardware;
 mod inventory;
 
@@ -776,3 +777,6 @@ mod tests {
     }
 
 }
+
+#[no_mangle] pub extern "C" fn pdm_device_database_status_json()->*mut c_char{c_string(device_databases::status_json())}
+#[no_mangle] pub extern "C" fn pdm_device_database_refresh_json(force:u8)->*mut c_char{c_string(device_databases::refresh_json(force!=0))}
