@@ -564,3 +564,15 @@ msgstr "تمام دستگاه‌های شناسایی‌شدهٔ PCI و USB، ح
 
 msgid "Driver: "
 msgstr "درایور: "
+
+msgid "Hardware ID databases"
+msgstr "پایگاه‌های شناسهٔ سخت‌افزار"
+
+msgid "Checking hardware ID databases..."
+msgstr "در حال بررسی پایگاه‌های شناسهٔ سخت‌افزار..."
+
+msgid "Not cached"
+msgstr "ذخیره نشده"
+
+msgid "Unknown"
+msgstr "نامشخص"
