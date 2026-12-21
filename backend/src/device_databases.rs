@@ -183,15 +183,16 @@ pub fn oui_vendor_name(mac: &str) -> Option<String> {
     let prefix = mac.split(':').take(3).collect::<Vec<_>>().join("").to_ascii_uppercase();
     if prefix.len() != 6 || !prefix.bytes().all(|b| b.is_ascii_hexdigit()) { return None; }
     let oui_spec = SPECS.iter().find(|item| item.kind == "oui")?;
-    let oui_data = cached(oui_spec)?;
-    if let Some(name) = oui_data.lines().find_map(|line| {
-        let (assignment, name) = line.split_once("(hex)")?;
-        let normalized = assignment.chars().filter(|c| c.is_ascii_hexdigit()).collect::<String>().to_ascii_uppercase();
-        if normalized.ends_with(&prefix) {
-            let value = name.trim();
-            if value.is_empty() { None } else { Some(value.to_owned()) }
-        } else { None }
-    }) { return Some(name); }
+    if let Some(oui_data) = cached(oui_spec) {
+        if let Some(name) = oui_data.lines().find_map(|line| {
+            let (assignment, name) = line.split_once("(hex)")?;
+            let normalized = assignment.chars().filter(|c| c.is_ascii_hexdigit()).collect::<String>().to_ascii_uppercase();
+            if normalized.ends_with(&prefix) {
+                let value = name.trim();
+                if value.is_empty() { None } else { Some(value.to_owned()) }
+            } else { None }
+        }) { return Some(name); }
+    }
     let iab_spec = SPECS.iter().find(|item| item.kind == "iab")?;
     let iab_data = cached(iab_spec)?;
     iab_data.lines().find_map(|line| {
