@@ -219,7 +219,7 @@ fn profiles_json(category:&str)->String {
                 };
                 Path::new(&path).is_dir()
             };
-            let can_toggle_module=module_toggle_safe(p.module);
+            let can_toggle_module=module_toggle_safe(p.module)||module_disabled;
             let installable=!p.name.starts_with("NVIDIA Generation") && p.packages.iter().all(|pkg|installed.contains(*pkg)||available.contains(*pkg));
             let service_active=if p.category=="Bluetooth"{bluetooth_service_active}else if p.packages.contains(&"networkmanager"){network_manager_active}else{true};
             format!("{{\"id\":{},\"category\":{},\"name\":{},\"description\":{},\"module\":{},\"packages\":[{}],\"installed\":{},\"fully_installed\":{},\"installable\":{},\"service_active\":{},\"module_disabled\":{},\"module_loaded\":{},\"module_toggle_safe\":{}}}",
@@ -341,12 +341,17 @@ fn operate(action:&str,id:usize)->String {
     if action=="enable"||action=="disable"{
         if p.category=="GPU"{return result(false,"GPU kernel modules cannot be toggled from a running desktop session")};
         if p.module.is_empty(){return result(false,"This profile has no kernel module")};
-        if !module_toggle_safe(p.module){return result(false,"This is a shared or graphics-critical kernel module. Disabling it globally could disconnect hardware or break the desktop session; the operation was blocked")};
+        if action=="disable"&&!module_toggle_safe(p.module){return result(false,"This is a shared or graphics-critical kernel module. Disabling it globally could disconnect hardware or break the desktop session; the operation was blocked")};
+        if !PROFILES.iter().any(|profile|profile.module==p.module){return result(false,"This module is not managed by a known driver profile")};
         if !p.module.chars().all(|c|c.is_ascii_alphanumeric()||c=='_'||c=='-'){return result(false,"Invalid module name")};
         let path="/etc/modprobe.d/parch-dm-blacklist.conf";
         let old_output=host_command("cat",&[path]);
         if !old_output.status.success() && host_command("test",&["-e",path]).status.success(){return result(false,"Unable to read existing module blacklist; refusing to overwrite it")}
-        let old=output_text(&old_output);
+        let old_raw=output_text(&old_output);
+        let old=old_raw.lines().filter(|entry|{
+            let line=entry.trim();
+            line.is_empty()||line.starts_with('#')||line=="blacklist wl"||line=="blacklist 8821ce"
+        }).collect::<Vec<_>>().join("\n");
         let line=format!("blacklist {}",p.module);
         let next=if action=="disable" {
             if old.lines().any(|x|x.trim()==line){old.clone()}
