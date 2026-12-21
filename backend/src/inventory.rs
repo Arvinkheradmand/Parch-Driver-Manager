@@ -307,42 +307,11 @@ fn network_interfaces() -> Vec<String> {
         let address = read(&path.join("address"));
         let state = read(&path.join("operstate"));
         let kind = read(&path.join("type"));
-        let carrier = read(&path.join("carrier"));
-        let speed = read(&path.join("speed"));
-        let duplex = read(&path.join("duplex"));
-        let mtu = read(&path.join("mtu"));
-        let wireless = path.join("wireless").is_dir() || path.join("phy80211").exists();
         let oui = device_databases::oui_vendor_name(&address).unwrap_or_default();
-        let model = format!("interface {}; state {}; type {}; address {}; vendor {}; carrier {}; speed {} Mbps; duplex {}; MTU {}; wireless {}",
-            ifname, state, kind, address, oui, carrier, speed, duplex, mtu, wireless);
+        let model = format!("interface {}; state {}; type {}; address {}; vendor {}", ifname, state, kind, address, oui);
         result.push(json_device(&format!("net:{ifname}"), "Network", "Network Interface", &ifname, &model, &driver, "", "", "/sys/class/net"));
     }
     result
-}
-
-fn storage_capacity(sectors: &str) -> String {
-    sectors.parse::<u64>().ok()
-        .map(|count| format!("{:.1} GiB", count as f64 * 512.0 / 1024.0 / 1024.0 / 1024.0))
-        .unwrap_or_else(|| "unknown capacity".to_owned())
-}
-
-fn hwmon_display_value(channel: &str, raw: &str) -> String {
-    let Some(value) = raw.parse::<i64>().ok() else { return raw.to_owned(); };
-    if channel.starts_with("temp") {
-        format!("{:.1} °C", value as f64 / 1000.0)
-    } else if channel.starts_with("fan") {
-        format!("{value} RPM")
-    } else if channel.starts_with("in") {
-        format!("{:.3} V", value as f64 / 1000.0)
-    } else if channel.starts_with("power") {
-        format!("{:.3} W", value as f64 / 1_000_000.0)
-    } else if channel.starts_with("curr") {
-        format!("{:.3} A", value as f64 / 1_000_000.0)
-    } else if channel.starts_with("energy") {
-        format!("{:.3} Wh", value as f64 / 1_000_000.0)
-    } else {
-        raw.to_owned()
-    }
 }
 
 fn storage_devices() -> Vec<String> {
@@ -353,17 +322,9 @@ fn storage_devices() -> Vec<String> {
         if name.starts_with("loop") || name.starts_with("ram") || name.starts_with("zram") || name.starts_with("dm-") { continue; }
         let model = read(&path.join("device/model"));
         let vendor = read(&path.join("device/vendor"));
-        let revision = read(&path.join("device/rev"));
         let driver = link_name(&path.join("device/driver"));
         let sectors = read(&path.join("size"));
-        let capacity = storage_capacity(&sectors);
-        let logical_sector = read(&path.join("queue/logical_block_size"));
-        let rotational = read(&path.join("queue/rotational"));
-        let removable = read(&path.join("removable"));
-        let media = if rotational == "1" { "rotational" } else if rotational == "0" { "non-rotational" } else { "media type unknown" };
-        let removable_label = if removable == "1" { "removable" } else if removable == "0" { "fixed" } else { "removability unknown" };
-        let detail = format!("{} {}; revision {}; {}; {}; {}; logical sector {} bytes; {} sectors",
-            vendor, model, revision, capacity, media, removable_label, logical_sector, sectors).trim().to_owned();
+        let detail = format!("{} {}; sectors {}", vendor, model, sectors).trim().to_owned();
         result.push(json_device(&format!("block:{name}"), "Block", "Storage", &name, &detail, &driver, "", "", "/sys/block"));
     }
     result
@@ -511,160 +472,7 @@ fn sensor_devices() -> Vec<String> {
         let label = read(&path.join("name"));
         if label.is_empty() { continue; }
         let driver = link_name(&path.join("device/driver"));
-        let mut channels = Vec::new();
-        for channel in entries(&path) {
-            let Some(file) = channel.file_name().map(|v| v.to_string_lossy().into_owned()) else { continue; };
-            if !file.ends_with("_input") { continue; }
-            let value = read(&channel);
-            if value.is_empty() { continue; }
-            let channel_name = file.trim_end_matches("_input");
-            let label_file = path.join(format!("{channel_name}_label"));
-            let channel_label = read(&label_file);
-            let display = if channel_label.is_empty() { channel_name.to_owned() } else { channel_label };
-            channels.push(format!("{display}: {}", hwmon_display_value(channel_name, &value)));
-        }
-        let detail = if channels.is_empty() { name.clone() } else { format!("{}; {}", name, channels.join("; ")) };
-        result.push(json_device(&format!("sensor:{name}"), "hwmon", "Sensors", &label, &detail, &driver, "", "", "/sys/class/hwmon"));
-    }
-    result
-}
-
-fn power_supply_devices() -> Vec<String> {
-    let root = host_path("/sys/class/power_supply");
-    let mut result = Vec::new();
-    for path in entries(&root) {
-        let Some(name) = path.file_name().map(|v| v.to_string_lossy().into_owned()) else { continue; };
-        let kind = read(&path.join("type"));
-        let manufacturer = read(&path.join("manufacturer"));
-        let model = read(&path.join("model_name"));
-        let status = read(&path.join("status"));
-        let health = read(&path.join("health"));
-        let capacity = read(&path.join("capacity"));
-        let technology = read(&path.join("technology"));
-        let voltage = read(&path.join("voltage_now"));
-        let online = read(&path.join("online"));
-        let energy_now = read(&path.join("energy_now"));
-        let energy_full = read(&path.join("energy_full"));
-        let charge_now = read(&path.join("charge_now"));
-        let charge_full = read(&path.join("charge_full"));
-        let current_now = read(&path.join("current_now"));
-        let cycle_count = read(&path.join("cycle_count"));
-        let driver = link_name(&path.join("device/driver"));
-        let mut details = vec![kind, format!("{} {}", manufacturer, model).trim().to_owned()];
-        for (label, value) in [("status", status), ("health", health), ("capacity %", capacity),
-            ("technology", technology), ("voltage µV", voltage), ("online", online),
-            ("energy now µWh", energy_now), ("energy full µWh", energy_full),
-            ("charge now µAh", charge_now), ("charge full µAh", charge_full),
-            ("current µA", current_now), ("cycle count", cycle_count)] {
-            if !value.is_empty() { details.push(format!("{label}: {value}")); }
-        }
-        let detail = details.into_iter().filter(|value| !value.is_empty()).collect::<Vec<_>>().join("; ");
-        result.push(json_device(&format!("power:{name}"), "Power Supply", "Power / Battery", &name, &detail, &driver, "", "", "/sys/class/power_supply"));
-    }
-    result
-}
-
-fn thermal_devices() -> Vec<String> {
-    let root = host_path("/sys/class/thermal");
-    let mut result = Vec::new();
-    for path in entries(&root) {
-        let Some(name) = path.file_name().map(|v| v.to_string_lossy().into_owned()) else { continue; };
-        if name.starts_with("thermal_zone") {
-            let kind = read(&path.join("type"));
-            let raw_temp = read(&path.join("temp"));
-            let temperature = raw_temp.parse::<i64>().ok().map(|value| format!("{:.1} °C", value as f64 / 1000.0)).unwrap_or_else(|| raw_temp.clone());
-            let detail = format!("{}; temperature {}", kind, temperature);
-            let driver = link_name(&path.join("device/driver"));
-            result.push(json_device(&format!("thermal:{name}"), "Thermal", "Thermal Sensor", &name, &detail, &driver, "", "", "/sys/class/thermal"));
-        } else if name.starts_with("cooling_device") {
-            let kind = read(&path.join("type"));
-            let current = read(&path.join("cur_state"));
-            let maximum = read(&path.join("max_state"));
-            let detail = format!("{}; state {}/{}", kind, current, maximum);
-            let driver = link_name(&path.join("device/driver"));
-            result.push(json_device(&format!("cooling:{name}"), "Thermal", "Cooling Device", &name, &detail, &driver, "", "", "/sys/class/thermal"));
-        }
-    }
-    result
-}
-
-fn nvme_controller_devices() -> Vec<String> {
-    let root = host_path("/sys/class/nvme");
-    let mut result = Vec::new();
-    for path in entries(&root) {
-        let Some(name) = path.file_name().map(|v| v.to_string_lossy().into_owned()) else { continue; };
-        if !name.starts_with("nvme") { continue; }
-        let model = read(&path.join("model"));
-        let firmware = read(&path.join("firmware_rev"));
-        let transport = read(&path.join("transport"));
-        let state = read(&path.join("state"));
-        let address = read(&path.join("address"));
-        let detail = format!("{}; firmware {}; transport {}; state {}; address {}", model, firmware, transport, state, address);
-        let driver = link_name(&path.join("device/driver"));
-        result.push(json_device(&format!("nvme:{name}"), "NVMe", "Storage Controller", &name, &detail, &driver, "", "", "/sys/class/nvme"));
-    }
-    result
-}
-
-fn mtd_devices() -> Vec<String> {
-    let root = host_path("/sys/class/mtd");
-    let mut result = Vec::new();
-    for path in entries(&root) {
-        let Some(name) = path.file_name().map(|v| v.to_string_lossy().into_owned()) else { continue; };
-        if !name.starts_with("mtd") { continue; }
-        let label = read(&path.join("name"));
-        let kind = read(&path.join("type"));
-        let size = read(&path.join("size"));
-        let erase = read(&path.join("erasesize"));
-        let driver = link_name(&path.join("device/driver"));
-        let detail = format!("{}; {}; size {} bytes; erase block {} bytes", kind, label, size, erase);
-        result.push(json_device(&format!("mtd:{name}"), "MTD", "Flash Storage", &name, &detail, &driver, "", "", "/sys/class/mtd"));
-    }
-    result
-}
-
-fn watchdog_devices() -> Vec<String> {
-    let root = host_path("/sys/class/watchdog");
-    let mut result = Vec::new();
-    for path in entries(&root) {
-        let Some(name) = path.file_name().map(|v| v.to_string_lossy().into_owned()) else { continue; };
-        let identity = read(&path.join("identity"));
-        let timeout = read(&path.join("timeout"));
-        let nowayout = read(&path.join("nowayout"));
-        let state = read(&path.join("state"));
-        let driver = link_name(&path.join("device/driver"));
-        let detail = format!("{}; timeout {} s; nowayout {}; state {}", identity, timeout, nowayout, state);
-        result.push(json_device(&format!("watchdog:{name}"), "Watchdog", "System Controller", &name, &detail, &driver, "", "", "/sys/class/watchdog"));
-    }
-    result
-}
-
-fn led_devices() -> Vec<String> {
-    let root = host_path("/sys/class/leds");
-    let mut result = Vec::new();
-    for path in entries(&root) {
-        let Some(name) = path.file_name().map(|v| v.to_string_lossy().into_owned()) else { continue; };
-        let brightness = read(&path.join("brightness"));
-        let maximum = read(&path.join("max_brightness"));
-        let trigger = read(&path.join("trigger"));
-        let driver = link_name(&path.join("device/driver"));
-        let detail = format!("brightness {}/{}; trigger {}", brightness, maximum, trigger);
-        result.push(json_device(&format!("led:{name}"), "LED", "System Indicator", &name, &detail, &driver, "", "", "/sys/class/leds"));
-    }
-    result
-}
-
-fn gpio_devices() -> Vec<String> {
-    let root = host_path("/sys/bus/gpio/devices");
-    let mut result = Vec::new();
-    for path in entries(&root) {
-        let Some(name) = path.file_name().map(|v| v.to_string_lossy().into_owned()) else { continue; };
-        let label = read(&path.join("label"));
-        let base = read(&path.join("base"));
-        let count = read(&path.join("ngpio"));
-        let driver = link_name(&path.join("device/driver"));
-        let detail = format!("{}; base {}; GPIO lines {}", label, base, count);
-        result.push(json_device(&format!("gpio:{name}"), "GPIO", "GPIO Controller", &name, &detail, &driver, "", "", "/sys/bus/gpio/devices"));
+        result.push(json_device(&format!("sensor:{name}"), "hwmon", "Sensors", &label, &name, &driver, "", "", "/sys/class/hwmon"));
     }
     result
 }
@@ -785,21 +593,12 @@ pub fn devices_json() -> Option<String> {
     extra.extend(scanner_devices());
     extra.extend(video_devices());
     extra.extend(sensor_devices());
-    extra.extend(power_supply_devices());
-    extra.extend(thermal_devices());
-    extra.extend(nvme_controller_devices());
-    extra.extend(mtd_devices());
-    extra.extend(watchdog_devices());
-    extra.extend(led_devices());
-    extra.extend(gpio_devices());
     extra.extend(tpm_devices());
     extra.extend(serial_devices());
     extra.extend(acpi_devices());
     extra.extend(bus_devices("Platform", "Controller", "/sys/bus/platform/devices"));
     extra.extend(bus_devices("HID", "Input Device", "/sys/bus/hid/devices"));
     extra.extend(bus_devices("I2C", "Controller", "/sys/bus/i2c/devices"));
-    extra.extend(bus_devices("IIO", "Sensor / Measurement Device", "/sys/bus/iio/devices"));
-    extra.extend(bus_devices("I3C", "Controller", "/sys/bus/i3c/devices"));
     extra.extend(bus_devices("SPI", "Controller", "/sys/bus/spi/devices"));
     extra.extend(bus_devices("Thunderbolt", "Controller", "/sys/bus/thunderbolt/devices"));
     extra.extend(bus_devices("SDIO", "Network", "/sys/bus/sdio/devices"));
@@ -824,23 +623,6 @@ pub fn devices_json() -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn storage_capacity_uses_linux_512_byte_sector_units() {
-        assert_eq!(storage_capacity("2097152"), "1.0 GiB");
-        assert_eq!(storage_capacity("0"), "0.0 GiB");
-        assert_eq!(storage_capacity("not-a-number"), "unknown capacity");
-    }
-
-    #[test]
-    fn hwmon_channels_are_displayed_with_sensor_units() {
-        assert_eq!(hwmon_display_value("temp1", "42500"), "42.5 °C");
-        assert_eq!(hwmon_display_value("fan1", "1800"), "1800 RPM");
-        assert_eq!(hwmon_display_value("in0", "1200"), "1.200 V");
-        assert_eq!(hwmon_display_value("power1", "2500000"), "2.500 W");
-        assert_eq!(hwmon_display_value("curr1", "500000"), "0.500 A");
-        assert_eq!(hwmon_display_value("unknown", "raw"), "raw");
-    }
 
     #[test]
     fn edid_manufacturer_decoding_is_bounded() {
