@@ -160,7 +160,7 @@ fn nvidia_generation(raw:&str)->&'static str {
         let lower=line.to_ascii_lowercase();
         if !(lower.contains("vga compatible controller") || lower.contains("3d controller") || lower.contains("display controller")) || !(lower.contains("nvidia") || lower.contains("[10de:")) { continue; }
         let model=lower.split_once(": ").map(|part|part.1).unwrap_or(&lower);
-        if ["rtx 20","rtx 30","rtx 40","rtx 50","gtx 16","quadro rtx","rtx a","rtx pro","titan rtx","a100","a30","a40","l4","l40","h100","h200","b100","b200","blackwell"].iter().any(|token|model.contains(token)) {
+        if ["rtx 20","rtx 30","rtx 40","rtx 50","gtx 16","quadro rtx","quadro t","rtx a","rtx pro","rtx 6000","rtx 5000","rtx 4000","rtx 3000","tesla t4","titan rtx","a100","a30","a40","l4","l40","h100","h200","b100","b200","blackwell"].iter().any(|token|model.contains(token)) {
             return "modern";
         }
         if ["gtx 10","gtx 9","gtx 8","gtx 7","gtx 6","gtx 5","gtx 4","gtx 3","gtx 2","quadro m","quadro k","quadro p","tesla m","tesla k","tesla p","nvs","geforce 9","geforce 8","geforce 7","geforce 6","geforce 5","geforce 4"].iter().any(|token|model.contains(token)) {
