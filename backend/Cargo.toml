@@ -14,3 +14,7 @@ lto = "fat"
 codegen-units = 1
 panic = "abort"
 strip = true
+
+[[bin]]
+name = "pdm-privileged-helper"
+path = "src/bin/pdm-privileged-helper.rs"
