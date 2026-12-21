@@ -154,8 +154,8 @@ void refresh_hardware_databases(bool force){
     state.database_busy=true;
     std::thread([force](){
         char* raw=pdm_database_refresh_json(force?1:0);
-        struct DbResult{char* raw;};
-        auto* result=new DbResult{raw};
+        struct DbResult{char* raw;bool force;};
+        auto* result=new DbResult{raw,force};
         g_idle_add_full(G_PRIORITY_DEFAULT,+[](gpointer data)->gboolean{
             auto* result=static_cast<DbResult*>(data);
             state.database_busy=false;
@@ -181,7 +181,7 @@ void refresh_hardware_databases(bool force){
             state.database_summary=std::string("PCI: ")+database_info(pci)+" • USB: "+database_info(usb);
             log_line(std::string(ok?"✓ ":"✗ ")+message);
             if(!ok)toast(std::string(_("Database update failed: "))+message);
-            else if(updated||force)toast(message);
+            else if(updated||result->force)toast(message);
             refresh_all();
             json_node_unref(node);
             delete result;
@@ -428,7 +428,7 @@ void info_page(JsonObject* root){
                 const std::string device_id=member(device,"device_id","");
                 if(!vendor_id.empty()&&!device_id.empty())subtitle+=" "+vendor_id+":"+device_id;
                 subtitle+=" • "+std::string(_("Driver: "))+driver;
-                if(member(device,"module_loaded","false")=="true")subtitle+=" • "+_("Kernel module loaded");
+                if(member(device,"module_loaded","false")=="true")subtitle+=std::string(" • ")+_("Kernel module loaded");
                 add_status_row(inventory,member(device,"name"),subtitle,member(device,"driver_bound","false")=="true");
             }
             gtk_box_append(GTK_BOX(box),inventory);
