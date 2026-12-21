@@ -250,7 +250,7 @@ fn usb_devices(db: &IdDatabase, bluetooth_active: bool, rfkill_status: &str) -> 
             }
 
             interface_json.push(format!(
-                "{{\"name\":{},\"class\":{},\"subclass\":{},\"protocol\":{},\"modalias\":{},\"driver\":{}}}",
+                "{{\"name\":{},\"class\":{},\"subclass\":{},\"protocol\":{},\"modalias\":{},\"driver\":{},\"module_loaded\":{}}}",
                 quote(&interface), quote(&class), quote(&subclass), quote(&protocol),
                 quote(&interface_modalias),
                 if driver.is_empty() { "null".to_owned() } else { quote(&driver) }, module_loaded(&driver)
