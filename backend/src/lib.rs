@@ -382,7 +382,7 @@ fn helper_operation(args:&[&str],input:Option<&str>)->Result<Vec<String>,String>
         "/usr/bin/systemctl" => {
             if input.is_some()||args.len()!=4||args[2]!="--now"{return Err("Unsupported service-manager request".into())}
             let operation=match args[1]{"enable"=>"service-enable","disable"=>"service-disable",_=>return Err("Unsupported service action".into())};
-            if !matches!(args[3],"bluetooth.service"|"NetworkManager.service"){return Err("Unsupported system service".into())}
+            if !matches!(args[3],"bluetooth.service"|"NetworkManager.service"|"cups.service"){return Err("Unsupported system service".into())}
             Ok(vec![operation.to_owned(),args[3].to_owned()])
         }
         "/usr/bin/modprobe" => {
@@ -522,6 +522,9 @@ fn operate(action:&str,id:usize)->String {
         if p.category=="Network" && p.packages.contains(&"networkmanager") && action=="install" {
             if let Err(e)=privileged(&["/usr/bin/systemctl","enable","--now","NetworkManager.service"],None){return result(false,&format!("Packages installed, but NetworkManager service could not be enabled: {e}"))}
         }
+        if p.category=="Printer" && p.packages.contains(&"cups") && action=="install" {
+            if let Err(e)=privileged(&["/usr/bin/systemctl","enable","--now","cups.service"],None){return result(false,&format!("Printer packages installed, but CUPS could not be enabled: {e}"))}
+        }
         if action=="remove" {
             let after=installed_packages();
             if p.category=="Bluetooth" && !after.contains("bluez") {
@@ -529,6 +532,9 @@ fn operate(action:&str,id:usize)->String {
             }
             if p.category=="Network" && p.packages.contains(&"networkmanager") && !after.contains("networkmanager") {
                 if let Err(e)=privileged(&["/usr/bin/systemctl","disable","--now","NetworkManager.service"],None){return result(false,&format!("Packages were removed, but NetworkManager service could not be stopped: {e}"))}
+            }
+            if p.category=="Printer" && p.packages.contains(&"cups") && !after.contains("cups") {
+                if let Err(e)=privileged(&["/usr/bin/systemctl","disable","--now","cups.service"],None){return result(false,&format!("Printer packages were removed, but CUPS could not be stopped: {e}"))}
             }
         }
         return if action=="install" {result(true,"Driver profile installed")} else if shared_retained>0 {result(true,&format!("Driver profile packages removed; {shared_retained} shared package(s) retained for other installed profiles"))} else {result(true,"Driver profile removed")};
@@ -804,6 +810,8 @@ mod tests {
         assert!(helper_operation(&["/usr/bin/pacman","-S","mesa"],None).is_ok());
         assert!(helper_operation(&["/usr/bin/pacman","-S","bash"],None).is_err());
         assert!(helper_operation(&["/usr/bin/pacman","-R","curl"],None).is_err());
+        assert!(helper_operation(&["/usr/bin/systemctl","enable","--now","cups.service"],None).is_ok());
+        assert!(helper_operation(&["/usr/bin/systemctl","enable","--now","ssh.service"],None).is_err());
     }
 
     #[test]
