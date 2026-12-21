@@ -22,6 +22,9 @@ const PROFILES: &[Profile] = &[
     Profile{name:"NVIDIA Open Kernel Modules",description:"Turing and newer GPUs: open kernel modules with DKMS for supported kernels",category:"GPU",packages:&["nvidia-open-dkms","nvidia-utils","nvidia-settings","nvidia-prime"],module:"nvidia"},
     Profile{name:"NVIDIA Legacy Proprietary (manual)",description:"Pre-Turing GPUs need a model-specific legacy branch; automatic package selection and installation are disabled",category:"GPU",packages:&["nvidia-580xx-dkms"],module:"nvidia"},
     Profile{name:"NVIDIA Generation Unknown",description:"GPU generation could not be identified safely; automatic driver installation is disabled",category:"GPU",packages:&["nvidia-open-dkms","nvidia-utils"],module:"nvidia"},
+    Profile{name:"Intel CPU Microcode",description:"Intel processor microcode updates; the distribution initramfs hooks handle integration",category:"CPU",packages:&["intel-ucode"],module:""},
+    Profile{name:"AMD CPU Microcode",description:"AMD processor microcode updates; the distribution initramfs hooks handle integration",category:"CPU",packages:&["amd-ucode"],module:""},
+    Profile{name:"Linux Firmware Bundle",description:"Firmware files for supported Linux kernel drivers and devices; this does not add a missing kernel driver",category:"Firmware",packages:&["linux-firmware"],module:""},
     Profile{name:"AMD Open Source",description:"Open-source AMDGPU stack (Mesa, Xorg and Vulkan)",category:"GPU",packages:&["mesa","xf86-video-amdgpu","vulkan-radeon"],module:"amdgpu"},
     Profile{name:"Intel Open Source",description:"Open-source Intel graphics stack (Mesa and Vulkan); the active i915 or xe kernel driver is detected per device",category:"GPU",packages:&["mesa","vulkan-intel"],module:""},
     Profile{name:"NetworkManager",description:"NetworkManager, connection editor and basic networking tools",category:"Network",packages:&["networkmanager","nm-connection-editor"],module:""},
@@ -203,6 +206,13 @@ fn pdm_blacklist_contains(module:&str)->bool {
 fn module_toggle_safe(module:&str)->bool {
     !matches!(module,"btusb"|"bluetooth"|"iwlwifi"|"iwlmvm"|"ath9k"|"ath10k_pci"|"ath11k_pci"|"brcmfmac"|"r8169"|"e1000e"|"igb"|"igc"|"xhci_hcd"|"xhci_pci"|"snd_hda_intel"|"snd_usb_audio"|"amdgpu"|"i915"|"xe"|"nouveau"|"nvidia")
 }
+fn cpu_vendor_present(name:&str)->bool {
+    let cpu=fs::read_to_string(if std::env::var_os("FLATPAK_ID").is_some(){"/run/host/proc/cpuinfo"}else{"/proc/cpuinfo"}).unwrap_or_default().to_ascii_lowercase();
+    let wanted=name.to_ascii_lowercase();
+    if wanted.starts_with("intel") { cpu.contains("genuineintel") || cpu.contains("intel") }
+    else if wanted.starts_with("amd") { cpu.contains("authenticamd") || cpu.contains("amd") }
+    else { false }
+}
 fn gpu_vendor_present(raw:&str,vendor:&str)->bool {
     raw.lines().filter(|line| {
         let lower=line.to_ascii_lowercase();
@@ -226,6 +236,7 @@ fn profiles_json(category:&str)->String {
     let rows:Vec<String>=PROFILES.iter().enumerate()
         .filter(|(_,p)|(category=="ALL" || p.category==category)
             && (p.category!="GPU" || gpu_vendor_present(&raw,p.name.split_whitespace().next().unwrap_or("")))
+            && (p.category!="CPU" || cpu_vendor_present(p.name))
             && (p.category!="Network" || network_profile_supported(&raw,p.name))
             && (!p.name.starts_with("NVIDIA Open") || nvidia_generation(&raw)=="modern")
             && (!p.name.starts_with("NVIDIA Legacy") || nvidia_generation(&raw)=="legacy")
@@ -653,7 +664,7 @@ mod tests {
     #[test]
     fn every_profile_has_a_supported_category_and_packages() {
         for p in PROFILES {
-            assert!(matches!(p.category, "GPU" | "Network" | "Audio" | "Bluetooth"));
+            assert!(matches!(p.category, "GPU" | "CPU" | "Firmware" | "Network" | "Audio" | "Bluetooth"));
             assert!(!p.name.is_empty());
             assert!(!p.packages.is_empty());
             assert!(p.packages.iter().all(|pkg| pkg.chars().all(|c| c.is_ascii_alphanumeric() || "@._+-".contains(c))));
