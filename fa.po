@@ -555,3 +555,12 @@ msgstr "درایور اختصاصی قدیمی NVIDIA (انتخاب دستی)"
 
 msgid "Pre-Turing GPUs need a model-specific legacy branch; automatic package selection and installation are disabled"
 msgstr "کارت‌های قدیمی‌تر از Turing به شاخهٔ درایور متناسب با مدل دقیق نیاز دارند؛ انتخاب و نصب خودکار بسته غیرفعال است."
+
+msgid "Complete Hardware Inventory"
+msgstr "فهرست کامل سخت‌افزار"
+
+msgid "All detected PCI and USB devices, including devices outside the driver categories."
+msgstr "تمام دستگاه‌های شناسایی‌شدهٔ PCI و USB، حتی دستگاه‌هایی که در دسته‌های درایور قرار نمی‌گیرند."
+
+msgid "Driver: "
+msgstr "درایور: "
