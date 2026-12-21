@@ -59,7 +59,7 @@ fn write_blacklist() -> ExitCode {
             continue;
         }
         let fields = line.split_whitespace().collect::<Vec<_>>();
-        if fields.len() != 2 || fields[0] != "blacklist" || !allowed_module(fields[1]) {
+        if fields.len() != 2 || fields[0] != "blacklist" || !allowed_module_unload(fields[1]) {
             eprintln!("Only the supported Wi-Fi module blacklist entries are permitted");
             return ExitCode::FAILURE;
         }
