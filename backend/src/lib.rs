@@ -693,7 +693,7 @@ mod tests {
     #[test]
     fn every_profile_has_a_supported_category_and_packages() {
         for p in PROFILES {
-            assert!(matches!(p.category, "GPU" | "CPU" | "Firmware" | "Network" | "Audio" | "Bluetooth"));
+            assert!(matches!(p.category, "GPU" | "CPU" | "Firmware" | "Network" | "Audio" | "Bluetooth" | "Printer" | "Scanner"));
             assert!(!p.name.is_empty());
             assert!(!p.packages.is_empty());
             assert!(p.packages.iter().all(|pkg| pkg.chars().all(|c| c.is_ascii_alphanumeric() || "@._+-".contains(c))));
