@@ -7,11 +7,14 @@ use std::{
     process::{Command, ExitCode},
 };
 
-fn valid_package(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= 256
-        && name.as_bytes()[0].is_ascii_alphanumeric()
-        && name.chars().all(|c| c.is_ascii_alphanumeric() || "@._+-".contains(c))
+fn allowed_package(name: &str) -> bool {
+    matches!(name,
+        "nvidia-open-dkms" | "nvidia-utils" | "nvidia-settings" | "nvidia-580xx-dkms" |
+        "mesa" | "xf86-video-amdgpu" | "vulkan-radeon" | "vulkan-intel" |
+        "networkmanager" | "nm-connection-editor" | "iwd" | "broadcom-wl-dkms" | "rtl8821ce-dkms-git" |
+        "pipewire" | "pipewire-alsa" | "pipewire-pulse" | "wireplumber" |
+        "bluez" | "bluez-utils" | "bluedevil" | "blueman" | "parch-bluetooth"
+    )
 }
 
 fn allowed_module_load(name: &str) -> bool {
@@ -114,7 +117,7 @@ fn main() -> ExitCode {
     let rest = args.collect::<Vec<_>>();
     match operation.as_str() {
         "pacman-install" | "pacman-remove" => {
-            if rest.is_empty() || rest.len() > 1000 || !rest.iter().all(|name| valid_package(name)) {
+            if rest.is_empty() || rest.len() > 1000 || !rest.iter().all(|name| allowed_package(name)) {
                 eprintln!("Invalid package operation or package name");
                 return ExitCode::FAILURE;
             }
@@ -161,9 +164,11 @@ mod tests {
 
     #[test]
     fn package_names_are_restricted() {
-        assert!(valid_package("nvidia-open-dkms"));
-        assert!(!valid_package("../pacman.conf"));
-        assert!(!valid_package("--config"));
+        assert!(allowed_package("nvidia-open-dkms"));
+        assert!(allowed_package("networkmanager"));
+        assert!(!allowed_package("../pacman.conf"));
+        assert!(!allowed_package("--config"));
+        assert!(!allowed_package("bash"));
     }
 
     #[test]
