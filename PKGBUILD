@@ -9,7 +9,7 @@ license=('GPL-3.0-only')
 depends=('gtk4' 'libadwaita' 'json-glib' 'glib2' 'polkit' 'pciutils' 'usbutils' 'curl')
 optdepends=('rfkill: detect Bluetooth and wireless radio block state')
 makedepends=('cmake' 'cargo' 'gcc' 'gettext' 'git')
-_commit='f0ed16b259b8706e6d8e78940926dd1979f637c5'
+_commit='ddc9bf3db1594dad7a3df5e32ca92c1ba22c5551'
 source=("${pkgname}::git+${url}.git#commit=${_commit}")
 sha256sums=('SKIP')
 
