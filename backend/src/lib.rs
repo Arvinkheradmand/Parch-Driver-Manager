@@ -17,7 +17,7 @@ const BACKUP_PREFIX: &str = "parch-driver-backup-";
 #[derive(Clone)]
 struct Profile { name: &'static str, description: &'static str, category: &'static str, packages: &'static [&'static str], module: &'static str }
 const PROFILES: &[Profile] = &[
-    Profile{name:"NVIDIA Open Kernel Modules",description:"Turing and newer GPUs: open kernel modules with DKMS for supported kernels",category:"GPU",packages:&["nvidia-open-dkms","nvidia-utils","nvidia-settings"],module:"nvidia"},
+    Profile{name:"NVIDIA Open Kernel Modules",description:"Turing and newer GPUs: open kernel modules with DKMS for supported kernels",category:"GPU",packages:&["nvidia-open-dkms","nvidia-utils","nvidia-settings","nvidia-prime"],module:"nvidia"},
     Profile{name:"NVIDIA Legacy Proprietary",description:"Pascal and older GPUs: legacy proprietary branch; AUR packages are never installed automatically",category:"GPU",packages:&["nvidia-580xx-dkms"],module:"nvidia"},
     Profile{name:"NVIDIA Generation Unknown",description:"GPU generation could not be identified safely; automatic driver installation is disabled",category:"GPU",packages:&["nvidia-open-dkms","nvidia-utils"],module:"nvidia"},
     Profile{name:"AMD Open Source",description:"Open-source AMDGPU stack (Mesa, Xorg and Vulkan)",category:"GPU",packages:&["mesa","xf86-video-amdgpu","vulkan-radeon"],module:"amdgpu"},
@@ -122,13 +122,15 @@ fn system_json_from(raw:&str)->String {
     for line in raw.lines(){let lower=line.to_ascii_lowercase();if lower.contains("vga compatible controller")||lower.contains("3d controller")||lower.contains("display controller"){if lower.contains("nvidia")||lower.contains("[10de:"){gpu_vendors.insert("nvidia");}else if lower.contains("intel")||lower.contains("[8086:"){gpu_vendors.insert("intel");}else if lower.contains("amd")||lower.contains("ati")||lower.contains("[1002:"){gpu_vendors.insert("amd");}}}
     let gpu_count=gpu_adapter_count(raw);
     let hybrid=gpu_count>1;
+    let nvidia_present=gpu_vendors.contains("nvidia");
+    let prime_run_available=host_command("test",&["-x","/usr/bin/prime-run"]).status.success();
     let secure_path=Path::new("/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c");
     let legacy_secure_path=Path::new("/sys/firmware/efi/vars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c/data");
     let secure_primary=host_command("cat",&[secure_path.to_str().unwrap_or("")]);
     let secure_data=if secure_primary.status.success(){secure_primary.stdout}else{host_command("cat",&[legacy_secure_path.to_str().unwrap_or("")]).stdout};
     let secure=if secure_data.len()>=5{secure_data[4]==1}else{secure_data.first().copied().unwrap_or(0)==1};
-    format!("{{\"cpu\":{},\"memory\":{},\"hostname\":{},\"os\":{},\"kernel\":{},\"kernel_flavor\":{},\"session\":{},\"vendor\":{},\"model\":{},\"chassis\":{},\"secure_boot\":{},\"hybrid_graphics\":{},\"gpu_count\":{}}}",
-        quote(&cpu),quote(&mem),quote(&host),quote(&os),quote(&kernel),quote(kernel_flavor),quote(&session),quote(&vendor),quote(&model),quote(&chassis),secure,hybrid,gpu_count)
+    format!("{{\"cpu\":{},\"memory\":{},\"hostname\":{},\"os\":{},\"kernel\":{},\"kernel_flavor\":{},\"session\":{},\"vendor\":{},\"model\":{},\"chassis\":{},\"secure_boot\":{},\"hybrid_graphics\":{},\"gpu_count\":{},\"nvidia_present\":{},\"prime_run_available\":{}}}",
+        quote(&cpu),quote(&mem),quote(&host),quote(&os),quote(&kernel),quote(kernel_flavor),quote(&session),quote(&vendor),quote(&model),quote(&chassis),secure,hybrid,gpu_count,nvidia_present,prime_run_available)
 }
 fn hardware_json()->String{hardware_json_from(&get_lspci())}
 fn gpu_json()->String{gpu_json_from(&get_lspci())}
