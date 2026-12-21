@@ -25,6 +25,6 @@ check() {
 }
 
 package() {
-  cd "${srcdir}/Parch-Driver-Manager-${pkgver}"
+  cd "${srcdir}/${pkgname}"
   DESTDIR="${pkgdir}" cmake --install build
 }
