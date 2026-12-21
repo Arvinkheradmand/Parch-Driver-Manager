@@ -172,6 +172,11 @@ fn nvidia_generation(raw:&str)->&'static str {
         (lower.contains("vga compatible controller") || lower.contains("3d controller") || lower.contains("display controller")) && (lower.contains("nvidia") || lower.contains("[10de:"))
     }) { "unknown" } else { "absent" }
 }
+fn pdm_blacklist_contains(module:&str)->bool {
+    if !module.chars().all(|c|c.is_ascii_alphanumeric()||c=='_'||c=='-'){return false}
+    let path=if std::env::var_os("FLATPAK_ID").is_some(){"/run/host/etc/modprobe.d/parch-dm-blacklist.conf"}else{"/etc/modprobe.d/parch-dm-blacklist.conf"};
+    fs::read_to_string(path).map(|data|data.lines().any(|line|line.trim()==format!("blacklist {module}"))).unwrap_or(false)
+}
 fn module_toggle_safe(module:&str)->bool {
     !matches!(module,"btusb"|"bluetooth"|"iwlwifi"|"iwlmvm"|"ath9k"|"ath10k_pci"|"ath11k_pci"|"brcmfmac"|"r8169"|"e1000e"|"igb"|"igc"|"xhci_hcd"|"xhci_pci"|"snd_hda_intel"|"snd_usb_audio"|"amdgpu"|"i915"|"xe"|"nouveau"|"nvidia")
 }
@@ -219,7 +224,7 @@ fn profiles_json(category:&str)->String {
                 };
                 Path::new(&path).is_dir()
             };
-            let can_toggle_module=module_toggle_safe(p.module)||module_disabled;
+            let can_toggle_module=if module_disabled{pdm_blacklist_contains(p.module)}else{module_toggle_safe(p.module)};
             let installable=!p.name.starts_with("NVIDIA Generation") && p.packages.iter().all(|pkg|installed.contains(*pkg)||available.contains(*pkg));
             let service_active=if p.category=="Bluetooth"{bluetooth_service_active}else if p.packages.contains(&"networkmanager"){network_manager_active}else{true};
             format!("{{\"id\":{},\"category\":{},\"name\":{},\"description\":{},\"module\":{},\"packages\":[{}],\"installed\":{},\"fully_installed\":{},\"installable\":{},\"service_active\":{},\"module_disabled\":{},\"module_loaded\":{},\"module_toggle_safe\":{}}}",
@@ -390,6 +395,7 @@ fn operate(action:&str,id:usize)->String {
         if p.category=="GPU"{return result(false,"GPU kernel modules cannot be toggled from a running desktop session")};
         if p.module.is_empty(){return result(false,"This profile has no kernel module")};
         if action=="disable"&&!module_toggle_safe(p.module){return result(false,"This is a shared or graphics-critical kernel module. Disabling it globally could disconnect hardware or break the desktop session; the operation was blocked")};
+        if action=="enable"&&!pdm_blacklist_contains(p.module){return result(false,"This module is not blacklisted by Parch Driver Manager; external configuration was left untouched")};
         if !PROFILES.iter().any(|profile|profile.module==p.module){return result(false,"This module is not managed by a known driver profile")};
         if !p.module.chars().all(|c|c.is_ascii_alphanumeric()||c=='_'||c=='-'){return result(false,"Invalid module name")};
         let path="/etc/modprobe.d/parch-dm-blacklist.conf";
