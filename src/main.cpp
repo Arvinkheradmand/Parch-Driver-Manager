@@ -16,7 +16,7 @@
 
 namespace {
 constexpr const char* APP_ID = "com.parchlinux.DriverManager";
-struct Profile { guint id{}; std::string category, name, description, module, packages; bool installed{}, fully_installed{}, installable{}, service_active{}, module_disabled{}, module_loaded{}; };
+struct Profile { guint id{}; std::string category, name, description, module, packages; bool installed{}, fully_installed{}, installable{}, service_active{}, module_disabled{}, module_loaded{}, module_toggle_safe{}; };
 struct AppState {
     GtkApplication* app{};
     AdwApplicationWindow* window{};
@@ -134,7 +134,7 @@ void add_status_row(GtkWidget* group,const std::string& title,const std::string&
 }
 std::vector<Profile> load_profiles(char* raw) {
     std::vector<Profile> out;JsonNode* root=parse_json(raw);if(!root||!JSON_NODE_HOLDS_ARRAY(root)){if(root)json_node_unref(root);return out;}
-    JsonArray* arr=json_node_get_array(root);for(guint i=0;i<json_array_get_length(arr);++i){JsonObject* o=json_array_get_object_element(arr,i);Profile p;p.id=static_cast<guint>(json_object_get_int_member(o,"id"));p.category=member(o,"category");p.name=member(o,"name");p.description=member(o,"description");p.module=member(o,"module","");p.installed=json_object_get_boolean_member(o,"installed");p.fully_installed=json_object_get_boolean_member(o,"fully_installed");p.installable=json_object_get_boolean_member(o,"installable");p.service_active=json_object_get_boolean_member(o,"service_active");p.module_disabled=json_object_get_boolean_member(o,"module_disabled");p.module_loaded=json_object_get_boolean_member(o,"module_loaded");if(json_object_has_member(o,"packages")){JsonArray* a=json_object_get_array_member(o,"packages");for(guint j=0;j<json_array_get_length(a);++j){if(j)p.packages+=" ";p.packages+=json_array_get_string_element(a,j);}}out.push_back(std::move(p));}json_node_unref(root);return out;
+    JsonArray* arr=json_node_get_array(root);for(guint i=0;i<json_array_get_length(arr);++i){JsonObject* o=json_array_get_object_element(arr,i);Profile p;p.id=static_cast<guint>(json_object_get_int_member(o,"id"));p.category=member(o,"category");p.name=member(o,"name");p.description=member(o,"description");p.module=member(o,"module","");p.installed=json_object_get_boolean_member(o,"installed");p.fully_installed=json_object_get_boolean_member(o,"fully_installed");p.installable=json_object_get_boolean_member(o,"installable");p.service_active=json_object_get_boolean_member(o,"service_active");p.module_disabled=json_object_get_boolean_member(o,"module_disabled");p.module_loaded=json_object_get_boolean_member(o,"module_loaded");p.module_toggle_safe=json_object_get_boolean_member(o,"module_toggle_safe");if(json_object_has_member(o,"packages")){JsonArray* a=json_object_get_array_member(o,"packages");for(guint j=0;j<json_array_get_length(a);++j){if(j)p.packages+=" ";p.packages+=json_array_get_string_element(a,j);}}out.push_back(std::move(p));}json_node_unref(root);return out;
 }
 void profile_page(const char* category,const char* title,const char* description,JsonObject* root) {
     GtkWidget* scroll=page_shell();
@@ -201,7 +201,7 @@ void profile_page(const char* category,const char* title,const char* description
                 gtk_widget_add_css_class(remove,"pill");
                 g_signal_connect_data(remove,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){auto* selected=static_cast<Profile*>(data);confirm_action(GTK_WINDOW(state.window),_("Remove driver?"),_("This will remove the selected driver packages."),"remove",selected->id);}),new Profile(profile),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);
                 gtk_box_append(GTK_BOX(actions),remove);
-                if(profile.fully_installed&&!profile.module.empty()&&profile.category!="GPU"){
+                if(profile.fully_installed&&!profile.module.empty()&&profile.module_toggle_safe){
                     GtkWidget* toggle=gtk_button_new_with_label(profile.module_disabled?_("Enable"):_("Disable"));
                     gtk_widget_add_css_class(toggle,"pill");
                     g_signal_connect_data(toggle,"clicked",G_CALLBACK(+[](GtkButton*,gpointer data){auto* selected=static_cast<Profile*>(data);const bool disabled=selected->module_disabled;confirm_action(GTK_WINDOW(state.window),disabled?_("Enable kernel module?"):_("Disable kernel module?"),disabled?_("The module blacklist entry will be removed and the module loaded."):_("The module will be blacklisted and unloaded."),disabled?"enable":"disable",selected->id);}),new Profile(profile),+[](gpointer data,GClosure*){delete static_cast<Profile*>(data);},G_CONNECT_DEFAULT);
