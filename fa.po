@@ -878,3 +878,36 @@ msgstr "برای این کرنل‌ها موجود نیست: "
 
 msgid "Installed; %s firmware device(s) reported"
 msgstr "نصب شده؛ تعداد %s دستگاه میان‌افزاری پشتیبانی‌شده گزارش شده است"
+
+msgid "Inactive"
+msgstr "غیرفعال"
+
+msgid "Failed"
+msgstr "ناموفق"
+
+msgid "Activating"
+msgstr "در حال فعال‌سازی"
+
+msgid "Deactivating"
+msgstr "در حال غیرفعال‌سازی"
+
+msgid "Updating"
+msgstr "در حال به‌روزرسانی"
+
+msgid "Not found"
+msgstr "پیدا نشد"
+
+msgid "System Services"
+msgstr "سرویس‌های سیستم"
+
+msgid "Read-only status of the core network, Bluetooth and printing services."
+msgstr "وضعیت فقط‌خواندنی سرویس‌های اصلی شبکه، بلوتوث و چاپ."
+
+msgid "NetworkManager Service"
+msgstr "سرویس NetworkManager"
+
+msgid "Bluetooth Service"
+msgstr "سرویس بلوتوث"
+
+msgid "Printing Service"
+msgstr "سرویس چاپ"
