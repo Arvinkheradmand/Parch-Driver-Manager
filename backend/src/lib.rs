@@ -255,7 +255,7 @@ fn helper_operation(args:&[&str],input:Option<&str>)->Result<Vec<String>,String>
             if input.is_some(){return Err("Unexpected input for kernel-module request".into())}
             if args.len()==3&&args[1]=="-r"&&module_toggle_safe(args[2]){
                 Ok(vec!["module-unload".to_owned(),args[2].to_owned()])
-            }else if args.len()==2&&module_toggle_safe(args[1]){
+            }else if args.len()==2&&PROFILES.iter().any(|profile|profile.module==args[1]){
                 Ok(vec!["module-load".to_owned(),args[1].to_owned()])
             }else{
                 Err("Unsupported or unsafe kernel-module request".into())
