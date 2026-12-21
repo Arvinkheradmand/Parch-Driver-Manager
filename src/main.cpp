@@ -68,7 +68,7 @@ void toast(const std::string& text) {
     AdwToastOverlay* overlay=ADW_TOAST_OVERLAY(gtk_widget_get_parent(GTK_WIDGET(state.split)));
     if(overlay)adw_toast_overlay_add_toast(overlay,adw_toast_new(text.c_str()));
 }
-void set_busy(bool busy) { state.busy=busy;gtk_widget_set_sensitive(GTK_WIDGET(state.split),!busy);gtk_widget_set_visible(GTK_WIDGET(state.progress),busy);if(busy){gtk_progress_bar_pulse(state.progress);if(!state.pulse_id)state.pulse_id=g_timeout_add(100,+[](gpointer)->gboolean{if(!state.busy){state.pulse_id=0;return G_SOURCE_REMOVE;}gtk_progress_bar_pulse(state.progress);return G_SOURCE_CONTINUE;},nullptr);}else if(state.pulse_id){g_source_remove(state.pulse_id);state.pulse_id=0;} }
+void set_busy(bool busy) { state.busy=busy;gtk_widget_set_visible(GTK_WIDGET(state.progress),busy);if(busy){gtk_progress_bar_pulse(state.progress);if(!state.pulse_id)state.pulse_id=g_timeout_add(100,+[](gpointer)->gboolean{if(!state.busy){state.pulse_id=0;return G_SOURCE_REMOVE;}gtk_progress_bar_pulse(state.progress);return G_SOURCE_CONTINUE;},nullptr);}else if(state.pulse_id){g_source_remove(state.pulse_id);state.pulse_id=0;} }
 void show_result(char* raw,const std::string& success_prefix) {
     JsonNode* node=parse_json(raw); if(!node||!JSON_NODE_HOLDS_OBJECT(node)){toast(_("Unable to read operation result"));if(node)json_node_unref(node);set_busy(false);return;}
     JsonObject* o=json_node_get_object(node);bool ok=json_object_get_boolean_member(o,"ok");std::string message=member(o,"message",_("Unknown result"));
@@ -262,8 +262,21 @@ void info_page(JsonObject* root){
         GtkWidget* features=adw_preferences_group_new();
         adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(features),_("Platform Features"));
         add_info_row(features,_("Hybrid Graphics"),member(sys,"hybrid_graphics")=="true"?_("Enabled"):_("Disabled"));
+        add_info_row(features,_("Detected GPU adapters"),member(sys,"gpu_count","0"));
         add_info_row(features,_("Secure Boot"),member(sys,"secure_boot")=="true"?_("Enabled"):_("Disabled"));
         gtk_box_append(GTK_BOX(box),features);
+        JsonNode* db_node=parse_json(pdm_database_status_json());
+        if(db_node&&JSON_NODE_HOLDS_OBJECT(db_node)){
+            JsonObject* db=json_node_get_object(db_node);
+            JsonObject* pci=json_object_get_object_member(db,"pci");
+            JsonObject* usb=json_object_get_object_member(db,"usb");
+            GtkWidget* databases=adw_preferences_group_new();
+            adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(databases),_("Hardware ID Databases"));
+            if(pci)add_info_row(databases,"PCI IDs",member(pci,"available")=="true"?member(pci,"size_bytes","0")+" bytes • "+member(pci,"updated_at","0"):_("Not cached"));
+            if(usb)add_info_row(databases,"USB IDs",member(usb,"available")=="true"?member(usb,"size_bytes","0")+" bytes • "+member(usb,"updated_at","0"):_("Not cached"));
+            gtk_box_append(GTK_BOX(box),databases);
+        }
+        if(db_node)json_node_unref(db_node);
     }
     gtk_stack_add_named(state.stack,scroll,"System Info");
 }
