@@ -26,10 +26,13 @@ jobs:
           sudo apt-get install -y \
             cmake g++ cargo gettext pkg-config \
             libgtk-4-dev libadwaita-1-dev libjson-glib-dev \
-            desktop-file-utils appstream xvfb dbus-x11 weston
+            desktop-file-utils appstream xvfb dbus-x11 weston libxml2-utils
 
       - name: Run Rust unit tests
-        run: cargo test --manifest-path backend/Cargo.toml --offline
+        run: cargo test --manifest-path backend/Cargo.toml --offline --all-targets
+
+      - name: Validate Polkit policy XML
+        run: xmllint --noout assets/org.parchlinux.drivermanager.policy
 
       - name: Validate Persian gettext catalog
         run: msgfmt --check --check-format fa.po -o /tmp/parch-driver-manager-fa.mo
@@ -53,6 +56,19 @@ jobs:
           test -f "$RUNNER_TEMP/stage/usr/share/metainfo/com.parchlinux.DriverManager.metainfo.xml"
           test -f "$RUNNER_TEMP/stage/usr/share/locale/fa/LC_MESSAGES/parch-driver-manager.mo"
           test -f "$RUNNER_TEMP/stage/usr/share/icons/hicolor/scalable/apps/com.parchlinux.DriverManager.svg"
+          test -x "$RUNNER_TEMP/stage/usr/lib/parch-driver-manager/pdm-privileged-helper"
+          test -f "$RUNNER_TEMP/stage/usr/share/polkit-1/actions/org.parchlinux.drivermanager.policy"
+
+      - name: Verify privileged helper rejects unapproved requests
+        run: |
+          if "$RUNNER_TEMP/stage/usr/lib/parch-driver-manager/pdm-privileged-helper" pacman-install bash; then
+            echo "Helper accepted a package outside the driver profile allowlist"
+            exit 1
+          fi
+          if "$RUNNER_TEMP/stage/usr/lib/parch-driver-manager/pdm-privileged-helper" module-unload btusb; then
+            echo "Helper accepted an unsafe shared-module unload"
+            exit 1
+          fi
 
       - name: Launch application under Xvfb and D-Bus (X11)
         shell: bash
