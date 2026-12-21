@@ -92,6 +92,7 @@ void reset_admin_authorization(){
     }
 }
 void authorize_admin_session(){
+    if(g_getenv("FLATPAK_ID")){toast(_("Flatpak uses host Polkit authentication for each operation; one-time unlock requires the native package."));return;}
     if(state.authorizing||state.admin_authorized)return;
     state.authorizing=true;
     if(state.authorization_button)gtk_widget_set_sensitive(state.authorization_button,FALSE);
