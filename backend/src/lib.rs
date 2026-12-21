@@ -198,10 +198,25 @@ fn profiles_json(category:&str)->String {
         .map(|(i,p)|{
             let all_packages_installed=p.packages.iter().all(|pkg|installed.contains(*pkg));
             let any_package_installed=p.packages.iter().any(|pkg|installed.contains(*pkg));
-            format!("{{\"id\":{},\"category\":{},\"name\":{},\"description\":{},\"module\":{},\"packages\":[{}],\"installed\":{},\"fully_installed\":{},\"installable\":{},\"service_active\":{},\"module_disabled\":{},\"module_loaded\":{}}}",
-                i,quote(p.category),quote(p.name),quote(p.description),quote(p.module),packages_json(p.packages),any_package_installed,all_packages_installed,installable,service_active,module_disabled,module_loaded)
-            format!("{{\"id\":{},\"category\":{},\"name\":{},\"description\":{},\"module\":{},\"packages\":[{}],\"installed\":{},\"fully_installed\":{},\"installable\":{},\"service_active\":{},\"module_disabled\":{}}}",
-                i,quote(p.category),quote(p.name),quote(p.description),quote(p.module),packages_json(p.packages),any_package_installed,all_packages_installed,installable,service_active,module_disabled)
+            let module_disabled=if p.module.is_empty(){false}else{
+                command_text("modprobe",&["-c"]).lines().any(|line|{
+                    let fields:Vec<&str>=line.split_whitespace().collect();
+                    fields.len()>=2&&fields[0]=="blacklist"&&fields[1]==p.module
+                })
+            };
+            let module_loaded=if p.module.is_empty(){false}else{
+                let path=if std::env::var_os("FLATPAK_ID").is_some(){
+                    format!("/run/host/sys/module/{}",p.module.replace('-','_'))
+                }else{
+                    format!("/sys/module/{}",p.module.replace('-','_'))
+                };
+                Path::new(&path).is_dir()
+            };
+            let can_toggle_module=module_toggle_safe(p.module);
+            let installable=p.packages.iter().all(|pkg|installed.contains(*pkg)||available.contains(*pkg));
+            let service_active=if p.category=="Bluetooth"{bluetooth_service_active}else if p.packages.contains(&"networkmanager"){network_manager_active}else{true};
+            format!("{{\"id\":{},\"category\":{},\"name\":{},\"description\":{},\"module\":{},\"packages\":[{}],\"installed\":{},\"fully_installed\":{},\"installable\":{},\"service_active\":{},\"module_disabled\":{},\"module_loaded\":{},\"module_toggle_safe\":{}}}",
+                i,quote(p.category),quote(p.name),quote(p.description),quote(p.module),packages_json(p.packages),any_package_installed,all_packages_installed,installable,service_active,module_disabled,module_loaded,can_toggle_module)
         }).collect();
     format!("[{}]",rows.join(","))
 }
