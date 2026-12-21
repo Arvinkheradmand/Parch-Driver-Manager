@@ -20,7 +20,7 @@ build() {
 
 check() {
   cd "${srcdir}/Parch-Driver-Manager-${pkgver}"
-  cargo test --manifest-path backend/Cargo.toml --offline
+  cargo test --manifest-path backend/Cargo.toml --offline --all-targets
 }
 
 package() {
