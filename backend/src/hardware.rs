@@ -109,6 +109,11 @@ fn link_name(path: &Path) -> String {
         .and_then(|target| target.file_name().map(|name| name.to_string_lossy().into_owned()))
         .unwrap_or_default()
 }
+fn module_loaded(name: &str) -> bool {
+    if name.is_empty() { return false; }
+    let normalized=name.replace('-', "_");
+    sysfs_path("/sys/module").join(normalized).is_dir()
+}
 
 fn sorted_entries(path: &Path) -> Vec<PathBuf> {
     let mut entries = match fs::read_dir(path) {
@@ -189,11 +194,11 @@ fn pci_devices(db: &IdDatabase) -> Vec<String> {
         let category = pci_category(&class);
 
         devices.push(format!(
-            "{{\"bus\":\"PCI\",\"pci\":{},\"address\":{},\"vendor_id\":{},\"device_id\":{},\"subsystem_vendor_id\":{},\"subsystem_device_id\":{},\"revision\":{},\"class\":{},\"modalias\":{},\"driver\":{},\"driver_bound\":{},\"category\":{},\"name\":{}}}",
+            "{{\"bus\":\"PCI\",\"pci\":{},\"address\":{},\"vendor_id\":{},\"device_id\":{},\"subsystem_vendor_id\":{},\"subsystem_device_id\":{},\"revision\":{},\"class\":{},\"modalias\":{},\"driver\":{},\"driver_bound\":{},\"module_loaded\":{},\"category\":{},\"name\":{}}}",
             quote(&address), quote(&address), quote(&vendor), quote(&device), quote(&subsystem_vendor),
             quote(&subsystem_device), quote(&revision), quote(&class), quote(&modalias),
             if driver.is_empty() { "null".to_owned() } else { quote(&driver) },
-            !driver.is_empty(), quote(category), quote(&name)
+            !driver.is_empty(), module_loaded(&driver), quote(category), quote(&name)
         ));
     }
 
@@ -295,11 +300,11 @@ fn usb_devices(db: &IdDatabase, bluetooth_active: bool, rfkill_status: &str) -> 
             String::new()
         };
         devices.push(format!(
-            "{{\"bus\":\"USB\",\"pci\":\"\",\"address\":{},\"vendor_id\":{},\"device_id\":{},\"revision\":{},\"device_class\":{},\"modalias\":{},\"driver\":{},\"driver_bound\":{},\"category\":{},\"categories\":[{}],\"name\":{},\"interfaces\":[{}]{} }}",
+            "{{\"bus\":\"USB\",\"pci\":\"\",\"address\":{},\"vendor_id\":{},\"device_id\":{},\"revision\":{},\"device_class\":{},\"modalias\":{},\"driver\":{},\"driver_bound\":{},\"module_loaded\":{},\"category\":{},\"categories\":[{}],\"name\":{},\"interfaces\":[{}]{} }}",
             quote(&address), quote(&vendor), quote(&device), quote(&revision),
             quote(&device_class), quote(&modalias),
             if driver.is_empty() { "null".to_owned() } else { quote(&driver) },
-            !driver.is_empty(), quote(category), categories_json, quote(&name), interface_json.join(","), bluetooth_fields
+            !driver.is_empty(), module_loaded(&driver), quote(category), categories_json, quote(&name), interface_json.join(","), bluetooth_fields
         ));
     }
 
