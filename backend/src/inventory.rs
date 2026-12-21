@@ -438,6 +438,12 @@ pub fn devices_json() -> Option<String> {
     extra.extend(bus_devices("VirtIO", "Controller", "/sys/bus/virtio/devices"));
     extra.extend(bus_devices("SCSI", "Storage", "/sys/bus/scsi/devices"));
     extra.extend(bus_devices("MDIO", "Network", "/sys/bus/mdio_bus/devices"));
+    extra.extend(bus_devices("CXL", "Memory Controller", "/sys/bus/cxl/devices"));
+    extra.extend(bus_devices("Auxiliary", "Controller", "/sys/bus/auxiliary/devices"));
+    extra.extend(bus_devices("FireWire", "Controller", "/sys/bus/firewire/devices"));
+    extra.extend(bus_devices("PCMCIA", "Controller", "/sys/bus/pcmcia/devices"));
+    extra.extend(bus_devices("MIPI", "Camera / Video", "/sys/bus/mipi-dsi/devices"));
+    extra.extend(bus_devices("MIPI-CSI", "Camera / Video", "/sys/bus/mipi-csi2/devices"));
 
     if extra.is_empty() && objects.is_empty() { return None; }
     objects.extend(extra);
