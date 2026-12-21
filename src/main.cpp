@@ -13,6 +13,7 @@
 #include <functional>
 #include <iomanip>
 #include <sstream>
+#include <unistd.h>
 
 namespace {
 constexpr const char* APP_ID = "com.parchlinux.DriverManager";
@@ -35,6 +36,10 @@ struct AppState {
     bool refreshing{};
     bool refresh_pending{};
     bool database_busy{};
+    bool authorizing{};
+    bool admin_authorized{};
+    GtkWidget* authorization_button{};
+    guint authorization_timeout{};
     guint pulse_id{};
     std::string logs;
 };
@@ -76,6 +81,71 @@ void show_result(char* raw,const std::string& success_prefix) {
 }
 void refresh_all();
 void refresh_backups();
+void reset_admin_authorization(){
+    state.admin_authorized=false;
+    state.authorization_timeout=0;
+    if(state.authorization_button){
+        gtk_button_set_icon_name(GTK_BUTTON(state.authorization_button),"changes-prevent-symbolic");
+        gtk_widget_set_tooltip_text(state.authorization_button,_("Authorize administrative operations for a short time"));
+        gtk_widget_set_sensitive(state.authorization_button,TRUE);
+    }
+}
+void authorize_admin_session(){
+    if(state.authorizing||state.admin_authorized)return;
+    state.authorizing=true;
+    if(state.authorization_button)gtk_widget_set_sensitive(state.authorization_button,FALSE);
+    const bool flatpak=g_getenv("FLATPAK_ID")!=nullptr;
+    const std::string pid=std::to_string(static_cast<long long>(getpid()));
+    std::thread([flatpak,pid](){
+        std::vector<std::string> args;
+        if(flatpak)args={"flatpak-spawn","--host","pkcheck","--action-id","org.parchlinux.drivermanager.manage","--process",pid,"--allow-user-interaction"};
+        else args={"pkcheck","--action-id","org.parchlinux.drivermanager.manage","--process",pid,"--allow-user-interaction"};
+        std::vector<const gchar*> argv;
+        for(const auto& arg:args)argv.push_back(arg.c_str());
+        argv.push_back(nullptr);
+        GError* error=nullptr;
+        GSubprocess* process=g_subprocess_newv(argv.data(),static_cast<GSubprocessFlags>(G_SUBPROCESS_FLAGS_STDOUT_PIPE|G_SUBPROCESS_FLAGS_STDERR_PIPE),&error);
+        bool success=false;
+        std::string detail;
+        if(process){
+            gchar* output=nullptr;
+            gchar* diagnostic=nullptr;
+            const gboolean communicated=g_subprocess_communicate_utf8(process,nullptr,nullptr,&output,&diagnostic,&error);
+            success=communicated&&g_subprocess_get_successful(process);
+            if(!success&&diagnostic&&*diagnostic)detail=diagnostic;
+            if(output)g_free(output);
+            if(diagnostic)g_free(diagnostic);
+            g_object_unref(process);
+        }
+        if(error){if(detail.empty())detail=error->message;g_error_free(error);}
+        struct AuthResult{bool success;std::string detail;};
+        auto* result=new AuthResult{success,detail};
+        g_idle_add_full(G_PRIORITY_DEFAULT,+[](gpointer data)->gboolean{
+            auto* result=static_cast<AuthResult*>(data);
+            state.authorizing=false;
+            if(result->success){
+                state.admin_authorized=true;
+                if(state.authorization_button){
+                    gtk_button_set_icon_name(GTK_BUTTON(state.authorization_button),"changes-allow-symbolic");
+                    gtk_widget_set_tooltip_text(state.authorization_button,_("Administrative authorization active temporarily"));
+                    gtk_widget_set_sensitive(state.authorization_button,FALSE);
+                }
+                if(state.authorization_timeout)g_source_remove(state.authorization_timeout);
+                state.authorization_timeout=g_timeout_add_seconds(240,+[](gpointer)->gboolean{reset_admin_authorization();return G_SOURCE_REMOVE;},nullptr);
+                toast(_("Administrative operations are temporarily authorized"));
+                log_line(_("Temporary administrative authorization granted by Polkit"));
+            }else{
+                if(state.authorization_button)gtk_widget_set_sensitive(state.authorization_button,TRUE);
+                const std::string message=result->detail.empty()?_("Authentication was cancelled or Polkit is unavailable"):result->detail;
+                toast(std::string(_("Authorization failed: "))+message);
+                log_line(std::string(_("Administrative authorization failed: "))+message);
+            }
+            delete result;
+            return G_SOURCE_REMOVE;
+        },result,nullptr);
+    }).detach();
+}
+
 void refresh_hardware_databases(bool force){
     if(state.database_busy)return;
     state.database_busy=true;
@@ -461,7 +531,7 @@ void activate(GApplication* app,gpointer){if(state.window){gtk_window_present(GT
     g_signal_connect(state.window,"close-request",G_CALLBACK(+[](GtkWindow* w,gpointer)->gboolean{if(state.busy||state.refreshing||state.database_busy){toast(_("An operation or system refresh is still running. Wait for it to finish before closing."));return TRUE;}g_key_file_set_boolean(preferences,"Window","maximized",gtk_window_is_maximized(w));if(!gtk_window_is_maximized(w)){g_key_file_set_integer(preferences,"Window","width",gtk_widget_get_width(GTK_WIDGET(w)));g_key_file_set_integer(preferences,"Window","height",gtk_widget_get_height(GTK_WIDGET(w)));}gsize n=0;gchar* data=g_key_file_to_data(preferences,&n,nullptr);gchar* dir=g_path_get_dirname(preference_path.c_str());g_mkdir_with_parents(dir,0700);g_file_set_contents(preference_path.c_str(),data,static_cast<gssize>(n),nullptr);g_free(dir);g_free(data);return FALSE;}),nullptr);
     AdwToastOverlay* overlay=ADW_TOAST_OVERLAY(adw_toast_overlay_new());adw_application_window_set_content(state.window,GTK_WIDGET(overlay));state.split=ADW_OVERLAY_SPLIT_VIEW(adw_overlay_split_view_new());adw_overlay_split_view_set_min_sidebar_width(state.split,240);adw_overlay_split_view_set_max_sidebar_width(state.split,300);adw_overlay_split_view_set_show_sidebar(state.split,TRUE);adw_toast_overlay_set_child(overlay,GTK_WIDGET(state.split));
     GtkWidget* sidebar=gtk_box_new(GTK_ORIENTATION_VERTICAL,8);gtk_widget_set_margin_top(sidebar,8);gtk_widget_set_margin_bottom(sidebar,8);gtk_widget_set_margin_start(sidebar,8);gtk_widget_set_margin_end(sidebar,8);GtkWidget* side_header=adw_header_bar_new();GtkWidget* side_title=adw_window_title_new(_("Parch Drivers"),_("Categories"));adw_header_bar_set_title_widget(ADW_HEADER_BAR(side_header),side_title);GtkWidget* side_refresh=gtk_button_new_from_icon_name("view-refresh-symbolic");gtk_widget_add_css_class(side_refresh,"flat");gtk_widget_set_tooltip_text(side_refresh,_("Refresh hardware detection"));g_signal_connect(side_refresh,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){refresh_all();toast(_("Hardware information refreshed"));}),nullptr);adw_header_bar_pack_start(ADW_HEADER_BAR(side_header),side_refresh);gtk_box_append(GTK_BOX(sidebar),side_header);GtkWidget* side_scroll=gtk_scrolled_window_new();gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(side_scroll),GTK_POLICY_NEVER,GTK_POLICY_AUTOMATIC);gtk_widget_set_vexpand(side_scroll,TRUE);build_sidebar();gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(side_scroll),GTK_WIDGET(state.sidebar));gtk_box_append(GTK_BOX(sidebar),side_scroll);adw_overlay_split_view_set_sidebar(state.split,sidebar);
-    GtkWidget* content=gtk_box_new(GTK_ORIENTATION_VERTICAL,0);GtkWidget* header=adw_header_bar_new();GtkWidget* title=adw_window_title_new(_("Select a Category"),_("Parch Driver Manager"));state.content_title=ADW_WINDOW_TITLE(title);adw_header_bar_set_title_widget(ADW_HEADER_BAR(header),title);GtkWidget* toggle=gtk_button_new_from_icon_name("sidebar-show-symbolic");gtk_widget_add_css_class(toggle,"flat");g_signal_connect(toggle,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){adw_overlay_split_view_set_show_sidebar(state.split,!adw_overlay_split_view_get_show_sidebar(state.split));}),nullptr);adw_header_bar_pack_start(ADW_HEADER_BAR(header),toggle);GtkWidget* menu=gtk_menu_button_new();gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(menu),"open-menu-symbolic");gtk_menu_button_set_popover(GTK_MENU_BUTTON(menu),settings_menu());adw_header_bar_pack_end(ADW_HEADER_BAR(header),menu);gtk_box_append(GTK_BOX(content),header);state.progress=GTK_PROGRESS_BAR(gtk_progress_bar_new());gtk_widget_set_visible(GTK_WIDGET(state.progress),FALSE);gtk_box_append(GTK_BOX(content),GTK_WIDGET(state.progress));state.stack=GTK_STACK(gtk_stack_new());gtk_stack_set_transition_type(state.stack,GTK_STACK_TRANSITION_TYPE_CROSSFADE);gtk_stack_set_transition_duration(state.stack,200);gtk_widget_set_vexpand(GTK_WIDGET(state.stack),TRUE);gtk_box_append(GTK_BOX(content),GTK_WIDGET(state.stack));adw_overlay_split_view_set_content(state.split,content);refresh_all();gtk_list_box_select_row(state.sidebar,gtk_list_box_get_row_at_index(state.sidebar,0));gtk_window_present(GTK_WINDOW(state.window));refresh_hardware_databases(false);g_timeout_add_seconds(86400,+[](gpointer)->gboolean{refresh_hardware_databases(false);return G_SOURCE_CONTINUE;},nullptr);
+    GtkWidget* content=gtk_box_new(GTK_ORIENTATION_VERTICAL,0);GtkWidget* header=adw_header_bar_new();GtkWidget* title=adw_window_title_new(_("Select a Category"),_("Parch Driver Manager"));state.content_title=ADW_WINDOW_TITLE(title);adw_header_bar_set_title_widget(ADW_HEADER_BAR(header),title);GtkWidget* toggle=gtk_button_new_from_icon_name("sidebar-show-symbolic");gtk_widget_add_css_class(toggle,"flat");g_signal_connect(toggle,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){adw_overlay_split_view_set_show_sidebar(state.split,!adw_overlay_split_view_get_show_sidebar(state.split));}),nullptr);adw_header_bar_pack_start(ADW_HEADER_BAR(header),toggle);state.authorization_button=gtk_button_new_from_icon_name("changes-prevent-symbolic");gtk_widget_add_css_class(state.authorization_button,"flat");gtk_widget_set_tooltip_text(state.authorization_button,_("Authorize administrative operations for a short time"));g_signal_connect(state.authorization_button,"clicked",G_CALLBACK(+[](GtkButton*,gpointer){authorize_admin_session();}),nullptr);adw_header_bar_pack_end(ADW_HEADER_BAR(header),state.authorization_button);GtkWidget* menu=gtk_menu_button_new();gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(menu),"open-menu-symbolic");gtk_menu_button_set_popover(GTK_MENU_BUTTON(menu),settings_menu());adw_header_bar_pack_end(ADW_HEADER_BAR(header),menu);gtk_box_append(GTK_BOX(content),header);state.progress=GTK_PROGRESS_BAR(gtk_progress_bar_new());gtk_widget_set_visible(GTK_WIDGET(state.progress),FALSE);gtk_box_append(GTK_BOX(content),GTK_WIDGET(state.progress));state.stack=GTK_STACK(gtk_stack_new());gtk_stack_set_transition_type(state.stack,GTK_STACK_TRANSITION_TYPE_CROSSFADE);gtk_stack_set_transition_duration(state.stack,200);gtk_widget_set_vexpand(GTK_WIDGET(state.stack),TRUE);gtk_box_append(GTK_BOX(content),GTK_WIDGET(state.stack));adw_overlay_split_view_set_content(state.split,content);refresh_all();gtk_list_box_select_row(state.sidebar,gtk_list_box_get_row_at_index(state.sidebar,0));gtk_window_present(GTK_WINDOW(state.window));refresh_hardware_databases(false);g_timeout_add_seconds(86400,+[](gpointer)->gboolean{refresh_hardware_databases(false);return G_SOURCE_CONTINUE;},nullptr);
 }
 void apply_css(){GtkCssProvider* css=gtk_css_provider_new();gtk_css_provider_load_from_data(css,".navigation-sidebar row { min-height:48px; padding:6px 12px; border-radius:8px; margin:2px 6px; } .navigation-sidebar row label.title { font-weight:600; font-size:0.95em; } .navigation-sidebar row label.subtitle { font-size:0.8em; opacity:0.7; } .navigation-sidebar row image { margin-right:8px; opacity:0.85; } .success-icon { color:@success_color; } .warning-icon { color:@warning_color; } .error-icon { color:@error_color; } .card { background:@card_bg_color; border-radius:12px; padding:4px; border:1px solid @card_shade_color; } .status-badge { padding:2px 8px; border-radius:12px; font-size:0.8em; font-weight:600; } .pill { border-radius:9999px; padding:4px 16px; font-weight:600; }",-1);gtk_style_context_add_provider_for_display(gdk_display_get_default(),GTK_STYLE_PROVIDER(css),GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);g_object_unref(css);}
 }
