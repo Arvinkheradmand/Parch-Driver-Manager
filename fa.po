@@ -576,3 +576,40 @@ msgstr "ذخیره نشده"
 
 msgid "Unknown"
 msgstr "نامشخص"
+
+
+msgid "CPU"
+msgstr "پردازنده"
+
+msgid "Firmware"
+msgstr "میان‌افزار"
+
+msgid "CPU Microcode"
+msgstr "میکروکد پردازنده"
+
+msgid "Device Firmware"
+msgstr "میان‌افزار دستگاه‌ها"
+
+msgid "Microcode installed"
+msgstr "میکروکد نصب شده"
+
+msgid "Microcode status"
+msgstr "وضعیت میکروکد"
+
+msgid "Firmware package installed"
+msgstr "بسته میان‌افزار نصب شده"
+
+msgid "Firmware package status"
+msgstr "وضعیت بسته میان‌افزار"
+
+msgid "No CPU detected"
+msgstr "پردازنده‌ای شناسایی نشد"
+
+msgid "No firmware devices detected"
+msgstr "دستگاه میان‌افزاری شناسایی نشد"
+
+msgid "Processors and CPU microcode status"
+msgstr "پردازنده‌ها و وضعیت میکروکد"
+
+msgid "System firmware and firmware package status"
+msgstr "میان‌افزار سیستم و وضعیت بسته میان‌افزار"
