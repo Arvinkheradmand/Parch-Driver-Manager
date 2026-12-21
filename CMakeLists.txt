@@ -28,5 +28,5 @@ install(FILES assets/com.parchlinux.DriverManager.desktop DESTINATION ${CMAKE_IN
 install(FILES assets/com.parchlinux.DriverManager.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
 install(FILES assets/com.parchlinux.DriverManager.metainfo.xml DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
 install(FILES assets/org.parchlinux.drivermanager.policy DESTINATION ${CMAKE_INSTALL_DATADIR}/polkit-1/actions)
-install(PROGRAMS "${RUST_TARGET_DIR}/release/pdm-privileged-helper" DESTINATION "${CMAKE_INSTALL_LIBDIR}/parch-driver-manager")
+install(PROGRAMS "${RUST_TARGET_DIR}/release/pdm-privileged-helper" DESTINATION "lib/parch-driver-manager")
 install(FILES "${FA_MO}" DESTINATION ${CMAKE_INSTALL_DATADIR}/locale/fa/LC_MESSAGES RENAME parch-driver-manager.mo)
