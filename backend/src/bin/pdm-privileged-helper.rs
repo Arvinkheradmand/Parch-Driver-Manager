@@ -18,7 +18,7 @@ fn allowed_package(name: &str) -> bool {
 }
 
 fn allowed_module_load(name: &str) -> bool {
-    matches!(name, "wl" | "8821ce" | "btusb" | "nvidia" | "amdgpu" | "i915" | "nouveau")
+    matches!(name, "wl" | "8821ce" | "btusb" | "nvidia" | "amdgpu")
 }
 
 fn allowed_module_unload(name: &str) -> bool {
