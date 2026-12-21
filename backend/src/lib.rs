@@ -9,6 +9,9 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+mod database;
+mod hardware;
+
 const BACKUP_PREFIX: &str = "parch-driver-backup-";
 
 #[derive(Clone)]
@@ -348,6 +351,8 @@ unsafe fn arg<'a>(p:*const c_char)->&'a str{if p.is_null(){""}else{CStr::from_pt
 #[no_mangle] pub extern "C" fn pdm_snapshot_json()->*mut c_char{c_string(snapshot())}
 #[no_mangle] pub unsafe extern "C" fn pdm_profiles_json(category:*const c_char)->*mut c_char{c_string(profiles_json(arg(category)))}
 #[no_mangle] pub unsafe extern "C" fn pdm_operation_json(action:*const c_char,id:u32)->*mut c_char{c_string(operate(arg(action),id as usize))}
+#[no_mangle] pub extern "C" fn pdm_database_status_json()->*mut c_char{c_string(database::status_json())}
+#[no_mangle] pub extern "C" fn pdm_database_refresh_json(force:u8)->*mut c_char{c_string(database::refresh_json(force!=0))}
 #[no_mangle] pub extern "C" fn pdm_backup_create_json()->*mut c_char{c_string(backup_create())}
 #[no_mangle] pub extern "C" fn pdm_backup_list_json()->*mut c_char{c_string(backup_list())}
 #[no_mangle] pub unsafe extern "C" fn pdm_backup_action_json(action:*const c_char,path:*const c_char)->*mut c_char{c_string(backup_action(arg(action),arg(path)))}
