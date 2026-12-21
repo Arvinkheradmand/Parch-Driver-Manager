@@ -223,8 +223,17 @@ fn system_json_from(raw:&str)->String {
     let networkmanager_service=service_status("NetworkManager.service");
     let bluetooth_service=service_status("bluetooth.service");
     let cups_service=service_status("cups.service");
-    format!("{{\"cpu\":{},\"memory\":{},\"hostname\":{},\"os\":{},\"kernel\":{},\"kernel_flavor\":{},\"session\":{},\"vendor\":{},\"model\":{},\"chassis\":{},\"secure_boot\":{},\"hybrid_graphics\":{},\"multi_gpu\":{},\"gpu_count\":{},\"nvidia_present\":{},\"prime_run_available\":{},\"kernel_headers\":{},\"dkms_status\":{},\"initramfs_tool\":{},\"fwupd_status\":{},\"networkmanager_service\":{},\"bluetooth_service\":{},\"cups_service\":{}}}",
-        quote(&cpu),quote(&mem),quote(&host),quote(&os),quote(&kernel),quote(kernel_flavor),quote(&session),quote(&vendor),quote(&model),quote(&chassis),quote(secure),hybrid,multi_gpu,gpu_count,nvidia_present,prime_run_available,quote(&kernel_headers),quote(&dkms_status),quote(initramfs_tool),quote(&fwupd_status),quote(&networkmanager_service),quote(&bluetooth_service),quote(&cups_service))
+    let modules_output=host_command("lsmod",&[]);
+    let loaded_modules=if modules_output.status.success(){
+        format!("{} loaded",String::from_utf8_lossy(&modules_output.stdout).lines().skip(1).filter(|line|!line.trim().is_empty()).count())
+    }else{"Unavailable".to_owned()};
+    let kernel_log_output=host_command("journalctl",&["-k","-b","-p","warning..alert","--no-pager","-n","8","-o","short-monotonic"]);
+    let kernel_log_summary=if kernel_log_output.status.success(){
+        let lines=String::from_utf8_lossy(&kernel_log_output.stdout).lines().map(str::trim).filter(|line|!line.is_empty()).collect::<Vec<_>>();
+        if lines.is_empty(){"No kernel warnings or errors in this boot".to_owned()}else{lines.join(" | ")}
+    }else{"Kernel journal unavailable".to_owned()};
+    format!("{{\"cpu\":{},\"memory\":{},\"hostname\":{},\"os\":{},\"kernel\":{},\"kernel_flavor\":{},\"session\":{},\"vendor\":{},\"model\":{},\"chassis\":{},\"secure_boot\":{},\"hybrid_graphics\":{},\"multi_gpu\":{},\"gpu_count\":{},\"nvidia_present\":{},\"prime_run_available\":{},\"kernel_headers\":{},\"dkms_status\":{},\"initramfs_tool\":{},\"fwupd_status\":{},\"networkmanager_service\":{},\"bluetooth_service\":{},\"cups_service\":{},\"loaded_modules\":{},\"kernel_log_summary\":{}}}",
+        quote(&cpu),quote(&mem),quote(&host),quote(&os),quote(&kernel),quote(kernel_flavor),quote(&session),quote(&vendor),quote(&model),quote(&chassis),quote(secure),hybrid,multi_gpu,gpu_count,nvidia_present,prime_run_available,quote(&kernel_headers),quote(&dkms_status),quote(initramfs_tool),quote(&fwupd_status),quote(&networkmanager_service),quote(&bluetooth_service),quote(&cups_service),quote(&loaded_modules),quote(&kernel_log_summary))
 }
 fn snapshot()->String { let raw=get_lspci();let devices=inventory::devices_json().unwrap_or_else(||hardware_json_from(&raw));let gpu=gpu_json_from(&raw);let sys=system_json_from(&raw);format!("{{\"devices\":{},\"gpu\":{},\"system\":{}}}",devices,gpu,sys) }
 fn missing_kernel_headers()->Vec<String> {
