@@ -857,6 +857,13 @@ mod tests {
     }
 
     #[test]
+    fn nvidia_generation_recognizes_turing_and_blackwell_family_names() {
+        assert_eq!(nvidia_generation_from_sources("01:00.0 VGA compatible controller: NVIDIA GeForce GTX 1650 [10de:1f82]",true),"modern");
+        assert_eq!(nvidia_generation_from_sources("01:00.0 VGA compatible controller: NVIDIA GeForce RTX 5090 [10de:2b85]",true),"modern");
+        assert_eq!(nvidia_generation_from_sources("01:00.0 VGA compatible controller: NVIDIA GeForce GTX 970 [10de:13c2]",true),"legacy");
+    }
+
+    #[test]
     fn nvidia_generation_detection_never_confuses_old_cards_with_open_modules() {
         assert_eq!(nvidia_generation_from_sources("01:00.0 VGA compatible controller: NVIDIA Corporation TU104 [GeForce RTX 2080] [10de:1e82]",true),"modern");
         assert_eq!(nvidia_generation_from_sources("01:00.0 VGA compatible controller: NVIDIA Corporation GP104 [GeForce GTX 1070] [10de:1b81]",true),"legacy");

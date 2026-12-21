@@ -909,6 +909,7 @@ mod tests {
         assert_eq!(hwmon_display_value("power1", "2500000"), "2.500 W");
         assert_eq!(hwmon_display_value("curr1", "500000"), "0.500 A");
         assert_eq!(hwmon_display_value("energy1", "3600000000"), "1.000000 Wh");
+        assert_eq!(hwmon_display_value("humidity1", "42500"), "42.5 %");
         assert_eq!(hwmon_display_value("unknown", "raw"), "raw");
     }
 
