@@ -90,12 +90,18 @@ fn hardware_json_from(raw:&str)->String { let mut devices=Vec::new();let bt_serv
     if !devices.iter().any(|d|d.contains("Bluetooth")) && bt_sysfs_present{devices.push(format!("{{\"pci\":\"\",\"name\":{},\"category\":\"Bluetooth\",\"driver\":null,\"service_active\":{},\"rfkill_status\":{}}}",quote("Bluetooth Adapter"),bt_service,quote(bt_rfkill)));}
     format!("[{}]",devices.join(","))
 }
+fn gpu_adapter_count(raw:&str)->usize {
+    raw.lines().filter(|line|{
+        let lower=line.to_ascii_lowercase();
+        lower.contains("vga compatible controller")||lower.contains("3d controller")||lower.contains("display controller")
+    }).count()
+}
 fn gpu_json_from(raw:&str)->String { let mut vendors=Vec::new();let mut models=Vec::new();
     for line in raw.lines(){let l=line.to_ascii_lowercase();if !(l.contains("vga compatible controller")||l.contains("3d controller")||l.contains("display controller")){continue;}
         let v=if l.contains("nvidia")||l.contains("[10de:"){"NVIDIA"}else if l.contains("intel")||l.contains("[8086:"){"Intel"}else if l.contains("amd")||l.contains("ati")||l.contains("[1002:"){"AMD"}else{""};
         if !v.is_empty()&&!vendors.contains(&v){vendors.push(v);} let name=line.split_once(": ").map(|x|x.1.split('[').next().unwrap_or("").trim()).unwrap_or("");if !name.is_empty(){models.push(name.to_string());}
     }
-    format!("{{\"vendor\":{},\"model\":{},\"vendors\":[{}]}}",quote(&if vendors.is_empty(){"Unknown".into()}else{vendors.join(", ")}),quote(&models.join(", ")),vendors.iter().map(|v|quote(v)).collect::<Vec<_>>().join(","))
+    format!("{{\"vendor\":{},\"model\":{},\"gpu_count\":{},\"vendors\":[{}]}}",quote(&if vendors.is_empty(){"Unknown".into()}else{vendors.join(", ")}),quote(&models.join(", ")),gpu_adapter_count(raw),vendors.iter().map(|v|quote(v)).collect::<Vec<_>>().join(","))
 }
 fn system_json_from(raw:&str)->String {
     let cpu=fs::read_to_string("/proc/cpuinfo").unwrap_or_default().lines().find_map(|line|line.strip_prefix("model name\t:").map(str::trim).map(str::to_owned)).unwrap_or_else(||"Unknown".into());
@@ -112,8 +118,9 @@ fn system_json_from(raw:&str)->String {
     let kernel_flavor=if kernel.contains("-lts"){"lts"}else if kernel.contains("-zen"){"zen"}else if kernel.contains("-hardened"){"hardened"}else{"default"};
     let session_env=std::env::var("XDG_SESSION_TYPE").unwrap_or_default().to_ascii_lowercase();
     let session=if session_env=="wayland"||session_env=="x11"{session_env}else if std::env::var_os("WAYLAND_DISPLAY").is_some(){"wayland".into()}else if std::env::var_os("DISPLAY").is_some(){"x11".into()}else{"unknown".into()};
-    let mut gpu_vendors=HashSet::new();let mut gpu_count=0usize;
-    for line in raw.lines(){let lower=line.to_ascii_lowercase();if lower.contains("vga compatible controller")||lower.contains("3d controller")||lower.contains("display controller"){gpu_count+=1;if lower.contains("nvidia")||lower.contains("[10de:"){gpu_vendors.insert("nvidia");}else if lower.contains("intel")||lower.contains("[8086:"){gpu_vendors.insert("intel");}else if lower.contains("amd")||lower.contains("ati")||lower.contains("[1002:"){gpu_vendors.insert("amd");}}}
+    let mut gpu_vendors=HashSet::new();
+    for line in raw.lines(){let lower=line.to_ascii_lowercase();if lower.contains("vga compatible controller")||lower.contains("3d controller")||lower.contains("display controller"){if lower.contains("nvidia")||lower.contains("[10de:"){gpu_vendors.insert("nvidia");}else if lower.contains("intel")||lower.contains("[8086:"){gpu_vendors.insert("intel");}else if lower.contains("amd")||lower.contains("ati")||lower.contains("[1002:"){gpu_vendors.insert("amd");}}}
+    let gpu_count=gpu_adapter_count(raw);
     let hybrid=gpu_count>1;
     let secure_path=Path::new("/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c");
     let legacy_secure_path=Path::new("/sys/firmware/efi/vars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c/data");
@@ -537,4 +544,37 @@ mod tests {
     fn json_quoting_escapes_control_characters() {
         assert_eq!(quote("a\nb\"c"), "\"a\\nb\\\"c\"");
     }
+    #[test]
+    fn nvidia_generation_detection_never_confuses_old_cards_with_open_modules() {
+        assert_eq!(nvidia_generation("01:00.0 VGA compatible controller: NVIDIA Corporation TU104 [GeForce RTX 2080] [10de:1e82]"),"modern");
+        assert_eq!(nvidia_generation("01:00.0 VGA compatible controller: NVIDIA Corporation GP104 [GeForce GTX 1070] [10de:1b81]"),"legacy");
+        assert_eq!(nvidia_generation("01:00.0 3D controller: NVIDIA Corporation [10de:1234]"),"unknown");
+        assert_eq!(nvidia_generation("00:02.0 VGA compatible controller: Intel Corporation [8086:1234]"),"absent");
+    }
+
+    #[test]
+    fn ethernet_only_systems_still_offer_network_manager() {
+        let raw="02:00.0 Ethernet controller: Intel Corporation I219-V [8086:15bc]";
+        assert!(network_profile_supported(raw,"NetworkManager"));
+        assert!(network_profile_supported(raw,"NetworkManager + iwd tools"));
+        assert!(!network_profile_supported(raw,"Broadcom Wi-Fi (broadcom-wl)"));
+    }
+
+    #[test]
+    fn hybrid_gpu_count_includes_two_or_three_adapters_even_from_one_vendor() {
+        let two="00:02.0 VGA compatible controller: Intel UHD [8086:1234]\n01:00.0 3D controller: NVIDIA RTX [10de:1234]";
+        let three="00:02.0 VGA compatible controller: Intel UHD [8086:1234]\n01:00.0 3D controller: NVIDIA RTX [10de:1234]\n02:00.0 Display controller: AMD Radeon [1002:1234]";
+        assert_eq!(gpu_adapter_count(two),2);
+        assert_eq!(gpu_adapter_count(three),3);
+        assert_eq!(gpu_adapter_count("00:02.0 VGA compatible controller: Intel UHD"),1);
+    }
+
+    #[test]
+    fn shared_and_graphics_critical_modules_cannot_be_globally_blacklisted() {
+        for module in ["btusb","iwlwifi","r8169","amdgpu","i915","nvidia"] {
+            assert!(!module_toggle_safe(module));
+        }
+        assert!(module_toggle_safe("wl"));
+    }
+
 }
