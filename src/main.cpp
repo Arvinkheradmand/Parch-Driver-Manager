@@ -31,7 +31,7 @@ struct AppState {
     std::string selected_backup;
     std::vector<Profile> profiles;
     std::vector<AdwActionRow*> sidebar_rows;
-    std::array<std::string,9> sidebar_subtitles;
+    std::array<std::string,11> sidebar_subtitles;
     bool busy{};
     bool refreshing{};
     bool refresh_pending{};
@@ -328,8 +328,8 @@ void profile_page(const char* category,const char* title,const char* description
         if(device_count)gtk_box_append(GTK_BOX(box),hw);
         else{
             GtkWidget* status=adw_status_page_new();
-            const char* status_title=category==std::string("GPU")?_("No GPU detected"):category==std::string("CPU")?_("No CPU detected"):category==std::string("Firmware")?_("No firmware devices detected"):category==std::string("Network")?_("No Network devices detected"):category==std::string("Audio")?_("No Audio devices detected"):_("No Bluetooth devices detected");
-            const char* icon=category==std::string("GPU")?"computer-symbolic":category==std::string("CPU")?"computer-symbolic":category==std::string("Firmware")?"applications-system-symbolic":category==std::string("Network")?"network-wireless-symbolic":category==std::string("Audio")?"audio-card-symbolic":"preferences-system-bluetooth-symbolic";
+            const char* status_title=category==std::string("GPU")?_("No GPU detected"):category==std::string("CPU")?_("No CPU detected"):category==std::string("Firmware")?_("No firmware devices detected"):category==std::string("Network")?_("No Network devices detected"):category==std::string("Audio")?_("No Audio devices detected"):category==std::string("Printer")?_("No printers detected"):category==std::string("Scanner")?_("No scanners detected"):_("No Bluetooth devices detected");
+            const char* icon=category==std::string("GPU")?"computer-symbolic":category==std::string("CPU")?"computer-symbolic":category==std::string("Firmware")?"applications-system-symbolic":category==std::string("Network")?"network-wireless-symbolic":category==std::string("Audio")?"audio-card-symbolic":category==std::string("Printer")?"printer-symbolic":category==std::string("Scanner")?"scanner-symbolic":"preferences-system-bluetooth-symbolic";
             adw_status_page_set_title(ADW_STATUS_PAGE(status),status_title);
             adw_status_page_set_icon_name(ADW_STATUS_PAGE(status),icon);
             gtk_box_append(GTK_BOX(box),status);
@@ -576,9 +576,13 @@ void render_all(char* profiles_raw,char* snapshot_raw){
         state.sidebar_subtitles[4]=audio_installed?_("Installed"):_("Not installed");
         if(!bluetooth_active)bluetooth_active=std::any_of(state.profiles.begin(),state.profiles.end(),[](const Profile& p){return p.category=="Bluetooth"&&p.fully_installed;});
         state.sidebar_subtitles[5]=bluetooth_active?_("Active"):_("Disabled");
-        state.sidebar_subtitles[6]=member(sys,"os","Parch GNU/Linux");
-        state.sidebar_subtitles[7]=_("Driver backups");
-        state.sidebar_subtitles[8]=_("Operation logs");
+        const bool printer_installed=std::any_of(state.profiles.begin(),state.profiles.end(),[](const Profile& p){return p.category=="Printer"&&p.fully_installed;});
+        const bool scanner_installed=std::any_of(state.profiles.begin(),state.profiles.end(),[](const Profile& p){return p.category=="Scanner"&&p.fully_installed;});
+        state.sidebar_subtitles[6]=printer_installed?_("Print stack installed"):_("Print support");
+        state.sidebar_subtitles[7]=scanner_installed?_("Scanner stack installed"):_("Scanner support");
+        state.sidebar_subtitles[8]=member(sys,"os","Parch GNU/Linux");
+        state.sidebar_subtitles[9]=_("Driver backups");
+        state.sidebar_subtitles[10]=_("Operation logs");
     }
     profile_page("GPU",_("GPU"),_("Graphics adapters detected by system prober"),root);
     profile_page("CPU",_("CPU"),_("Processors and CPU microcode status"),root);
@@ -586,12 +590,14 @@ void render_all(char* profiles_raw,char* snapshot_raw){
     profile_page("Network",_("Network"),_("Network interfaces detected by system prober"),root);
     profile_page("Audio",_("Audio"),_("Audio cards and controllers detected"),root);
     profile_page("Bluetooth",_("Bluetooth"),_("Bluetooth controllers and USB adapters"),root);
+    profile_page("Printer",_("Printer"),_("Printing drivers and services"),root);
+    profile_page("Scanner",_("Scanner"),_("Scanner backends and device support"),root);
     info_page(root);
     if(snapshot)json_node_unref(snapshot);
     backup_page();
     logs_page();
     update_sidebar();
-    const std::array<const char*,9> page_names{{_("GPU"),_("CPU"),_("Firmware"),_("Network"),_("Audio"),_("Bluetooth"),_("System Info"),_("Backup"),_("Logs")}};
+    const std::array<const char*,11> page_names{{_("GPU"),_("CPU"),_("Firmware"),_("Network"),_("Audio"),_("Bluetooth"),_("Printer"),_("Scanner"),_("System Info"),_("Backup"),_("Logs")}};
     guint selected_index=0;
     for(guint i=0;i<page_names.size();++i){if(selected==page_names[i]){selected_index=i;break;}}
     if(state.sidebar)gtk_list_box_select_row(state.sidebar,gtk_list_box_get_row_at_index(state.sidebar,static_cast<int>(selected_index)));
@@ -623,14 +629,14 @@ void refresh_all(){
         },result,nullptr);
     }).detach();
 }
-void select_page(GtkListBoxRow* row){if(!row||!ADW_IS_PREFERENCES_ROW(row))return;const char* name=adw_preferences_row_get_title(ADW_PREFERENCES_ROW(row));if(!name||!gtk_stack_get_child_by_name(state.stack,name))return;gtk_stack_set_visible_child_name(state.stack,name);const char* subtitle=_("Parch Driver Manager");if(g_str_equal(name,_("GPU")))subtitle=_("Graphics Drivers");else if(g_str_equal(name,_("CPU")))subtitle=_("CPU Microcode");else if(g_str_equal(name,_("Firmware")))subtitle=_("Device Firmware");else if(g_str_equal(name,_("Network")))subtitle=_("Network Interfaces");else if(g_str_equal(name,_("Audio")))subtitle=_("Audio Stack");else if(g_str_equal(name,_("Bluetooth")))subtitle=_("Bluetooth Services");else if(g_str_equal(name,_("System Info")))subtitle=_("Hardware and OS Details");else if(g_str_equal(name,_("Backup")))subtitle=_("Manage driver backups");else if(g_str_equal(name,_("Logs")))subtitle=_("Activity and Event Logs");adw_window_title_set_title(state.content_title,name);adw_window_title_set_subtitle(state.content_title,subtitle);if(adw_overlay_split_view_get_collapsed(state.split))adw_overlay_split_view_set_show_sidebar(state.split,FALSE);}
+void select_page(GtkListBoxRow* row){if(!row||!ADW_IS_PREFERENCES_ROW(row))return;const char* name=adw_preferences_row_get_title(ADW_PREFERENCES_ROW(row));if(!name||!gtk_stack_get_child_by_name(state.stack,name))return;gtk_stack_set_visible_child_name(state.stack,name);const char* subtitle=_("Parch Driver Manager");if(g_str_equal(name,_("GPU")))subtitle=_("Graphics Drivers");else if(g_str_equal(name,_("CPU")))subtitle=_("CPU Microcode");else if(g_str_equal(name,_("Firmware")))subtitle=_("Device Firmware");else if(g_str_equal(name,_("Network")))subtitle=_("Network Interfaces");else if(g_str_equal(name,_("Audio")))subtitle=_("Audio Stack");else if(g_str_equal(name,_("Bluetooth")))subtitle=_("Bluetooth Services");else if(g_str_equal(name,_("Printer")))subtitle=_("Printing Drivers");else if(g_str_equal(name,_("Scanner")))subtitle=_("Scanner Backends");else if(g_str_equal(name,_("System Info")))subtitle=_("Hardware and OS Details");else if(g_str_equal(name,_("Backup")))subtitle=_("Manage driver backups");else if(g_str_equal(name,_("Logs")))subtitle=_("Activity and Event Logs");adw_window_title_set_title(state.content_title,name);adw_window_title_set_subtitle(state.content_title,subtitle);if(adw_overlay_split_view_get_collapsed(state.split))adw_overlay_split_view_set_show_sidebar(state.split,FALSE);}
 void build_sidebar(){
     state.sidebar=GTK_LIST_BOX(gtk_list_box_new());
     gtk_list_box_set_selection_mode(state.sidebar,GTK_SELECTION_SINGLE);
     gtk_widget_add_css_class(GTK_WIDGET(state.sidebar),"navigation-sidebar");
     gtk_widget_add_css_class(GTK_WIDGET(state.sidebar),"boxed-list");
     gtk_widget_set_vexpand(GTK_WIDGET(state.sidebar),TRUE);
-    const std::array<std::array<const char*,3>,9> pages{{{{_("GPU"),"video-display-symbolic",_("Graphics Drivers")}},{{_("CPU"),"computer-symbolic",_("CPU Microcode")}},{{_("Firmware"),"applications-system-symbolic",_("Device Firmware")}},{{_("Network"),"network-wireless-symbolic",_("Network Interfaces")}},{{_("Audio"),"audio-card-symbolic",_("Audio Stack")}},{{_("Bluetooth"),"bluetooth-symbolic",_("Bluetooth Services")}},{{_("System Info"),"preferences-system-symbolic",_("Hardware and OS Details")}},{{_("Backup"),"drive-harddisk-symbolic",_("Manage driver backups")}},{{_("Logs"),"text-x-generic-symbolic",_("Activity and Event Logs")}}}};
+    const std::array<std::array<const char*,3>,11> pages{{{{_("GPU"),"video-display-symbolic",_("Graphics Drivers")}},{{_("CPU"),"computer-symbolic",_("CPU Microcode")}},{{_("Firmware"),"applications-system-symbolic",_("Device Firmware")}},{{_("Network"),"network-wireless-symbolic",_("Network Interfaces")}},{{_("Audio"),"audio-card-symbolic",_("Audio Stack")}},{{_("Bluetooth"),"bluetooth-symbolic",_("Bluetooth Services")}},{{_("Printer"),"printer-symbolic",_("Printing Drivers")}},{{_("Scanner"),"scanner-symbolic",_("Scanner Backends")}},{{_("System Info"),"preferences-system-symbolic",_("Hardware and OS Details")}},{{_("Backup"),"drive-harddisk-symbolic",_("Manage driver backups")}},{{_("Logs"),"text-x-generic-symbolic",_("Activity and Event Logs")}}}};
     state.sidebar_rows.clear();
     for(guint i=0;i<pages.size();++i){
         const auto& item=pages[i];
