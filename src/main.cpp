@@ -394,6 +394,11 @@ void info_page(JsonObject* root){
         adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(features),_("Platform Features"));
         add_info_row(features,_("Hybrid Graphics"),member(sys,"hybrid_graphics")=="true"?_("Enabled"):_("Disabled"));
         add_info_row(features,_("Detected GPU adapters"),member(sys,"gpu_count","0"));
+        if(member(sys,"nvidia_present")=="true"){
+            add_info_row(features,_("NVIDIA PRIME Offload"),member(sys,"prime_run_available")=="true"?_("Available: prime-run is installed"):_("Install the NVIDIA PRIME package to enable render offload"));
+        }else if(member(sys,"hybrid_graphics")=="true"){
+            add_info_row(features,_("GPU Render Offload"),_("Mesa DRI_PRIME support can select a secondary GPU per application"));
+        }
         add_info_row(features,_("Secure Boot"),member(sys,"secure_boot")=="true"?_("Enabled"):_("Disabled"));
         gtk_box_append(GTK_BOX(box),features);
     }
