@@ -302,7 +302,6 @@ fn bus_devices(bus: &str, category: &str, root_path: &str) -> Vec<String> {
     for path in entries(&root) {
         let Some(name) = path.file_name().map(|v| v.to_string_lossy().into_owned()) else { continue; };
         let driver = link_name(&path.join("driver"));
-        if driver.is_empty() { continue; }
         let modalias = read(&path.join("modalias"));
         let vendor = read(&path.join("vendor"));
         let device = read(&path.join("device"));
