@@ -569,7 +569,8 @@ fn backup_action(action:&str,path:&str)->String{
             if unique.insert(line.to_owned()){pkgs.push(line);}
             if pkgs.len()>1000{return result(false,"Backup contains too many packages")};
         }
-        if !pkgs.is_empty(){
+        let no_packages=pkgs.is_empty();
+        if !no_packages{
             args.extend(pkgs);
             if let Err(error)=privileged(&args,None){return result(false,&error)}
         }
@@ -584,7 +585,7 @@ fn backup_action(action:&str,path:&str)->String{
         if let Err(error)=privileged(&["/usr/bin/tee","/etc/modprobe.d/parch-dm-blacklist.conf"],Some(&safe_config)){
             return result(false,&format!("Driver packages were restored, but the managed module configuration was not: {error}"))
         }
-        return result(true,if pkgs.is_empty(){"Module configuration restored; no driver packages needed installation. A reboot may be required."}else{"Driver packages and managed module configuration restored. A reboot may be required."})
+        return result(true,if no_packages{"Module configuration restored; no driver packages needed installation. A reboot may be required."}else{"Driver packages and managed module configuration restored. A reboot may be required."})
     }
     result(false,"Unsupported backup action")
 }
