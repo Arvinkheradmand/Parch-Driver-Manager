@@ -98,12 +98,9 @@ void authorize_admin_session(){
     if(state.authorizing||state.admin_authorized)return;
     state.authorizing=true;
     if(state.authorization_button)gtk_widget_set_sensitive(state.authorization_button,FALSE);
-    const bool flatpak=g_getenv("FLATPAK_ID")!=nullptr;
     const std::string pid=std::to_string(static_cast<long long>(getpid()));
-    std::thread([flatpak,pid](){
-        std::vector<std::string> args;
-        if(flatpak)args={"flatpak-spawn","--host","pkcheck","--action-id","org.parchlinux.drivermanager.manage","--process",pid,"--detail","program","/usr/lib/parch-driver-manager/pdm-privileged-helper","--allow-user-interaction"};
-        else args={"pkcheck","--action-id","org.parchlinux.drivermanager.manage","--process",pid,"--allow-user-interaction"};
+    std::thread([pid](){
+        std::vector<std::string> args={"pkcheck","--action-id","org.parchlinux.drivermanager.manage","--process",pid,"--detail","program","/usr/lib/parch-driver-manager/pdm-privileged-helper","--allow-user-interaction"};
         std::vector<const gchar*> argv;
         for(const auto& arg:args)argv.push_back(arg.c_str());
         argv.push_back(nullptr);
@@ -419,7 +416,8 @@ void info_page(JsonObject* root){
         }else if(member(sys,"multi_gpu")=="true"){
             add_info_row(features,_("GPU Render Offload"),_("Mesa DRI_PRIME support can select a secondary GPU per application"));
         }
-        add_info_row(features,_("Secure Boot"),member(sys,"secure_boot")=="true"?_("Enabled"):_("Disabled"));
+        const std::string secure_boot=member(sys,"secure_boot","");
+        add_info_row(features,_("Secure Boot"),secure_boot=="true"?_("Enabled"):secure_boot=="false"?_("Disabled"):_("Unknown"));
         gtk_box_append(GTK_BOX(box),features);
         JsonArray* devices=json_object_get_array_member(root,"devices");
         if(devices&&json_array_get_length(devices)>0){
