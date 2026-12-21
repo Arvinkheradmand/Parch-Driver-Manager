@@ -334,15 +334,34 @@ fn backup_create()->String{
     let mut pkgs=Vec::new();
     for p in PROFILES{for pkg in p.packages{if installed.contains(*pkg)&&!pkgs.contains(pkg){pkgs.push(*pkg)}}}
     pkgs.sort_unstable();
+    let explicit_output=host_command("pacman",&["-Qqe"]);
+    if !explicit_output.status.success(){let _=fs::remove_dir_all(&path);return result(false,"Unable to read the explicit package inventory; backup was not created")};
+    let mut explicit=String::from_utf8_lossy(&explicit_output.stdout).lines().map(str::trim).filter(|line|valid_package_name(line)).map(str::to_owned).collect::<Vec<_>>();
+    explicit.sort();explicit.dedup();
     let raw=get_lspci();
     let sys=system_json_from(&raw);
     let gpu=gpu_json_from(&raw);
-    let hardware=hardware_json_from(&raw);
+    let hardware=hardware::devices_json().unwrap_or_else(||hardware_json_from(&raw));
+    let blacklist=fs::read_to_string("/etc/modprobe.d/parch-dm-blacklist.conf").unwrap_or_default();
     let write=write_private_file(&path.join("pkglist.txt"),&format!("{}\n",pkgs.join("\n")))
+        .and_then(|_|write_private_file(&path.join("explicit-packages.txt"),&format!("{}\n",explicit.join("\n"))))
         .and_then(|_|write_private_file(&path.join("modules.txt"),&command_text("lsmod",&[])))
+        .and_then(|_|write_private_file(&path.join("module-blacklist.conf"),&blacklist))
         .and_then(|_|write_private_file(&path.join("hardware.json"),&hardware))
-        .and_then(|_|write_private_file(&path.join("metadata.json"),&format!("{{\"date\":{},\"driver_count\":{},\"system\":{},\"gpu\":{}}}",quote(&date),pkgs.len(),sys,gpu)));
-    match write{Ok(_)=>result(true,&path.to_string_lossy()),Err(e)=>{let _=fs::remove_dir_all(&path);result(false,&e.to_string())}}
+        .and_then(|_|write_private_file(&path.join("metadata.json"),&format!("{{\"schema_version\":2,\"date\":{},\"driver_count\":{},\"explicit_package_count\":{},\"system\":{},\"gpu\":{}}}",quote(&date),pkgs.len(),explicit.len(),sys,gpu)));
+    if let Err(e)=write{let _=fs::remove_dir_all(&path);return result(false,&e.to_string())}
+    let files=["pkglist.txt","explicit-packages.txt","modules.txt","module-blacklist.conf","hardware.json","metadata.json"];
+    let mut checksums=String::new();
+    for name in files {
+        let file=path.join(name);
+        let output=host_command("sha256sum",&[file.to_str().unwrap_or("")]);
+        if !output.status.success(){let _=fs::remove_dir_all(&path);return result(false,&format!("Unable to calculate backup integrity checksum for {name}"))}
+        let digest=String::from_utf8_lossy(&output.stdout).split_whitespace().next().unwrap_or("").to_owned();
+        if digest.len()!=64||!digest.bytes().all(|byte|byte.is_ascii_hexdigit()){let _=fs::remove_dir_all(&path);return result(false,&format!("Invalid integrity checksum for {name}"))}
+        checksums.push_str(&format!("{digest}  {name}\n"));
+    }
+    if let Err(e)=write_private_file(&path.join("checksums.sha256"),&checksums){let _=fs::remove_dir_all(&path);return result(false,&format!("Unable to write backup integrity manifest: {e}"))}
+    result(true,&path.to_string_lossy())
 }
 fn dir_size(path:&Path)->u64{
     let mut total: u64=0;
