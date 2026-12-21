@@ -27,6 +27,7 @@ const PROFILES: &[Profile] = &[
     Profile{name:"Linux Firmware Bundle",description:"Firmware files for supported Linux kernel drivers and devices; this does not add a missing kernel driver",category:"Firmware",packages:&["linux-firmware"],module:""},
     Profile{name:"AMD Open Source",description:"Open-source AMDGPU stack (Mesa, Xorg and Vulkan)",category:"GPU",packages:&["mesa","xf86-video-amdgpu","vulkan-radeon"],module:"amdgpu"},
     Profile{name:"Intel Open Source",description:"Open-source Intel graphics stack (Mesa and Vulkan); the active i915 or xe kernel driver is detected per device",category:"GPU",packages:&["mesa","vulkan-intel"],module:""},
+    Profile{name:"Other GPU (Mesa)",description:"Generic Mesa userspace for detected open-source GPUs not matched to Intel, AMD or NVIDIA profiles; hardware acceleration depends on kernel and Mesa support",category:"GPU",packages:&["mesa"],module:""},
     Profile{name:"NetworkManager",description:"NetworkManager, connection editor and basic networking tools",category:"Network",packages:&["networkmanager","nm-connection-editor"],module:""},
     Profile{name:"NetworkManager + iwd tools",description:"NetworkManager and iwd packages; existing Wi-Fi backend configuration is not changed",category:"Network",packages:&["networkmanager","iwd"],module:""},
     Profile{name:"Broadcom Wi-Fi (broadcom-wl)",description:"Broadcom proprietary Wi-Fi driver via DKMS",category:"Network",packages:&["broadcom-wl-dkms"],module:"wl"},
@@ -223,6 +224,9 @@ fn gpu_vendor_present(raw:&str,vendor:&str)->bool {
             "NVIDIA" => lower.contains("nvidia") || lower.contains("[10de:"),
             "AMD" => lower.contains("amd") || lower.contains("ati") || lower.contains("[1002:"),
             "Intel" => lower.contains("intel") || lower.contains("[8086:"),
+            "Other" => !(lower.contains("nvidia") || lower.contains("[10de:")
+                || lower.contains("intel") || lower.contains("[8086:")
+                || lower.contains("amd") || lower.contains("ati") || lower.contains("[1002:")),
             _ => false,
         }
     })
