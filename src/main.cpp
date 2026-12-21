@@ -282,9 +282,8 @@ void profile_page(const char* category,const char* title,const char* description
             ++device_count;
             const std::string driver=member(d,"driver",_("None"));
             std::string subtitle=std::string(_("Driver in use: "))+driver;
-            if(!profile.module.empty()){
-                subtitle+=std::string(" • ")+(profile.module_disabled?_("Blacklisted"):profile.module_loaded?_("Module loaded"):_("Module not loaded"));
-            }
+            if(member(d,"module_loaded","false")=="true")subtitle+=std::string(" • ")+_("Kernel module loaded");
+            else if(driver!="None"&&member(d,"driver_bound","false")=="true")subtitle+=std::string(" • ")+_("Driver bound; module state unavailable");
             if(category==std::string("Bluetooth")){
                 if(member(d,"service_active","")=="false")subtitle+=std::string(" • ")+_("No Bluetooth service running");
                 if(member(d,"rfkill_status","")=="soft-blocked")subtitle+=std::string(" • ")+_("Bluetooth is soft-blocked");
@@ -323,6 +322,7 @@ void profile_page(const char* category,const char* title,const char* description
             GtkWidget* row=adw_action_row_new();
             adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row),profile.name.c_str());
             std::string subtitle=std::string(_(profile.description.c_str()))+(profile.installed?std::string(" • ")+(profile.fully_installed?_("Installed"):_("Partially installed")):"");
+            if(!profile.module.empty())subtitle+=std::string(" • ")+(profile.module_disabled?_("Blacklisted"):profile.module_loaded?_("Module loaded"):_("Module not loaded"));
             adw_action_row_set_subtitle(ADW_ACTION_ROW(row),subtitle.c_str());
             GtkWidget* actions=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
             gtk_widget_set_valign(actions,GTK_ALIGN_CENTER);
