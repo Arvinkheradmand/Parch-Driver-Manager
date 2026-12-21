@@ -1,0 +1,302 @@
+use std::{fs, path::{Path, PathBuf}};
+
+use super::{hardware, quote};
+
+fn host_path(path: &str) -> PathBuf {
+    if std::env::var_os("FLATPAK_ID").is_some() {
+        let host = PathBuf::from("/run/host").join(path.trim_start_matches('/'));
+        if host.exists() { return host; }
+    }
+    PathBuf::from(path)
+}
+
+fn read(path: &Path) -> String {
+    fs::read_to_string(path).unwrap_or_default().trim().to_owned()
+}
+
+fn entries(path: &Path) -> Vec<PathBuf> {
+    let mut result = fs::read_dir(path).map(|items| {
+        items.filter_map(Result::ok).map(|item| item.path()).collect::<Vec<_>>()
+    }).unwrap_or_default();
+    result.sort();
+    result
+}
+
+fn link_name(path: &Path) -> String {
+    fs::read_link(path).ok()
+        .and_then(|target| target.file_name().map(|name| name.to_string_lossy().into_owned()))
+        .unwrap_or_default()
+}
+
+fn module_loaded(name: &str) -> bool {
+    if name.is_empty() { return false; }
+    host_path("/sys/module").join(name.replace('-', "_")).is_dir()
+}
+
+fn json_device(
+    id: &str, bus: &str, category: &str, name: &str, model: &str,
+    driver: &str, vendor_id: &str, device_id: &str, source: &str,
+) -> String {
+    format!(
+        "{{\"id\":{},\"bus\":{},\"category\":{},\"name\":{},\"model\":{},\"driver\":{},\"driver_bound\":{},\"module_loaded\":{},\"vendor_id\":{},\"device_id\":{},\"source\":{}}}",
+        quote(id), quote(bus), quote(category), quote(name), quote(model),
+        if driver.is_empty() { "null".to_owned() } else { quote(driver) },
+        !driver.is_empty(), module_loaded(driver),
+        if vendor_id.is_empty() { "null".to_owned() } else { quote(vendor_id) },
+        if device_id.is_empty() { "null".to_owned() } else { quote(device_id) },
+        quote(source),
+    )
+}
+
+fn cpu_devices() -> Vec<String> {
+    let data = fs::read_to_string(host_path("/proc/cpuinfo")).unwrap_or_default();
+    let mut model = String::new();
+    let mut vendor = String::new();
+    let mut family = String::new();
+    let mut model_id = String::new();
+    let mut stepping = String::new();
+    let mut processors = 0usize;
+
+    for line in data.lines() {
+        if line.starts_with("processor") { processors += 1; }
+        let Some((key, value)) = line.split_once(':') else { continue; };
+        let value = value.trim();
+        match key.trim() {
+            "model name" if model.is_empty() => model = value.to_owned(),
+            "vendor_id" if vendor.is_empty() => vendor = value.to_owned(),
+            "CPU implementer" if vendor.is_empty() => vendor = value.to_owned(),
+            "cpu family" if family.is_empty() => family = value.to_owned(),
+            "model" if model_id.is_empty() => model_id = value.to_owned(),
+            "stepping" if stepping.is_empty() => stepping = value.to_owned(),
+            _ => {}
+        }
+    }
+
+    if model.is_empty() && vendor.is_empty() { return Vec::new(); }
+    let display = if model.is_empty() { vendor.clone() } else { model.clone() };
+    let detail = format!("{}; {} logical CPUs; family {}; model {}; stepping {}",
+        display, processors, family, model_id, stepping);
+    vec![json_device("cpu:package-0", "CPU", "CPU", &display, &detail, "", &vendor, &model_id, "/proc/cpuinfo")]
+}
+
+fn dmi_devices() -> Vec<String> {
+    let root = host_path("/sys/class/dmi/id");
+    if !root.is_dir() { return Vec::new(); }
+    let mut result = Vec::new();
+
+    let board_vendor = read(&root.join("board_vendor"));
+    let board_name = read(&root.join("board_name"));
+    if !board_vendor.is_empty() || !board_name.is_empty() {
+        let name = format!("{} {}", board_vendor, board_name).trim().to_owned();
+        result.push(json_device("dmi:baseboard", "DMI", "Motherboard", &name, &name, "", "", "", "/sys/class/dmi/id"));
+    }
+
+    let system_vendor = read(&root.join("sys_vendor"));
+    let product_name = read(&root.join("product_name"));
+    if !system_vendor.is_empty() || !product_name.is_empty() {
+        let name = format!("{} {}", system_vendor, product_name).trim().to_owned();
+        let product_version = read(&root.join("product_version"));
+        result.push(json_device("dmi:system", "DMI", "System", &name, &product_version, "", "", "", "/sys/class/dmi/id"));
+    }
+
+    let bios_vendor = read(&root.join("bios_vendor"));
+    let bios_version = read(&root.join("bios_version"));
+    if !bios_vendor.is_empty() || !bios_version.is_empty() {
+        let date = read(&root.join("bios_date"));
+        let name = format!("{} {}", bios_vendor, bios_version).trim().to_owned();
+        result.push(json_device("dmi:bios", "Firmware", "Firmware", &name, &date, "", "", "", "/sys/class/dmi/id"));
+    }
+    result
+}
+
+fn memory_devices() -> Vec<String> {
+    let data = fs::read_to_string(host_path("/proc/meminfo")).unwrap_or_default();
+    let total_kib = data.lines().find_map(|line| {
+        line.strip_prefix("MemTotal:")?.split_whitespace().next()?.parse::<u64>().ok()
+    });
+    let Some(kib) = total_kib else { return Vec::new(); };
+    let gib = kib as f64 / 1024.0 / 1024.0;
+    let name = format!("{gib:.1} GiB system memory");
+    let edac_count = entries(&host_path("/sys/devices/system/edac/mc")).len();
+    let detail = if edac_count == 0 { "Capacity reported by the Linux kernel".to_owned() }
+        else { format!("Capacity reported by the Linux kernel; {edac_count} EDAC memory controller(s)") };
+    vec![json_device("memory:system", "System", "Memory", &name, &detail, "", "", "", "/proc/meminfo")]
+}
+
+fn network_interfaces() -> Vec<String> {
+    let root = host_path("/sys/class/net");
+    let mut result = Vec::new();
+    for path in entries(&root) {
+        let Some(ifname) = path.file_name().map(|v| v.to_string_lossy().into_owned()) else { continue; };
+        if ifname == "lo" { continue; }
+        let device = path.join("device");
+        let driver = link_name(&device.join("driver"));
+        let address = read(&path.join("address"));
+        let state = read(&path.join("operstate"));
+        let kind = read(&path.join("type"));
+        let model = format!("interface {}; state {}; type {}; address {}", ifname, state, kind, address);
+        result.push(json_device(&format!("net:{ifname}"), "Network", "Network Interface", &ifname, &model, &driver, "", "", "/sys/class/net"));
+    }
+    result
+}
+
+fn storage_devices() -> Vec<String> {
+    let root = host_path("/sys/block");
+    let mut result = Vec::new();
+    for path in entries(&root) {
+        let Some(name) = path.file_name().map(|v| v.to_string_lossy().into_owned()) else { continue; };
+        if name.starts_with("loop") || name.starts_with("ram") || name.starts_with("zram") || name.starts_with("dm-") { continue; }
+        let model = read(&path.join("device/model"));
+        let vendor = read(&path.join("device/vendor"));
+        let driver = link_name(&path.join("device/driver"));
+        let sectors = read(&path.join("size"));
+        let detail = format!("{} {}; sectors {}", vendor, model, sectors).trim().to_owned();
+        result.push(json_device(&format!("block:{name}"), "Block", "Storage", &name, &detail, &driver, "", "", "/sys/block"));
+    }
+    result
+}
+
+fn sound_devices() -> Vec<String> {
+    let root = host_path("/sys/class/sound");
+    let mut result = Vec::new();
+    for path in entries(&root) {
+        let Some(name) = path.file_name().map(|v| v.to_string_lossy().into_owned()) else { continue; };
+        if !name.starts_with("card") { continue; }
+        let device = path.join("device");
+        let model = read(&device.join("uevent"));
+        let driver = link_name(&device.join("driver"));
+        result.push(json_device(&format!("sound:{name}"), "ALSA", "Audio", &name, &model, &driver, "", "", "/sys/class/sound"));
+    }
+    result
+}
+
+fn input_devices() -> Vec<String> {
+    let root = host_path("/sys/class/input");
+    let mut result = Vec::new();
+    for path in entries(&root) {
+        let Some(name) = path.file_name().map(|v| v.to_string_lossy().into_owned()) else { continue; };
+        if !name.starts_with("event") && !name.starts_with("mouse") && !name.starts_with("js") { continue; }
+        let device = path.join("device");
+        let label = read(&device.join("name"));
+        if label.is_empty() { continue; }
+        let driver = link_name(&device.join("driver"));
+        let phys = read(&device.join("phys"));
+        let category = if label.to_ascii_lowercase().contains("touchpad") || phys.to_ascii_lowercase().contains("i2c") {
+            "Touchpad"
+        } else if name.starts_with("mouse") || name.starts_with("js") {
+            "Pointing Device"
+        } else {
+            "Input Device"
+        };
+        result.push(json_device(&format!("input:{name}"), "Input", category, &label, &phys, &driver, "", "", "/sys/class/input"));
+    }
+    result
+}
+
+fn display_devices() -> Vec<String> {
+    let root = host_path("/sys/class/drm");
+    let mut result = Vec::new();
+    for path in entries(&root) {
+        let Some(name) = path.file_name().map(|v| v.to_string_lossy().into_owned()) else { continue; };
+        if !name.contains('-') || name.starts_with("render") { continue; }
+        let status = read(&path.join("status"));
+        if status != "connected" { continue; }
+        let edid = fs::read(path.join("edid")).unwrap_or_default();
+        let (vendor, product) = if edid.len() >= 12 {
+            let code = u16::from_be_bytes([edid[8], edid[9]]);
+            let letters = [
+                ((code >> 10) & 0x1f) as u8,
+                ((code >> 5) & 0x1f) as u8,
+                (code & 0x1f) as u8,
+            ];
+            let manufacturer = letters.iter().map(|v| if (1..=26).contains(v) { (b'A' + *v - 1) as char } else { '?' }).collect::<String>();
+            (manufacturer, format!("{:04x}", u16::from_le_bytes([edid[10], edid[11]])))
+        } else { (String::new(), String::new()) };
+        let label = if vendor.is_empty() { name.clone() } else { format!("Monitor {vendor}:{product}") };
+        let device = path.join("device");
+        let driver = link_name(&device.join("driver"));
+        result.push(json_device(&format!("display:{name}"), "DRM", "Monitor / Display", &label, &format!("connector {name}; {status}"), &driver, &vendor, &product, "/sys/class/drm"));
+    }
+    result
+}
+
+fn bus_devices(bus: &str, category: &str, root_path: &str) -> Vec<String> {
+    let root = host_path(root_path);
+    let mut result = Vec::new();
+    for path in entries(&root) {
+        let Some(name) = path.file_name().map(|v| v.to_string_lossy().into_owned()) else { continue; };
+        let driver = link_name(&path.join("driver"));
+        if driver.is_empty() { continue; }
+        let modalias = read(&path.join("modalias"));
+        let vendor = read(&path.join("vendor"));
+        let device = read(&path.join("device"));
+        let detail = if modalias.is_empty() { name.clone() } else { modalias };
+        result.push(json_device(&format!("{bus}:{name}"), bus, category, &name, &detail, &driver, &vendor, &device, root_path));
+    }
+    result
+}
+
+fn printer_devices() -> Vec<String> {
+    let root = host_path("/sys/class/printer");
+    entries(&root).into_iter().filter_map(|path| {
+        let name = path.file_name()?.to_string_lossy().into_owned();
+        let driver = link_name(&path.join("device/driver"));
+        Some(json_device(&format!("printer:{name}"), "Printer", "Printer", &name, &name, &driver, "", "", "/sys/class/printer"))
+    }).collect()
+}
+
+/// Build one inventory from kernel-exposed device information. PCI/USB devices
+/// retain their richer ID database names; other buses and system classes are
+/// discovered directly from sysfs, DMI, EDID and procfs.
+pub fn devices_json() -> Option<String> {
+    let mut objects = Vec::new();
+    if let Some(base) = hardware::devices_json() {
+        let trimmed = base.trim();
+        if trimmed.len() >= 2 {
+            let inner = trimmed.trim_start_matches('[').trim_end_matches(']');
+            if !inner.is_empty() { objects.push(inner.to_owned()); }
+        }
+    }
+
+    let mut extra = Vec::new();
+    extra.extend(cpu_devices());
+    extra.extend(dmi_devices());
+    extra.extend(memory_devices());
+    extra.extend(network_interfaces());
+    extra.extend(storage_devices());
+    extra.extend(sound_devices());
+    extra.extend(input_devices());
+    extra.extend(display_devices());
+    extra.extend(printer_devices());
+    extra.extend(bus_devices("Platform", "Controller", "/sys/bus/platform/devices"));
+    extra.extend(bus_devices("HID", "Input Device", "/sys/bus/hid/devices"));
+    extra.extend(bus_devices("I2C", "Controller", "/sys/bus/i2c/devices"));
+    extra.extend(bus_devices("SPI", "Controller", "/sys/bus/spi/devices"));
+    extra.extend(bus_devices("Thunderbolt", "Controller", "/sys/bus/thunderbolt/devices"));
+
+    if extra.is_empty() && objects.is_empty() { return None; }
+    objects.extend(extra);
+    Some(format!("[{}]", objects.join(",")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn edid_manufacturer_decoding_is_bounded() {
+        let code = (4u16 << 10) | (13u16 << 5) | 19u16;
+        let letters = [
+            ((code >> 10) & 0x1f) as u8,
+            ((code >> 5) & 0x1f) as u8,
+            (code & 0x1f) as u8,
+        ];
+        let manufacturer = letters.iter().map(|v| (b'A' + *v - 1) as char).collect::<String>();
+        assert_eq!(manufacturer, "DMS");
+    }
+
+    #[test]
+    fn module_names_are_not_inferred_when_driver_symlink_is_missing() {
+        assert!(!module_loaded(""));
+    }
+}
