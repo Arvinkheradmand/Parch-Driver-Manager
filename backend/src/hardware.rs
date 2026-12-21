@@ -4,7 +4,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use super::{database, quote};
+use super::{database, host_command, quote};
 
 #[derive(Default)]
 struct IdDatabase {
@@ -115,6 +115,19 @@ fn module_loaded(name: &str) -> bool {
     sysfs_path("/sys/module").join(normalized).is_dir()
 }
 
+fn candidate_modules_json(modalias: &str) -> String {
+    if modalias.is_empty() { return "[]".to_owned(); }
+    let output = host_command("modprobe", &["--resolve-alias", modalias]);
+    if !output.status.success() { return "[]".to_owned(); }
+    let mut modules = Vec::new();
+    for module in String::from_utf8_lossy(&output.stdout).split_whitespace() {
+        if module.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') && !modules.iter().any(|item: &String| item == module) {
+            modules.push(module.to_owned());
+        }
+    }
+    format!("[{}]", modules.iter().map(|module| quote(module)).collect::<Vec<_>>().join(","))
+}
+
 fn sorted_entries(path: &Path) -> Vec<PathBuf> {
     let mut entries = match fs::read_dir(path) {
         Ok(entries) => entries.filter_map(Result::ok).map(|entry| entry.path()).collect::<Vec<_>>(),
@@ -194,9 +207,9 @@ fn pci_devices(db: &IdDatabase) -> Vec<String> {
         let category = pci_category(&class);
 
         devices.push(format!(
-            "{{\"bus\":\"PCI\",\"pci\":{},\"address\":{},\"vendor_id\":{},\"device_id\":{},\"subsystem_vendor_id\":{},\"subsystem_device_id\":{},\"revision\":{},\"class\":{},\"modalias\":{},\"driver\":{},\"driver_bound\":{},\"module_loaded\":{},\"category\":{},\"name\":{}}}",
+            "{{\"bus\":\"PCI\",\"pci\":{},\"address\":{},\"vendor_id\":{},\"device_id\":{},\"subsystem_vendor_id\":{},\"subsystem_device_id\":{},\"revision\":{},\"class\":{},\"modalias\":{},\"candidate_modules\":{},\"driver\":{},\"driver_bound\":{},\"module_loaded\":{},\"category\":{},\"name\":{}}}",
             quote(&address), quote(&address), quote(&vendor), quote(&device), quote(&subsystem_vendor),
-            quote(&subsystem_device), quote(&revision), quote(&class), quote(&modalias),
+            quote(&subsystem_device), quote(&revision), quote(&class), quote(&modalias), candidate_modules_json(&modalias),
             if driver.is_empty() { "null".to_owned() } else { quote(&driver) },
             !driver.is_empty(), module_loaded(&driver), quote(category), quote(&name)
         ));
@@ -250,9 +263,9 @@ fn usb_devices(db: &IdDatabase, bluetooth_active: bool, rfkill_status: &str) -> 
             }
 
             interface_json.push(format!(
-                "{{\"name\":{},\"class\":{},\"subclass\":{},\"protocol\":{},\"modalias\":{},\"driver\":{},\"module_loaded\":{}}}",
+                "{{\"name\":{},\"class\":{},\"subclass\":{},\"protocol\":{},\"modalias\":{},\"candidate_modules\":{},\"driver\":{},\"module_loaded\":{}}}",
                 quote(&interface), quote(&class), quote(&subclass), quote(&protocol),
-                quote(&interface_modalias),
+                quote(&interface_modalias), candidate_modules_json(&interface_modalias),
                 if driver.is_empty() { "null".to_owned() } else { quote(&driver) }, module_loaded(&driver)
             ));
         }
