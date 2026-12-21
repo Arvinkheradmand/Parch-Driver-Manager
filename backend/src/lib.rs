@@ -33,6 +33,11 @@ const PROFILES: &[Profile] = &[
     Profile{name:"Broadcom Wi-Fi (broadcom-wl)",description:"Broadcom proprietary Wi-Fi driver via DKMS",category:"Network",packages:&["broadcom-wl-dkms"],module:"wl"},
     Profile{name:"RTL8821CE Wi-Fi",description:"Realtek RTL8821CE driver",category:"Network",packages:&["rtl8821ce-dkms-git"],module:"8821ce"},
     Profile{name:"PipeWire Audio",description:"PipeWire with ALSA, PulseAudio compatibility and WirePlumber",category:"Audio",packages:&["pipewire","pipewire-alsa","pipewire-pulse","wireplumber"],module:""},
+    Profile{name:"Printing Core (IPP Everywhere)",description:"Driverless IPP printing support through CUPS; device and network support depends on printer capabilities",category:"Printer",packages:&["cups","cups-filters","ipp-usb"],module:""},
+    Profile{name:"Gutenprint Printer Drivers",description:"Additional open-source printer drivers for supported models; check the supported-device list before installation",category:"Printer",packages:&["gutenprint"],module:""},
+    Profile{name:"HP Printer Support",description:"HP device support through HPLIP; model-specific features and plugin requirements vary",category:"Printer",packages:&["hplip"],module:""},
+    Profile{name:"SANE Scanner Backends",description:"Scanner backends for supported USB and network scanners; exact model support varies by backend",category:"Scanner",packages:&["sane","sane-airscan"],module:""},
+
     Profile{name:"BlueZ Core",description:"Desktop-independent Bluetooth service and command-line utilities",category:"Bluetooth",packages:&["bluez","bluez-utils"],module:"btusb"},
     Profile{name:"BlueZ + KDE Bluedevil",description:"Standard Bluetooth stack with KDE integration",category:"Bluetooth",packages:&["bluez","bluez-utils","bluedevil"],module:"btusb"},
     Profile{name:"BlueZ + Blueman",description:"Standard Bluetooth stack with GTK Blueman",category:"Bluetooth",packages:&["bluez","bluez-utils","blueman"],module:"btusb"},
