@@ -221,21 +221,27 @@ fn cpu_vendor_present(name:&str)->bool {
     else if wanted.starts_with("amd") { cpu.contains("authenticamd") || cpu.contains("amd") }
     else { false }
 }
+fn has_vendor_token(value:&str,token:&str)->bool {
+    value.split(|character:char| !character.is_ascii_alphanumeric())
+        .any(|part|part.eq_ignore_ascii_case(token))
+}
+fn gpu_vendor_matches_line(lower:&str,vendor:&str)->bool {
+    match vendor {
+        "NVIDIA" => has_vendor_token(lower,"nvidia") || lower.contains("[10de:"),
+        "AMD" => has_vendor_token(lower,"amd") || has_vendor_token(lower,"ati") || lower.contains("[1002:"),
+        "Intel" => has_vendor_token(lower,"intel") || lower.contains("[8086:"),
+        "Other" => !(has_vendor_token(lower,"nvidia") || lower.contains("[10de:")
+            || has_vendor_token(lower,"intel") || lower.contains("[8086:")
+            || has_vendor_token(lower,"amd") || has_vendor_token(lower,"ati") || lower.contains("[1002:")),
+        _ => false,
+    }
+}
 fn gpu_vendor_present(raw:&str,vendor:&str)->bool {
     let pci_match=raw.lines().filter(|line| {
         let lower=line.to_ascii_lowercase();
         lower.contains("vga compatible controller") || lower.contains("3d controller") || lower.contains("display controller")
     }).any(|line| {
-        let lower=line.to_ascii_lowercase();
-        match vendor {
-            "NVIDIA" => lower.contains("nvidia") || lower.contains("[10de:"),
-            "AMD" => lower.contains("amd") || lower.contains("ati") || lower.contains("[1002:"),
-            "Intel" => lower.contains("intel") || lower.contains("[8086:"),
-            "Other" => !(lower.contains("nvidia") || lower.contains("[10de:")
-                || lower.contains("intel") || lower.contains("[8086:")
-                || lower.contains("amd") || lower.contains("ati") || lower.contains("[1002:")),
-            _ => false,
-        }
+        gpu_vendor_matches_line(&line.to_ascii_lowercase(),vendor)
     });
     if pci_match { return true; }
     let root=if std::env::var_os("FLATPAK_ID").is_some()&&Path::new("/run/host/sys/class/drm").is_dir(){
@@ -709,6 +715,15 @@ mod tests {
         assert!(!network_profile_supported("04:00.0 Ethernet controller: Broadcom Inc. NetXtreme","Broadcom Wi-Fi (broadcom-wl)"));
         assert!(network_profile_supported("03:00.0 Network controller: Realtek RTL8821CE 802.11ac Wireless Adapter","RTL8821CE Wi-Fi"));
         assert!(!network_profile_supported("03:00.0 Network controller: Intel Corporation Wi-Fi","RTL8821CE Wi-Fi"));
+    }
+
+    #[test]
+    fn gpu_vendor_matching_does_not_read_ati_from_compatible() {
+        let intel = "00:02.0 vga compatible controller: intel corporation uhd graphics [8086:9a49]";
+        assert!(!gpu_vendor_matches_line(intel,"AMD"));
+        assert!(!gpu_vendor_matches_line(intel,"Other"));
+        assert!(gpu_vendor_matches_line("01:00.0 vga compatible controller: ati technologies [1002:6898]","AMD"));
+        assert!(gpu_vendor_matches_line("01:00.0 vga compatible controller: unknown vendor [1234:5678]","Other"));
     }
 
     #[test]
