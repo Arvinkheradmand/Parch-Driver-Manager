@@ -307,11 +307,42 @@ fn network_interfaces() -> Vec<String> {
         let address = read(&path.join("address"));
         let state = read(&path.join("operstate"));
         let kind = read(&path.join("type"));
+        let carrier = read(&path.join("carrier"));
+        let speed = read(&path.join("speed"));
+        let duplex = read(&path.join("duplex"));
+        let mtu = read(&path.join("mtu"));
+        let wireless = path.join("wireless").is_dir() || path.join("phy80211").exists();
         let oui = device_databases::oui_vendor_name(&address).unwrap_or_default();
-        let model = format!("interface {}; state {}; type {}; address {}; vendor {}", ifname, state, kind, address, oui);
+        let model = format!("interface {}; state {}; type {}; address {}; vendor {}; carrier {}; speed {} Mbps; duplex {}; MTU {}; wireless {}",
+            ifname, state, kind, address, oui, carrier, speed, duplex, mtu, wireless);
         result.push(json_device(&format!("net:{ifname}"), "Network", "Network Interface", &ifname, &model, &driver, "", "", "/sys/class/net"));
     }
     result
+}
+
+fn storage_capacity(sectors: &str) -> String {
+    sectors.parse::<u64>().ok()
+        .map(|count| format!("{:.1} GiB", count as f64 * 512.0 / 1024.0 / 1024.0 / 1024.0))
+        .unwrap_or_else(|| "unknown capacity".to_owned())
+}
+
+fn hwmon_display_value(channel: &str, raw: &str) -> String {
+    let Some(value) = raw.parse::<i64>().ok() else { return raw.to_owned(); };
+    if channel.starts_with("temp") {
+        format!("{:.1} °C", value as f64 / 1000.0)
+    } else if channel.starts_with("fan") {
+        format!("{value} RPM")
+    } else if channel.starts_with("in") {
+        format!("{:.3} V", value as f64 / 1000.0)
+    } else if channel.starts_with("power") {
+        format!("{:.3} W", value as f64 / 1_000_000.0)
+    } else if channel.starts_with("curr") {
+        format!("{:.3} A", value as f64 / 1_000_000.0)
+    } else if channel.starts_with("energy") {
+        format!("{:.3} Wh", value as f64 / 1_000_000.0)
+    } else {
+        raw.to_owned()
+    }
 }
 
 fn storage_devices() -> Vec<String> {
@@ -325,7 +356,7 @@ fn storage_devices() -> Vec<String> {
         let revision = read(&path.join("device/rev"));
         let driver = link_name(&path.join("device/driver"));
         let sectors = read(&path.join("size"));
-        let capacity = sectors.parse::<u64>().ok().map(|count| format!("{:.1} GiB", count as f64 * 512.0 / 1024.0 / 1024.0 / 1024.0)).unwrap_or_else(|| "unknown capacity".to_owned());
+        let capacity = storage_capacity(&sectors);
         let logical_sector = read(&path.join("queue/logical_block_size"));
         let rotational = read(&path.join("queue/rotational"));
         let removable = read(&path.join("removable"));
@@ -490,7 +521,7 @@ fn sensor_devices() -> Vec<String> {
             let label_file = path.join(format!("{channel_name}_label"));
             let channel_label = read(&label_file);
             let display = if channel_label.is_empty() { channel_name.to_owned() } else { channel_label };
-            channels.push(format!("{display}: {value}"));
+            channels.push(format!("{display}: {}", hwmon_display_value(channel_name, &value)));
         }
         let detail = if channels.is_empty() { name.clone() } else { format!("{}; {}", name, channels.join("; ")) };
         result.push(json_device(&format!("sensor:{name}"), "hwmon", "Sensors", &label, &detail, &driver, "", "", "/sys/class/hwmon"));
@@ -512,10 +543,19 @@ fn power_supply_devices() -> Vec<String> {
         let technology = read(&path.join("technology"));
         let voltage = read(&path.join("voltage_now"));
         let online = read(&path.join("online"));
+        let energy_now = read(&path.join("energy_now"));
+        let energy_full = read(&path.join("energy_full"));
+        let charge_now = read(&path.join("charge_now"));
+        let charge_full = read(&path.join("charge_full"));
+        let current_now = read(&path.join("current_now"));
+        let cycle_count = read(&path.join("cycle_count"));
         let driver = link_name(&path.join("device/driver"));
         let mut details = vec![kind, format!("{} {}", manufacturer, model).trim().to_owned()];
         for (label, value) in [("status", status), ("health", health), ("capacity %", capacity),
-            ("technology", technology), ("voltage µV", voltage), ("online", online)] {
+            ("technology", technology), ("voltage µV", voltage), ("online", online),
+            ("energy now µWh", energy_now), ("energy full µWh", energy_full),
+            ("charge now µAh", charge_now), ("charge full µAh", charge_full),
+            ("current µA", current_now), ("cycle count", cycle_count)] {
             if !value.is_empty() { details.push(format!("{label}: {value}")); }
         }
         let detail = details.into_iter().filter(|value| !value.is_empty()).collect::<Vec<_>>().join("; ");
@@ -784,6 +824,23 @@ pub fn devices_json() -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn storage_capacity_uses_linux_512_byte_sector_units() {
+        assert_eq!(storage_capacity("2097152"), "1.0 GiB");
+        assert_eq!(storage_capacity("0"), "0.0 GiB");
+        assert_eq!(storage_capacity("not-a-number"), "unknown capacity");
+    }
+
+    #[test]
+    fn hwmon_channels_are_displayed_with_sensor_units() {
+        assert_eq!(hwmon_display_value("temp1", "42500"), "42.5 °C");
+        assert_eq!(hwmon_display_value("fan1", "1800"), "1800 RPM");
+        assert_eq!(hwmon_display_value("in0", "1200"), "1.200 V");
+        assert_eq!(hwmon_display_value("power1", "2500000"), "2.500 W");
+        assert_eq!(hwmon_display_value("curr1", "500000"), "0.500 A");
+        assert_eq!(hwmon_display_value("unknown", "raw"), "raw");
+    }
 
     #[test]
     fn edid_manufacturer_decoding_is_bounded() {
