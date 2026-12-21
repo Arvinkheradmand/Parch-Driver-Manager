@@ -702,19 +702,25 @@ fn verify_backup_integrity(directory:&Path)->Result<(),String>{
     }
     Ok(())
 }
+fn validated_backup_path(root:&Path,candidate:&Path)->Result<PathBuf,String>{
+    let canonical_root=root.canonicalize().map_err(|error|format!("Backup directory unavailable: {error}"))?;
+    let metadata=fs::symlink_metadata(candidate).map_err(|error|error.to_string())?;
+    if metadata.file_type().is_symlink()||!metadata.is_dir()
+        || !candidate.file_name().map(|name|name.to_string_lossy().starts_with(BACKUP_PREFIX)).unwrap_or(false) {
+        return Err("Invalid backup path".into());
+    }
+    let canonical=candidate.canonicalize().map_err(|error|error.to_string())?;
+    if canonical.parent()!=Some(canonical_root.as_path()) {
+        return Err("Invalid backup path".into());
+    }
+    Ok(canonical)
+}
 fn backup_action(action:&str,path:&str)->String{
     let root=backup_dir();
-    let canonical_root=match root.canonicalize(){Ok(p)=>p,Err(e)=>return result(false,&format!("Backup directory unavailable: {e}"))};
-    let candidate=Path::new(path);
-    let metadata=match fs::symlink_metadata(candidate){Ok(m)=>m,Err(e)=>return result(false,&e.to_string())};
-    if metadata.file_type().is_symlink()||!metadata.is_dir()
-        || !candidate.file_name().map(|x|x.to_string_lossy().starts_with(BACKUP_PREFIX)).unwrap_or(false) {
-        return result(false,"Invalid backup path");
-    }
-    let canonical=match candidate.canonicalize(){Ok(p)=>p,Err(e)=>return result(false,&e.to_string())};
-    if canonical.parent()!=Some(canonical_root.as_path()) {
-        return result(false,"Invalid backup path");
-    }
+    let canonical=match validated_backup_path(&root,Path::new(path)){
+        Ok(path)=>path,
+        Err(error)=>return result(false,&error),
+    };
     if action=="delete"{return match fs::remove_dir_all(&canonical){Ok(_)=>result(true,"Backup deleted"),Err(e)=>result(false,&e.to_string())};}
     if action=="restore"{
         if let Err(error)=verify_backup_integrity(&canonical){return result(false,&error)}
