@@ -423,9 +423,20 @@ std::string localized_diagnostic_value(const std::string& value){
         "Not detected",
         "Installed; no supported devices reported",
         "Installed; device query unavailable",
-        "Not installed"
+        "Not installed",
+        "Unavailable",
+        "No kernel warnings or errors in this boot",
+        "Kernel journal unavailable"
     };
     for(const char* message:messages)if(value==message)return _(message);
+    constexpr const char* loaded_suffix=" loaded";
+    if(value.ends_with(loaded_suffix)){
+        const auto count=value.substr(0,value.size()-std::char_traits<char>::length(loaded_suffix));
+        gchar* translated=g_strdup_printf(_("%s loaded kernel modules"),count.c_str());
+        std::string result=translated?std::string(translated):value;
+        g_free(translated);
+        return result;
+    }
     constexpr const char* missing_prefix="Missing for: ";
     if(value.starts_with(missing_prefix))return std::string(_(missing_prefix))+value.substr(std::char_traits<char>::length(missing_prefix));
     constexpr const char* firmware_prefix="Installed; ";
@@ -487,6 +498,11 @@ void info_page(JsonObject* root){
         add_info_row(services,_("Bluetooth Service"),localized_service_status(member(sys,"bluetooth_service","unknown")));
         add_info_row(services,_("Printing Service"),localized_service_status(member(sys,"cups_service","unknown")));
         gtk_box_append(GTK_BOX(box),services);
+        GtkWidget* kernel_diagnostics=adw_preferences_group_new();
+        adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(kernel_diagnostics),_("Kernel Diagnostics"));
+        add_info_row(kernel_diagnostics,_("Loaded Kernel Modules"),localized_diagnostic_value(member(sys,"loaded_modules",_("Unknown"))));
+        add_info_row(kernel_diagnostics,_("Recent Kernel Warnings"),localized_diagnostic_value(member(sys,"kernel_log_summary",_("Unknown"))));
+        gtk_box_append(GTK_BOX(box),kernel_diagnostics);
         JsonArray* devices=json_object_get_array_member(root,"devices");
         if(devices&&json_array_get_length(devices)>0){
             GtkWidget* inventory=adw_preferences_group_new();
