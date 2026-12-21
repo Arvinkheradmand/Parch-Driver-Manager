@@ -423,7 +423,7 @@ void info_page(JsonObject* root){
         if(devices&&json_array_get_length(devices)>0){
             GtkWidget* inventory=adw_preferences_group_new();
             adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(inventory),_("Complete Hardware Inventory"));
-            adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(inventory),_("All detected PCI and USB devices, including devices outside the driver categories."));
+            adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(inventory),_("All detected hardware from PCI, USB, CPU, DMI, DRM, network, storage, input, audio, firmware and other kernel device interfaces."));
             for(guint i=0;i<json_array_get_length(devices);++i){
                 JsonObject* device=json_array_get_object_element(devices,i);
                 const std::string driver=member(device,"driver",_("None"));
