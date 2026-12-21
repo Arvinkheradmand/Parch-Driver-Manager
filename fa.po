@@ -818,3 +818,30 @@ msgstr "مودم WWAN"
 
 msgid "Serial"
 msgstr "سریال"
+
+msgid "Kernel Headers"
+msgstr "سرآیندهای کرنل"
+
+msgid "DKMS Status"
+msgstr "وضعیت DKMS"
+
+msgid "Initramfs Generator"
+msgstr "ابزار ساخت Initramfs"
+
+msgid "Firmware Update Support (fwupd)"
+msgstr "پشتیبانی به‌روزرسانی میان‌افزار (fwupd)"
+
+msgid "Available for detected installed kernels"
+msgstr "برای کرنل‌های نصب‌شدهٔ شناسایی‌شده موجود است"
+
+msgid "Unavailable or no DKMS modules registered"
+msgstr "در دسترس نیست یا ماژولی در DKMS ثبت نشده است"
+
+msgid "Installed; no supported devices reported"
+msgstr "نصب شده؛ دستگاه پشتیبانی‌شده‌ای گزارش نشده است"
+
+msgid "Installed; device query unavailable"
+msgstr "نصب شده؛ دریافت فهرست دستگاه‌ها ممکن نیست"
+
+msgid "Not detected"
+msgstr "شناسایی نشد"
