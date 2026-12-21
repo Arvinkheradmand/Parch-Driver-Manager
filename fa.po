@@ -613,3 +613,12 @@ msgstr "پردازنده‌ها و وضعیت میکروکد"
 
 msgid "System firmware and firmware package status"
 msgstr "میان‌افزار سیستم و وضعیت بسته میان‌افزار"
+
+msgid "Kernel driver candidates: "
+msgstr "درایورهای کرنل پیشنهادی: "
+
+msgid "Intel processor microcode package; the bootloader entry may need an explicit microcode initrd line"
+msgstr "بسته میکروکد پردازنده اینتل؛ ممکن است لازم باشد ورودی بوت‌لودر به‌صورت دستی فایل میکروکد را نیز بارگذاری کند."
+
+msgid "AMD processor microcode package; the bootloader entry may need an explicit microcode initrd line"
+msgstr "بسته میکروکد پردازنده AMD؛ ممکن است لازم باشد ورودی بوت‌لودر به‌صورت دستی فایل میکروکد را نیز بارگذاری کند."
