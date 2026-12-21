@@ -4,20 +4,23 @@ Native driver-management application for Parch Linux and compatible Arch-based s
 
 ## Preserved application areas
 
-- GPU, Network, Audio and Bluetooth hardware discovery and driver profiles
-- Install/remove driver profiles, enable/disable kernel modules and confirmation prompts
-- Hardware and operating-system information
-- Driver package backups, restore and delete
-- Activity log, progress feedback and background execution for privileged operations
+- PCI and USB hardware inventory from sysfs, with vendor/device names resolved through validated `pci.ids` and `usb.ids` databases
+- Automatic database refresh on startup and daily, with manual refresh, atomic replacement, SHA-256 verification and a retained known-good copy
+- GPU inventory counts for dual/triple-adapter systems and per-device driver/module binding state
+- NVIDIA generation-aware profile selection: open modules are offered only when the detected model is recognized as Turing or newer; unknown generations fail closed, and legacy AUR packages are never installed automatically
+- Package transaction preview using pacman's dependency resolver before confirmation; shared packages are retained during profile removal
+- Module-state reporting from the effective modprobe configuration and `/sys/module`; global unload controls are blocked for shared and graphics-critical modules
+- Versioned driver snapshots with package inventory, module configuration and SHA-256 integrity verification before restore
+- Background hardware/package discovery so the GTK interface remains responsive
 - English/Persian interface direction and persistent language preference
 - Light, dark and system theme preferences
 - Responsive Libadwaita split view and the existing Adwaita visual language
 
 ## Runtime and packaging
 
-For users, prefer the Flatpak or AppImage release. Flatpak supplies the GTK4/Libadwaita runtime; AppImage bundles the GTK dependency closure. Neither requires the user to install a compiler, Rust, Python, GTK development headers or JSON-GLib development files. Driver changes still require the host's `pacman`, kernel tools and PolicyKit authentication, because those are host-system operations rather than application libraries. Hardware discovery also uses host `pciutils` (`lspci`) and `usbutils` (`lsusb`); `rfkill` is optional and adds radio-block status.
+For systems where administrative changes are required, prefer the native Arch package: it installs the restricted Polkit helper and its time-limited authorization policy. Flatpak and AppImage remain portable UI builds and use per-operation host authentication. Flatpak supplies the GTK4/Libadwaita runtime; AppImage bundles the GTK dependency closure. Neither requires the user to install a compiler, Rust, Python, GTK development headers or JSON-GLib development files. Driver changes still require the host's `pacman`, kernel tools and PolicyKit authentication, because those are host-system operations rather than application libraries. Hardware discovery also uses host `pciutils` (`lspci`) and `usbutils` (`lsusb`); `rfkill` is optional and adds radio-block status.
 
-Flatpak's host integration is intentionally narrow at the command layer: the Rust core invokes fixed host commands and never evaluates user-provided shell strings. The application requests host read access for hardware discovery and delegates package/module changes to `pkexec`.
+Privileged native operations go through a dedicated helper with a strict allowlist for driver packages, selected services, supported module actions and the Parch-owned module configuration file. The Polkit action grants a temporary authorization for this helper only; it does not cache permission for arbitrary root commands. The native authorization window is short (about five minutes). Portable builds cannot install host Polkit policy and therefore request host authentication per operation.
 
 ### Flatpak
 
@@ -38,12 +41,12 @@ sudo cmake --install build
 ### Tests
 
 ```bash
-cargo test --manifest-path backend/Cargo.toml --offline
+cargo test --manifest-path backend/Cargo.toml --offline --all-targets
 ```
 
 ## Notes
 
-- The app uses `pkexec` for privileged changes. It does not silently fall back to passwordless `sudo` or run package operations as root without an authorization prompt.
+- Native builds use `pkexec` and a restricted helper. The unlock control grants a short-lived Polkit authorization only for that helper; no password is stored by the application. Portable builds use per-operation authentication.
 - Package profiles are for Arch-based distributions using pacman. Other distributions are detected for display where possible, but their package-management commands are not interchangeable.
 - Driver installation can change kernel modules and initramfs. Review the confirmation prompt and keep a working recovery path before changing graphics drivers.
 
