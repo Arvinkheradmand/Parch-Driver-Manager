@@ -329,7 +329,7 @@ void profile_page(const char* category,const char* title,const char* description
         else{
             GtkWidget* status=adw_status_page_new();
             const char* status_title=category==std::string("GPU")?_("No GPU detected"):category==std::string("CPU")?_("No CPU detected"):category==std::string("Firmware")?_("No firmware devices detected"):category==std::string("Network")?_("No Network devices detected"):category==std::string("Audio")?_("No Audio devices detected"):_("No Bluetooth devices detected");
-            const char* icon=category==std::string("GPU")?"computer-symbolic":category==std::string("CPU")?"cpu-symbolic":category==std::string("Firmware")?"applications-system-symbolic":category==std::string("Network")?"network-wireless-symbolic":category==std::string("Audio")?"audio-card-symbolic":"preferences-system-bluetooth-symbolic";
+            const char* icon=category==std::string("GPU")?"computer-symbolic":category==std::string("CPU")?"computer-symbolic":category==std::string("Firmware")?"applications-system-symbolic":category==std::string("Network")?"network-wireless-symbolic":category==std::string("Audio")?"audio-card-symbolic":"preferences-system-bluetooth-symbolic";
             adw_status_page_set_title(ADW_STATUS_PAGE(status),status_title);
             adw_status_page_set_icon_name(ADW_STATUS_PAGE(status),icon);
             gtk_box_append(GTK_BOX(box),status);
@@ -621,7 +621,7 @@ void build_sidebar(){
     gtk_widget_add_css_class(GTK_WIDGET(state.sidebar),"navigation-sidebar");
     gtk_widget_add_css_class(GTK_WIDGET(state.sidebar),"boxed-list");
     gtk_widget_set_vexpand(GTK_WIDGET(state.sidebar),TRUE);
-    const std::array<std::array<const char*,3>,9> pages{{{{_("GPU"),"video-display-symbolic",_("Graphics Drivers")}},{{_("CPU"),"cpu-symbolic",_("CPU Microcode")}},{{_("Firmware"),"applications-system-symbolic",_("Device Firmware")}},{{_("Network"),"network-wireless-symbolic",_("Network Interfaces")}},{{_("Audio"),"audio-card-symbolic",_("Audio Stack")}},{{_("Bluetooth"),"bluetooth-symbolic",_("Bluetooth Services")}},{{_("System Info"),"preferences-system-symbolic",_("Hardware and OS Details")}},{{_("Backup"),"drive-harddisk-symbolic",_("Manage driver backups")}},{{_("Logs"),"text-x-generic-symbolic",_("Activity and Event Logs")}}}};
+    const std::array<std::array<const char*,3>,9> pages{{{{_("GPU"),"video-display-symbolic",_("Graphics Drivers")}},{{_("CPU"),"computer-symbolic",_("CPU Microcode")}},{{_("Firmware"),"applications-system-symbolic",_("Device Firmware")}},{{_("Network"),"network-wireless-symbolic",_("Network Interfaces")}},{{_("Audio"),"audio-card-symbolic",_("Audio Stack")}},{{_("Bluetooth"),"bluetooth-symbolic",_("Bluetooth Services")}},{{_("System Info"),"preferences-system-symbolic",_("Hardware and OS Details")}},{{_("Backup"),"drive-harddisk-symbolic",_("Manage driver backups")}},{{_("Logs"),"text-x-generic-symbolic",_("Activity and Event Logs")}}}};
     state.sidebar_rows.clear();
     for(guint i=0;i<pages.size();++i){
         const auto& item=pages[i];
