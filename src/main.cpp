@@ -425,6 +425,9 @@ void info_page(JsonObject* root){
         add_info_row(env,_("Operating System"),member(sys,"os"));
         add_info_row(env,_("Kernel"),member(sys,"kernel"));
         add_info_row(env,_("Kernel Flavor"),member(sys,"kernel_flavor"));
+        add_info_row(env,_("Kernel Headers"),member(sys,"kernel_headers",_("Unknown")));
+        add_info_row(env,_("DKMS Status"),member(sys,"dkms_status",_("Unknown")));
+        add_info_row(env,_("Initramfs Generator"),member(sys,"initramfs_tool",_("Unknown")));
         add_info_row(env,_("Hostname"),member(sys,"hostname"));
         add_info_row(env,_("Display Server"),member(sys,"session"));
         if(member(sys,"chassis","")!="")add_info_row(env,_("Chassis"),member(sys,"chassis"));
