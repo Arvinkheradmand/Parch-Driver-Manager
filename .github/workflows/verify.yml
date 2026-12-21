@@ -1,8 +1,6 @@
 name: verify-complete-source
 
 on:
-  push:
-    branches: [feature/unified-hardware-coverage]
   workflow_dispatch:
 
 permissions:
