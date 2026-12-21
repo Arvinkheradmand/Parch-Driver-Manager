@@ -55,6 +55,8 @@ fn cpu_devices() -> Vec<String> {
     let mut family = String::new();
     let mut model_id = String::new();
     let mut stepping = String::new();
+    let mut architecture = String::new();
+    let mut hardware_name = String::new();
     let mut processors = 0usize;
 
     for line in data.lines() {
@@ -68,14 +70,18 @@ fn cpu_devices() -> Vec<String> {
             "cpu family" if family.is_empty() => family = value.to_owned(),
             "model" if model_id.is_empty() => model_id = value.to_owned(),
             "stepping" if stepping.is_empty() => stepping = value.to_owned(),
+            "CPU architecture" if architecture.is_empty() => architecture = value.to_owned(),
+            "Hardware" if hardware_name.is_empty() => hardware_name = value.to_owned(),
+            "Processor" if model.is_empty() => model = value.to_owned(),
             _ => {}
         }
     }
 
-    if model.is_empty() && vendor.is_empty() { return Vec::new(); }
-    let display = if model.is_empty() { vendor.clone() } else { model.clone() };
-    let detail = format!("{}; {} logical CPUs; family {}; model {}; stepping {}",
-        display, processors, family, model_id, stepping);
+    if model.is_empty() && vendor.is_empty() && hardware_name.is_empty() { return Vec::new(); }
+    let display = if !model.is_empty() { model.clone() } else if !hardware_name.is_empty() { hardware_name.clone() } else { vendor.clone() };
+    let arch = if architecture.is_empty() { std::env::consts::ARCH.to_owned() } else { architecture };
+    let detail = format!("{}; {} logical CPUs; architecture {}; family {}; model {}; stepping {}",
+        display, processors, arch, family, model_id, stepping);
     vec![json_device("cpu:package-0", "CPU", "CPU", &display, &detail, "", &vendor, &model_id, "/proc/cpuinfo")]
 }
 
@@ -202,6 +208,29 @@ fn input_devices() -> Vec<String> {
     result
 }
 
+
+fn drm_gpu_devices() -> Vec<String> {
+    let root = host_path("/sys/class/drm");
+    let mut result = Vec::new();
+    for path in entries(&root) {
+        let Some(name) = path.file_name().map(|v| v.to_string_lossy().into_owned()) else { continue; };
+        if !name.starts_with("card") || name.contains('-') || name.starts_with("render") { continue; }
+        let device = path.join("device");
+        let canonical = fs::canonicalize(&device).unwrap_or_default();
+        // PCI GPUs are already represented by the richer PCI inventory entry.
+        if canonical.to_string_lossy().contains("/pci") { continue; }
+        let vendor = read(&device.join("vendor"));
+        let product = read(&device.join("device"));
+        let driver = link_name(&device.join("driver"));
+        let model = read(&device.join("uevent"));
+        let label = if !vendor.is_empty() && !product.is_empty() {
+            format!("DRM GPU {vendor}:{product}")
+        } else { name.clone() };
+        result.push(json_device(&format!("drm-gpu:{name}"), "DRM", "GPU", &label, &model, &driver, &vendor, &product, "/sys/class/drm"));
+    }
+    result
+}
+
 fn display_devices() -> Vec<String> {
     let root = host_path("/sys/class/drm");
     let mut result = Vec::new();
@@ -280,6 +309,7 @@ pub fn devices_json() -> Option<String> {
     extra.extend(storage_devices());
     extra.extend(sound_devices());
     extra.extend(input_devices());
+    extra.extend(drm_gpu_devices());
     extra.extend(display_devices());
     extra.extend(printer_devices());
     extra.extend(bus_devices("Platform", "Controller", "/sys/bus/platform/devices"));
