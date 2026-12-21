@@ -444,6 +444,7 @@ void info_page(JsonObject* root){
         }
         const std::string secure_boot=member(sys,"secure_boot","");
         add_info_row(features,_("Secure Boot"),secure_boot=="true"?_("Enabled"):secure_boot=="false"?_("Disabled"):_("Unknown"));
+        add_info_row(features,_("Firmware Update Support (fwupd)"),member(sys,"fwupd_status",_("Unknown")));
         gtk_box_append(GTK_BOX(box),features);
         JsonArray* devices=json_object_get_array_member(root,"devices");
         if(devices&&json_array_get_length(devices)>0){
