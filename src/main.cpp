@@ -406,6 +406,30 @@ void add_info_row(GtkWidget* group,const std::string& title,const std::string& v
     adw_action_row_set_subtitle(ADW_ACTION_ROW(row),value.c_str());
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(group),row);
 }
+std::string localized_diagnostic_value(const std::string& value){
+    static const char* const messages[]={
+        "Available for detected installed kernels",
+        "Unavailable or no DKMS modules registered",
+        "Not detected",
+        "Installed; no supported devices reported",
+        "Installed; device query unavailable",
+        "Not installed"
+    };
+    for(const char* message:messages)if(value==message)return _(message);
+    constexpr const char* missing_prefix="Missing for: ";
+    if(value.starts_with(missing_prefix))return std::string(_(missing_prefix))+value.substr(std::char_traits<char>::length(missing_prefix));
+    constexpr const char* firmware_prefix="Installed; ";
+    constexpr const char* firmware_suffix=" firmware device(s) reported";
+    if(value.starts_with(firmware_prefix)&&value.ends_with(firmware_suffix)){
+        const auto count=value.substr(std::char_traits<char>::length(firmware_prefix),
+            value.size()-std::char_traits<char>::length(firmware_prefix)-std::char_traits<char>::length(firmware_suffix));
+        gchar* translated=g_strdup_printf(_("Installed; %s firmware device(s) reported"),count.c_str());
+        std::string result=translated?translated:value;
+        g_free(translated);
+        return result;
+    }
+    return value;
+}
 void info_page(JsonObject* root){
     GtkWidget* scroll=page_shell();
     GtkWidget* box=GTK_WIDGET(g_object_get_data(G_OBJECT(scroll),"page-box"));
@@ -425,9 +449,9 @@ void info_page(JsonObject* root){
         add_info_row(env,_("Operating System"),member(sys,"os"));
         add_info_row(env,_("Kernel"),member(sys,"kernel"));
         add_info_row(env,_("Kernel Flavor"),member(sys,"kernel_flavor"));
-        add_info_row(env,_("Kernel Headers"),member(sys,"kernel_headers",_("Unknown")));
-        add_info_row(env,_("DKMS Status"),member(sys,"dkms_status",_("Unknown")));
-        add_info_row(env,_("Initramfs Generator"),member(sys,"initramfs_tool",_("Unknown")));
+        add_info_row(env,_("Kernel Headers"),localized_diagnostic_value(member(sys,"kernel_headers",_("Unknown"))));
+        add_info_row(env,_("DKMS Status"),localized_diagnostic_value(member(sys,"dkms_status",_("Unknown"))));
+        add_info_row(env,_("Initramfs Generator"),localized_diagnostic_value(member(sys,"initramfs_tool",_("Unknown"))));
         add_info_row(env,_("Hostname"),member(sys,"hostname"));
         add_info_row(env,_("Display Server"),member(sys,"session"));
         if(member(sys,"chassis","")!="")add_info_row(env,_("Chassis"),member(sys,"chassis"));
@@ -444,7 +468,7 @@ void info_page(JsonObject* root){
         }
         const std::string secure_boot=member(sys,"secure_boot","");
         add_info_row(features,_("Secure Boot"),secure_boot=="true"?_("Enabled"):secure_boot=="false"?_("Disabled"):_("Unknown"));
-        add_info_row(features,_("Firmware Update Support (fwupd)"),member(sys,"fwupd_status",_("Unknown")));
+        add_info_row(features,_("Firmware Update Support (fwupd)"),localized_diagnostic_value(member(sys,"fwupd_status",_("Unknown"))));
         gtk_box_append(GTK_BOX(box),features);
         JsonArray* devices=json_object_get_array_member(root,"devices");
         if(devices&&json_array_get_length(devices)>0){
