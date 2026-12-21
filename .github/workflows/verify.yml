@@ -2,7 +2,7 @@ name: verify-complete-source
 
 on:
   push:
-    branches: [main, master, static-review-fixes]
+    branches: [main, master, static-review-fixes, stability/full-system-hardening]
   workflow_dispatch:
 
 permissions:
