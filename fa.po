@@ -664,3 +664,154 @@ msgstr "بازبینی: "
 
 msgid "Subsystem ID: "
 msgstr "شناسه زیرسیستم: "
+
+
+msgid "ACPI Device"
+msgstr "دستگاه ACPI"
+
+msgid "Bluetooth Controller"
+msgstr "کنترلر بلوتوث"
+
+msgid "Bridge"
+msgstr "پل ارتباطی"
+
+msgid "Camera"
+msgstr "دوربین"
+
+msgid "Camera / Video"
+msgstr "دوربین / ویدئو"
+
+msgid "Compute Accelerator"
+msgstr "شتاب‌دهندهٔ محاسباتی"
+
+msgid "Controller"
+msgstr "کنترلر"
+
+msgid "Cooling Device"
+msgstr "دستگاه خنک‌کننده"
+
+msgid "Display Controller"
+msgstr "کنترلر نمایشگر"
+
+msgid "DMA Controller"
+msgstr "کنترلر DMA"
+
+msgid "Flash Storage"
+msgstr "حافظهٔ فلش"
+
+msgid "FPGA Manager"
+msgstr "مدیر FPGA"
+
+msgid "FPGA Region"
+msgstr "ناحیهٔ FPGA"
+
+msgid "Game Controller"
+msgstr "دستهٔ بازی"
+
+msgid "GPIO Controller"
+msgstr "کنترلر GPIO"
+
+msgid "Input"
+msgstr "ورودی"
+
+msgid "Input Device"
+msgstr "دستگاه ورودی"
+
+msgid "Keyboard"
+msgstr "صفحه‌کلید"
+
+msgid "Management Engine Interface"
+msgstr "رابط موتور مدیریت"
+
+msgid "Memory Module"
+msgstr "ماژول حافظه"
+
+msgid "Monitor / Display"
+msgstr "نمایشگر"
+
+msgid "Motherboard"
+msgstr "مادربرد"
+
+msgid "Mouse"
+msgstr "ماوس"
+
+msgid "Network Interface"
+msgstr "رابط شبکه"
+
+msgid "Network PHY"
+msgstr "PHY شبکه"
+
+msgid "Other"
+msgstr "سایر"
+
+msgid "Power / Battery"
+msgstr "برق / باتری"
+
+msgid "Precision Clock"
+msgstr "ساعت دقیق"
+
+msgid "RDMA Adapter"
+msgstr "آداپتور RDMA"
+
+msgid "Real-Time Clock"
+msgstr "ساعت بلادرنگ"
+
+msgid "Remote Processor"
+msgstr "پردازندهٔ راه‌دور"
+
+msgid "SCSI Host Controller"
+msgstr "کنترلر میزبان SCSI"
+
+msgid "Security Device"
+msgstr "دستگاه امنیتی"
+
+msgid "Sensor / Measurement Device"
+msgstr "دستگاه حسگر / اندازه‌گیری"
+
+msgid "Sensors"
+msgstr "حسگرها"
+
+msgid "Serial Device"
+msgstr "دستگاه سریال"
+
+msgid "Storage"
+msgstr "ذخیره‌سازی"
+
+msgid "Storage Controller"
+msgstr "کنترلر ذخیره‌سازی"
+
+msgid "System Controller"
+msgstr "کنترلر سامانه"
+
+msgid "System Indicator"
+msgstr "نشانگر سامانه"
+
+msgid "Thermal Sensor"
+msgstr "حسگر حرارتی"
+
+msgid "Touchpad"
+msgstr "صفحهٔ لمسی"
+
+msgid "Touchscreen"
+msgstr "صفحه‌نمایش لمسی"
+
+msgid "USB"
+msgstr "USB"
+
+msgid "USB Role Switch"
+msgstr "تغییر نقش USB"
+
+msgid "USB-C Port"
+msgstr "درگاه USB-C"
+
+msgid "Virtual I/O Port"
+msgstr "درگاه ورودی/خروجی مجازی"
+
+msgid "Watchdog"
+msgstr "Watchdog"
+
+msgid "Wireless Radio"
+msgstr "رادیوی بی‌سیم"
+
+msgid "WWAN Modem"
+msgstr "مودم WWAN"

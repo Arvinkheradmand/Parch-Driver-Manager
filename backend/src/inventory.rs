@@ -339,7 +339,8 @@ fn hwmon_display_value(channel: &str, raw: &str) -> String {
     } else if channel.starts_with("curr") {
         format!("{:.3} A", value as f64 / 1_000_000.0)
     } else if channel.starts_with("energy") {
-        format!("{:.3} Wh", value as f64 / 1_000_000.0)
+        // hwmon energy*_input is expressed in microjoules.
+        format!("{:.6} Wh", value as f64 / 3_600_000_000.0)
     } else {
         raw.to_owned()
     }
@@ -905,6 +906,7 @@ mod tests {
         assert_eq!(hwmon_display_value("in0", "1200"), "1.200 V");
         assert_eq!(hwmon_display_value("power1", "2500000"), "2.500 W");
         assert_eq!(hwmon_display_value("curr1", "500000"), "0.500 A");
+        assert_eq!(hwmon_display_value("energy1", "3600000000"), "1.000000 Wh");
         assert_eq!(hwmon_display_value("unknown", "raw"), "raw");
     }
 

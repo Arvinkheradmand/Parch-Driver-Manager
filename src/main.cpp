@@ -450,7 +450,8 @@ void info_page(JsonObject* root){
             for(guint i=0;i<json_array_get_length(devices);++i){
                 JsonObject* device=json_array_get_object_element(devices,i);
                 const std::string driver=member(device,"driver",_("None"));
-                std::string subtitle=member(device,"category",_("Unknown"))+" • "+member(device,"bus","");
+                const std::string raw_category=member(device,"category",_("Unknown"));
+                std::string subtitle=std::string(_(raw_category.c_str()))+" • "+member(device,"bus","");
                 const std::string vendor_id=member(device,"vendor_id","");
                 const std::string device_id=member(device,"device_id","");
                 if(!vendor_id.empty()&&!device_id.empty())subtitle+=" "+vendor_id+":"+device_id;
