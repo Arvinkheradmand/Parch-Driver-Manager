@@ -11,6 +11,7 @@ use std::{
 
 mod database;
 mod hardware;
+mod inventory;
 
 const BACKUP_PREFIX: &str = "parch-driver-backup-";
 
@@ -145,7 +146,7 @@ fn system_json_from(raw:&str)->String {
 fn hardware_json()->String{hardware_json_from(&get_lspci())}
 fn gpu_json()->String{gpu_json_from(&get_lspci())}
 fn system_json()->String{system_json_from(&get_lspci())}
-fn snapshot()->String { let raw=get_lspci();let devices=hardware::devices_json().unwrap_or_else(||hardware_json_from(&raw));let gpu=gpu_json_from(&raw);let sys=system_json_from(&raw);format!("{{\"devices\":{},\"gpu\":{},\"system\":{}}}",devices,gpu,sys) }
+fn snapshot()->String { let raw=get_lspci();let devices=inventory::devices_json().unwrap_or_else(||hardware_json_from(&raw));let gpu=gpu_json_from(&raw);let sys=system_json_from(&raw);format!("{{\"devices\":{},\"gpu\":{},\"system\":{}}}",devices,gpu,sys) }
 fn missing_kernel_headers()->Vec<String> {
     let output=host_command("find",&["/usr/lib/modules","-mindepth","1","-maxdepth","1","-type","d"]);
     let mut kernels=if output.status.success(){
@@ -501,7 +502,7 @@ fn backup_create()->String{
     let raw=get_lspci();
     let sys=system_json_from(&raw);
     let gpu=gpu_json_from(&raw);
-    let hardware=hardware::devices_json().unwrap_or_else(||hardware_json_from(&raw));
+    let hardware=inventory::devices_json().unwrap_or_else(||hardware_json_from(&raw));
     let blacklist_raw=command_text("cat",&["/etc/modprobe.d/parch-dm-blacklist.conf"]);
     let blacklist=blacklist_raw.lines().filter(|line|{
         let line=line.trim();
