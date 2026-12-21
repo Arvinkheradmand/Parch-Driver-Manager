@@ -867,9 +867,6 @@ msgstr "تراکنش بسته‌ها قابل محاسبه نبود"
 msgid "All detected hardware from PCI, USB, CPU, DMI, DRM, network, storage, input, audio, firmware and other kernel device interfaces."
 msgstr "تمام سخت‌افزارهای شناسایی‌شده از رابط‌های PCI، USB، پردازنده، DMI، DRM، شبکه، ذخیره‌سازی، ورودی، صدا، میان‌افزار و سایر رابط‌های دستگاه کرنل."
 
-msgid "Ctrl + R  Refresh hardware\nCtrl + Q  Quit application"
-msgstr "Ctrl + R  تازه‌سازی سخت‌افزار\nCtrl + Q  خروج از برنامه"
-
 msgid "A privileged operation or authorization check is still running. Wait for it to finish before closing."
 msgstr "یک عملیات مدیریتی یا بررسی مجوز هنوز در حال اجراست. پیش از بستن برنامه منتظر پایان آن بمانید."
 
