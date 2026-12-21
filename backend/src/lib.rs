@@ -272,15 +272,17 @@ fn helper_operation(args:&[&str],input:Option<&str>)->Result<Vec<String>,String>
 }
 fn privileged(args:&[&str],input:Option<&str>)->Result<String,String>{
     let helper_args=helper_operation(args,input)?;
-    let helper="/usr/lib/parch-driver-manager/pdm-privileged-helper";
     let mut cmd=if std::env::var_os("FLATPAK_ID").is_some(){
+        // The Flatpak sandbox cannot install a host Polkit action or host helper.
+        // Keep the already-validated fixed command path and let host Polkit
+        // authenticate each operation rather than weakening host policy.
         let mut command=Command::new("flatpak-spawn");
-        command.args(["--host","pkexec",helper]);
-        command.args(&helper_args);
+        command.args(["--host","pkexec"]);
+        command.args(args);
         command
     }else{
         let mut command=Command::new("pkexec");
-        command.arg(helper);
+        command.arg("/usr/lib/parch-driver-manager/pdm-privileged-helper");
         command.args(&helper_args);
         command
     };
