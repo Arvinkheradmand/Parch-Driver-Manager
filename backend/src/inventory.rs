@@ -291,10 +291,9 @@ fn bus_devices(bus: &str, category: &str, root_path: &str) -> Vec<String> {
         let label = name.clone();
         let detail = if modalias.is_empty() { name.clone() } else { modalias };
         let mut item = json_device(&format!("{bus}:{name}"), bus, category, &label, &detail, &driver, &vendor, &device, root_path);
-        if let Some(prefix) = item.strip_suffix('}') {
-            let candidates = if driver.is_empty() { candidate_modules_json(&modalias) } else { "[]".to_owned() };
-            item = format!("{prefix},\"modalias\":{},\"candidate_modules\":{candidates}}}", quote(&modalias));
-        }
+        let prefix = item.trim_end_matches('}').to_owned();
+        let candidates = if driver.is_empty() { candidate_modules_json(&modalias) } else { "[]".to_owned() };
+        item = format!("{prefix},\"modalias\":{},\"candidate_modules\":{candidates}}}", quote(&modalias));
         result.push(item);
     }
     result
