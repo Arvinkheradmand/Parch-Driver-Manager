@@ -100,7 +100,7 @@ void authorize_admin_session(){
     const std::string pid=std::to_string(static_cast<long long>(getpid()));
     std::thread([flatpak,pid](){
         std::vector<std::string> args;
-        if(flatpak)args={"flatpak-spawn","--host","pkcheck","--action-id","org.parchlinux.drivermanager.manage","--process",pid,"--allow-user-interaction"};
+        if(flatpak)args={"flatpak-spawn","--host","pkcheck","--action-id","org.parchlinux.drivermanager.manage","--process",pid,"--detail","program","/usr/lib/parch-driver-manager/pdm-privileged-helper","--allow-user-interaction"};
         else args={"pkcheck","--action-id","org.parchlinux.drivermanager.manage","--process",pid,"--allow-user-interaction"};
         std::vector<const gchar*> argv;
         for(const auto& arg:args)argv.push_back(arg.c_str());
