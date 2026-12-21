@@ -534,3 +534,18 @@ msgstr "این ماژول در هیچ پروفایل شناخته‌شده‌ا�
 
 msgid "This is a shared or graphics-critical kernel module. Disabling it globally could disconnect hardware or break the desktop session; the operation was blocked"
 msgstr "این ماژول بین دستگاه‌ها مشترک است یا برای گرافیک حیاتی است. غیرفعال‌کردن سراسری آن می‌تواند اتصال سخت‌افزار یا نشست دسکتاپ را مختل کند؛ عملیات مسدود شد."
+
+msgid "NVIDIA PRIME Offload"
+msgstr "رندر آفلود NVIDIA PRIME"
+
+msgid "Available: prime-run is installed"
+msgstr "آماده است؛ ابزار prime-run نصب شده است"
+
+msgid "Install the NVIDIA PRIME package to enable render offload"
+msgstr "برای فعال‌کردن رندر آفلود، بستهٔ NVIDIA PRIME را نصب کنید"
+
+msgid "GPU Render Offload"
+msgstr "رندر آفلود کارت گرافیک"
+
+msgid "Mesa DRI_PRIME support can select a secondary GPU per application"
+msgstr "قابلیت DRI_PRIME در Mesa می‌تواند برای هر برنامه کارت گرافیک دوم را انتخاب کند"
