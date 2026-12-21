@@ -319,6 +319,13 @@ fn privileged(args:&[&str],input:Option<&str>)->Result<String,String>{
 fn result(ok:bool,message:&str)->String{format!("{{\"ok\":{},\"message\":{}}}",ok,quote(message))}
 fn operation_plan_json(action:&str,id:usize)->String {
     let Some(profile)=PROFILES.get(id) else{return "{\"ok\":false,\"message\":\"Unknown driver profile\",\"packages\":[]}".into()};
+    if action=="enable"||action=="disable" {
+        if profile.module.is_empty()||!PROFILES.iter().any(|item|item.module==profile.module){return "{\"ok\":false,\"message\":\"This profile has no managed kernel module\",\"packages\":[]}".into()}
+        if action=="disable"&&!module_toggle_safe(profile.module){return "{\"ok\":false,\"message\":\"Disabling this shared or graphics-critical module is blocked\",\"packages\":[]}".into()}
+        if action=="enable"&&!pdm_blacklist_contains(profile.module){return "{\"ok\":false,\"message\":\"The module is not blacklisted by Parch Driver Manager\",\"packages\":[]}".into()}
+        let message=if action=="enable"{"The module blacklist entry will be removed and the module loaded."}else{"The supported module will be blacklisted and unloaded."};
+        return format!("{{\"ok\":true,\"message\":{},\"packages\":[]}}",quote(message));
+    }
     if action!="install"&&action!="remove"{return "{\"ok\":false,\"message\":\"Unsupported package operation\",\"packages\":[]}".into()}
     let raw=get_lspci().to_ascii_lowercase();
     if action=="install" {
