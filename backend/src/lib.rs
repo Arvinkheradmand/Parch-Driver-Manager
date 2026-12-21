@@ -130,12 +130,30 @@ fn drm_gpu_adapters()->Vec<(String,String)> {
 fn gpu_vendor_name_from_id(id:&str)->&'static str {
     match id {"10de"=>"NVIDIA","8086"=>"Intel","1002"=>"AMD",_=>"Other"}
 }
+fn drm_non_pci_adapter_count()->usize {
+    let root=if std::env::var_os("FLATPAK_ID").is_some()&&Path::new("/run/host/sys/class/drm").is_dir(){
+        PathBuf::from("/run/host/sys/class/drm")
+    }else{PathBuf::from("/sys/class/drm")};
+    let Ok(entries)=fs::read_dir(root) else{return 0};
+    entries.flatten().filter(|entry|{
+        let name=entry.file_name().to_string_lossy().into_owned();
+        if !name.starts_with("card")||name.contains('-')||name.starts_with("render"){return false;}
+        let device=entry.path().join("device");
+        if !device.exists(){return false;}
+        fs::canonicalize(device).ok()
+            .map(|path|!path.to_string_lossy().contains("/pci"))
+            .unwrap_or(false)
+    }).count()
+}
+fn gpu_adapter_count_from_sources(pci_count:usize,drm_count:usize,non_pci_drm_count:usize)->usize {
+    if pci_count==0 {drm_count} else {pci_count+non_pci_drm_count}
+}
 fn gpu_adapter_count(raw:&str)->usize {
     let pci_count=raw.lines().filter(|line|{
         let lower=line.to_ascii_lowercase();
         lower.contains("vga compatible controller")||lower.contains("3d controller")||lower.contains("display controller")
     }).count();
-    if pci_count>0 {pci_count} else {drm_gpu_adapters().len()}
+    gpu_adapter_count_from_sources(pci_count,drm_gpu_adapters().len(),drm_non_pci_adapter_count())
 }
 fn gpu_json_from(raw:&str)->String { let mut vendors=Vec::new();let mut models=Vec::new();
     for line in raw.lines(){let l=line.to_ascii_lowercase();if !(l.contains("vga compatible controller")||l.contains("3d controller")||l.contains("display controller")){continue;}
@@ -849,6 +867,14 @@ mod tests {
         assert!(network_profile_supported(raw,"NetworkManager"));
         assert!(network_profile_supported(raw,"NetworkManager + iwd tools"));
         assert!(!network_profile_supported(raw,"Broadcom Wi-Fi (broadcom-wl)"));
+    }
+
+    #[test]
+    fn gpu_count_merges_pci_and_non_pci_drm_without_double_counting() {
+        assert_eq!(gpu_adapter_count_from_sources(2, 2, 0), 2);
+        assert_eq!(gpu_adapter_count_from_sources(2, 3, 1), 3);
+        assert_eq!(gpu_adapter_count_from_sources(0, 3, 0), 3);
+        assert_eq!(gpu_adapter_count_from_sources(0, 0, 2), 2);
     }
 
     #[test]

@@ -47,6 +47,12 @@ sudo cmake --install build
 cargo test --manifest-path backend/Cargo.toml --offline --all-targets
 ```
 
+## Hardware coverage boundaries
+
+Inventory is assembled from interfaces exposed by the running Linux kernel and firmware, including sysfs, procfs, DMI/SMBIOS, PCI, USB, ACPI, DRM, hwmon, thermal, power-supply, and supported device classes. The amount of detail depends on the kernel, firmware, permissions, and installed host utilities; unavailable fields remain unknown rather than being guessed.
+
+Kernel modalias matches are candidate modules, not proof that a driver supports every function of a device. PCI/USB ID databases provide names, not a universal compatibility database. Driver availability and model-specific support still depend on the kernel, firmware packages, upstream drivers, and vendor support. NVIDIA automatic profile selection is deliberately restricted to recognized generations; unknown and legacy models require manual review.
+
 ## Notes
 
 - Native builds use `pkexec` and a restricted helper. The unlock control grants a short-lived Polkit authorization only for that helper; no password is stored by the application. Portable builds use per-operation authentication.

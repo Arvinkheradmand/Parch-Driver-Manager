@@ -341,6 +341,8 @@ fn hwmon_display_value(channel: &str, raw: &str) -> String {
     } else if channel.starts_with("energy") {
         // hwmon energy*_input is expressed in microjoules.
         format!("{:.6} Wh", value as f64 / 3_600_000_000.0)
+    } else if channel.starts_with("humidity") {
+        format!("{:.1} %", value as f64 / 1000.0)
     } else {
         raw.to_owned()
     }
