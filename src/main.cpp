@@ -396,18 +396,6 @@ void info_page(JsonObject* root){
         add_info_row(features,_("Detected GPU adapters"),member(sys,"gpu_count","0"));
         add_info_row(features,_("Secure Boot"),member(sys,"secure_boot")=="true"?_("Enabled"):_("Disabled"));
         gtk_box_append(GTK_BOX(box),features);
-        JsonNode* db_node=parse_json(pdm_database_status_json());
-        if(db_node&&JSON_NODE_HOLDS_OBJECT(db_node)){
-            JsonObject* db=json_node_get_object(db_node);
-            JsonObject* pci=json_object_get_object_member(db,"pci");
-            JsonObject* usb=json_object_get_object_member(db,"usb");
-            GtkWidget* databases=adw_preferences_group_new();
-            adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(databases),_("Hardware ID Databases"));
-            if(pci)add_info_row(databases,"PCI IDs",member(pci,"available")=="true"?member(pci,"size_bytes","0")+" bytes • "+member(pci,"updated_at","0"):_("Not cached"));
-            if(usb)add_info_row(databases,"USB IDs",member(usb,"available")=="true"?member(usb,"size_bytes","0")+" bytes • "+member(usb,"updated_at","0"):_("Not cached"));
-            gtk_box_append(GTK_BOX(box),databases);
-        }
-        if(db_node)json_node_unref(db_node);
     }
     gtk_stack_add_named(state.stack,scroll,"System Info");
 }
