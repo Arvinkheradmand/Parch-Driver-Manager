@@ -115,16 +115,21 @@ fn module_loaded(name: &str) -> bool {
     sysfs_path("/sys/module").join(normalized).is_dir()
 }
 
-fn candidate_modules_json(modalias: &str) -> String {
-    if modalias.is_empty() { return "[]".to_owned(); }
+fn candidate_modules(modalias: &str) -> Vec<String> {
+    if modalias.is_empty() { return Vec::new(); }
     let output = host_command("modprobe", &["--resolve-alias", modalias]);
-    if !output.status.success() { return "[]".to_owned(); }
+    if !output.status.success() { return Vec::new(); }
     let mut modules = Vec::new();
     for module in String::from_utf8_lossy(&output.stdout).split_whitespace() {
         if module.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') && !modules.iter().any(|item: &String| item == module) {
             modules.push(module.to_owned());
         }
     }
+    modules
+}
+
+fn candidate_modules_json(modalias: &str) -> String {
+    let modules = candidate_modules(modalias);
     format!("[{}]", modules.iter().map(|module| quote(module)).collect::<Vec<_>>().join(","))
 }
 
@@ -244,6 +249,7 @@ fn usb_devices(db: &IdDatabase, bluetooth_active: bool, rfkill_status: &str) -> 
         let modalias = read_value(&path.join("modalias"));
         let mut interface_json = Vec::new();
         let mut drivers = Vec::new();
+        let mut candidate_drivers: Vec<String> = Vec::new();
         let mut categories: Vec<String> = Vec::new();
 
         for interface_path in entries.iter().filter(|candidate| {
@@ -260,6 +266,10 @@ fn usb_devices(db: &IdDatabase, bluetooth_active: bool, rfkill_status: &str) -> 
             if !driver.is_empty() && !drivers.contains(&driver) {
                 drivers.push(driver.clone());
             }
+            let interface_candidates = if driver.is_empty() { candidate_modules(&interface_modalias) } else { Vec::new() };
+            for candidate in &interface_candidates {
+                if !candidate_drivers.contains(candidate) { candidate_drivers.push(candidate.clone()); }
+            }
             if category != "Other" && !categories.iter().any(|item| item.as_str() == category) {
                 categories.push(category.to_owned());
             }
@@ -267,7 +277,7 @@ fn usb_devices(db: &IdDatabase, bluetooth_active: bool, rfkill_status: &str) -> 
             interface_json.push(format!(
                 "{{\"name\":{},\"class\":{},\"subclass\":{},\"protocol\":{},\"modalias\":{},\"candidate_modules\":{},\"driver\":{},\"module_loaded\":{}}}",
                 quote(&interface), quote(&class), quote(&subclass), quote(&protocol),
-                quote(&interface_modalias), if driver.is_empty() { candidate_modules_json(&interface_modalias) } else { "[]".to_owned() },
+                quote(&interface_modalias), format!("[{}]", interface_candidates.iter().map(|module| quote(module)).collect::<Vec<_>>().join(",")),
                 if driver.is_empty() { "null".to_owned() } else { quote(&driver) }, module_loaded(&driver)
             ));
         }
@@ -309,6 +319,7 @@ fn usb_devices(db: &IdDatabase, bluetooth_active: bool, rfkill_status: &str) -> 
             format!("{manufacturer} {product_name}")
         };
         let driver = drivers.join(", ");
+        let candidate_drivers_json = format!("[{}]", candidate_drivers.iter().map(|module| quote(module)).collect::<Vec<_>>().join(","));
         let any_module_loaded = drivers.iter().any(|module| module_loaded(module));
 
         let bluetooth_fields = if category == "Bluetooth" {
@@ -317,11 +328,11 @@ fn usb_devices(db: &IdDatabase, bluetooth_active: bool, rfkill_status: &str) -> 
             String::new()
         };
         devices.push(format!(
-            "{{\"bus\":\"USB\",\"pci\":\"\",\"address\":{},\"vendor_id\":{},\"device_id\":{},\"revision\":{},\"device_class\":{},\"modalias\":{},\"driver\":{},\"driver_bound\":{},\"module_loaded\":{},\"category\":{},\"categories\":[{}],\"name\":{},\"interfaces\":[{}]{} }}",
+            "{{\"bus\":\"USB\",\"pci\":\"\",\"address\":{},\"vendor_id\":{},\"device_id\":{},\"revision\":{},\"device_class\":{},\"modalias\":{},\"driver\":{},\"candidate_modules\":{},\"driver_bound\":{},\"module_loaded\":{},\"category\":{},\"categories\":[{}],\"name\":{},\"interfaces\":[{}]{} }}",
             quote(&address), quote(&vendor), quote(&device), quote(&revision),
             quote(&device_class), quote(&modalias),
             if driver.is_empty() { "null".to_owned() } else { quote(&driver) },
-            !drivers.is_empty(), any_module_loaded, quote(category), categories_json, quote(&name), interface_json.join(","), bluetooth_fields
+            candidate_drivers_json, !drivers.is_empty(), any_module_loaded, quote(category), categories_json, quote(&name), interface_json.join(","), bluetooth_fields
         ));
     }
 
