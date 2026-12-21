@@ -206,8 +206,8 @@ fn usb_interface_category(class: &str, subclass: &str, protocol: &str, driver: &
         "Input"
     } else if class == 0x07 {
         "Printer"
-    } else if class == 0x06 && subclass == 0x01 {
-        "Scanner"
+    // USB class 0x06 / subclass 0x01 is the generic Still Image
+    // Capture interface; it does not distinguish cameras from scanners.
     } else if class == 0x08 {
         "Storage"
     } else if class == 0x0e {
@@ -431,6 +431,12 @@ mod tests {
         assert_eq!(usb_device_class_category("06"), "USB");
         assert_eq!(usb_device_class_category("07"), "Printer");
         assert_eq!(usb_device_class_category("0e"), "Camera");
+    }
+
+    #[test]
+    fn usb_still_image_interface_is_not_assumed_to_be_a_scanner() {
+        assert_eq!(usb_interface_category("0x06", "0x01", "0x01", ""), "Other");
+        assert_eq!(usb_interface_category("0x07", "0x01", "0x02", ""), "Printer");
     }
 
     #[test]
