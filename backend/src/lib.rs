@@ -643,8 +643,9 @@ mod tests {
         // is not installed merely because common BlueZ dependencies exist.
         assert!(!package_shared_with_installed_profile(kde_profile,"bluedevil",&blueman_installed));
 
-        let parch_installed=HashSet::from(["bluez".to_string(),"bluez-utils".to_string(),"parch-bluetooth".to_string()]);
-        assert!(package_shared_with_installed_profile(kde_profile,"bluedevil",&parch_installed));
+        let bluez_core_installed=HashSet::from(["bluez".to_string(),"bluez-utils".to_string()]);
+        assert!(!package_shared_with_installed_profile(kde_profile,"bluedevil",&bluez_core_installed));
+        assert!(PROFILES.iter().any(|profile|profile.name=="BlueZ Core"&&profile.packages.contains(&"bluez")));
     }
 
     #[test]
