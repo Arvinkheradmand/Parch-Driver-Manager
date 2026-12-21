@@ -207,7 +207,7 @@ fn module_toggle_safe(module:&str)->bool {
     !matches!(module,"btusb"|"bluetooth"|"iwlwifi"|"iwlmvm"|"ath9k"|"ath10k_pci"|"ath11k_pci"|"brcmfmac"|"r8169"|"e1000e"|"igb"|"igc"|"xhci_hcd"|"xhci_pci"|"snd_hda_intel"|"snd_usb_audio"|"amdgpu"|"i915"|"xe"|"nouveau"|"nvidia")
 }
 fn cpu_vendor_present(name:&str)->bool {
-    let cpu=fs::read_to_string(if std::env::var_os("FLATPAK_ID").is_some(){"/run/host/proc/cpuinfo"}else{"/proc/cpuinfo"}).unwrap_or_default().to_ascii_lowercase();
+    let cpu=fs::read_to_string("/run/host/proc/cpuinfo").or_else(|_|fs::read_to_string("/proc/cpuinfo")).unwrap_or_default().to_ascii_lowercase();
     let wanted=name.to_ascii_lowercase();
     if wanted.starts_with("intel") { cpu.contains("genuineintel") || cpu.contains("intel") }
     else if wanted.starts_with("amd") { cpu.contains("authenticamd") || cpu.contains("amd") }
