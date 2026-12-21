@@ -58,6 +58,8 @@ jobs:
           test -f "$RUNNER_TEMP/stage/usr/share/icons/hicolor/scalable/apps/com.parchlinux.DriverManager.svg"
           test -x "$RUNNER_TEMP/stage/usr/lib/parch-driver-manager/pdm-privileged-helper"
           test -f "$RUNNER_TEMP/stage/usr/share/polkit-1/actions/org.parchlinux.drivermanager.policy"
+          grep -q '<annotate key="org.freedesktop.policykit.exec.path">/usr/lib/parch-driver-manager/pdm-privileged-helper</annotate>' "$RUNNER_TEMP/stage/usr/share/polkit-1/actions/org.parchlinux.drivermanager.policy"
+          ! grep -q 'org.freedesktop.policykit.imply' "$RUNNER_TEMP/stage/usr/share/polkit-1/actions/org.parchlinux.drivermanager.policy"
 
       - name: Verify privileged helper rejects unapproved requests
         run: |
