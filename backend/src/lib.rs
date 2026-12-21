@@ -230,9 +230,9 @@ fn profiles_json(category:&str)->String {
             };
             let module_loaded=if p.module.is_empty(){false}else{
                 let path=if std::env::var_os("FLATPAK_ID").is_some(){
-                    format!("/run/host/sys/module/{}",p.module.replace('-','_'))
+                    format!("/run/host/sys/module/{}",p.module.replace("-", "_"))
                 }else{
-                    format!("/sys/module/{}",p.module.replace('-','_'))
+                    format!("/sys/module/{}",p.module.replace("-", "_"))
                 };
                 Path::new(&path).is_dir()
             };
