@@ -60,6 +60,15 @@ fn valid_package_name(name:&str)->bool {
         && name.as_bytes()[0].is_ascii_alphanumeric()
         && name.chars().all(|c|c.is_ascii_alphanumeric()||"@._+-".contains(c))
 }
+fn profile_package_allowed(name:&str)->bool {
+    PROFILES.iter().any(|profile|profile.packages.contains(&name))
+}
+fn valid_managed_blacklist(data:&str)->bool {
+    data.len()<=65_536 && data.lines().all(|line|{
+        let line=line.trim();
+        line.is_empty()||line.starts_with('#')||line=="blacklist wl"||line=="blacklist 8821ce"
+    })
+}
 fn package_shared_with_installed_profile(target_id:usize,pkg:&str,installed:&HashSet<String>)->bool {
     let Some(target)=PROFILES.get(target_id) else{return false};
     PROFILES.iter().enumerate().any(|(other_id,other)| {
@@ -254,7 +263,7 @@ fn helper_operation(args:&[&str],input:Option<&str>)->Result<Vec<String>,String>
             let mut packages=Vec::new();
             for value in args.iter().skip(2) {
                 if *value=="--noconfirm"||*value=="--needed"{continue;}
-                if !valid_package_name(value){return Err("Invalid package name in privileged request".into())}
+                if !valid_package_name(value)||!profile_package_allowed(value){return Err("Package is not part of a managed driver profile".into())}
                 packages.push((*value).to_owned());
             }
             if packages.is_empty(){return Err("No package targets were supplied".into())}
@@ -279,8 +288,8 @@ fn helper_operation(args:&[&str],input:Option<&str>)->Result<Vec<String>,String>
             }
         }
         "/usr/bin/tee" => {
-            if args.len()!=2||args[1]!="/etc/modprobe.d/parch-dm-blacklist.conf"||input.is_none(){
-                return Err("Unsupported module-configuration write".into())
+            if args.len()!=2||args[1]!="/etc/modprobe.d/parch-dm-blacklist.conf"||!input.map(valid_managed_blacklist).unwrap_or(false){
+                return Err("Unsupported or unsafe module-configuration write".into())
             }
             Ok(vec!["write-blacklist".to_owned()])
         }
@@ -372,6 +381,9 @@ fn operation_plan_json(action:&str,id:usize)->String {
 }
 fn operate(action:&str,id:usize)->String {
     let Some(p)=PROFILES.get(id) else{return result(false,"Unknown driver profile")};
+    if action=="remove"&&!p.module.is_empty()&&pdm_blacklist_contains(p.module){
+        return result(false,"This module is blacklisted by Parch Driver Manager. Enable the module before removing its driver profile so the managed blacklist is not left behind");
+    }
     let installed=installed_packages();
     let shared_retained=if action=="remove" {p.packages.iter().filter(|pkg|installed.contains(**pkg)&&package_shared_with_installed_profile(id,pkg,&installed)).count()} else {0};
     let pkgs:Vec<&str>=if action=="install" {
@@ -592,11 +604,17 @@ fn backup_action(action:&str,path:&str)->String{
         let manifest_meta=match fs::symlink_metadata(&manifest){Ok(m)=>m,Err(e)=>return result(false,&e.to_string())};
         if manifest_meta.file_type().is_symlink()||!manifest_meta.is_file()||manifest_meta.len()>1024*1024{return result(false,"Invalid or oversized backup package manifest")};
         let data=match fs::read_to_string(&manifest){Ok(v)=>v,Err(e)=>return result(false,&e.to_string())};
+        let config_path=canonical.join("module-blacklist.conf");
+        let config_meta=match fs::symlink_metadata(&config_path){Ok(metadata)=>metadata,Err(error)=>return result(false,&format!("Module configuration snapshot is missing: {error}"))};
+        if config_meta.file_type().is_symlink()||!config_meta.is_file()||config_meta.len()>65_536{return result(false,"Invalid or oversized module configuration snapshot")}
+        let config=match fs::read_to_string(&config_path){Ok(value)=>value,Err(error)=>return result(false,&format!("Cannot read module configuration snapshot: {error}"))};
+        if !valid_managed_blacklist(&config){return result(false,"Backup contains unsupported module configuration directives")}
+        let safe_config=config.trim_end_matches('\n').to_owned();
         let mut args=vec!["/usr/bin/pacman","-S","--needed","--noconfirm"];
         let mut unique=HashSet::new();
         let mut pkgs=Vec::new();
         for line in data.lines().map(str::trim).filter(|line|!line.is_empty()) {
-            if !valid_package_name(line){return result(false,"Backup contains an invalid package name")};
+            if !valid_package_name(line)||!profile_package_allowed(line){return result(false,"Backup contains a package outside the managed driver profiles")};
             if unique.insert(line.to_owned()){pkgs.push(line);}
             if pkgs.len()>1000{return result(false,"Backup contains too many packages")};
         }
@@ -605,14 +623,6 @@ fn backup_action(action:&str,path:&str)->String{
             args.extend(pkgs);
             if let Err(error)=privileged(&args,None){return result(false,&error)}
         }
-        let config_path=canonical.join("module-blacklist.conf");
-        let config_meta=match fs::symlink_metadata(&config_path){Ok(metadata)=>metadata,Err(error)=>return result(false,&format!("Module configuration snapshot is missing: {error}"))};
-        if config_meta.file_type().is_symlink()||!config_meta.is_file()||config_meta.len()>65_536{return result(false,"Invalid or oversized module configuration snapshot")}
-        let config=match fs::read_to_string(&config_path){Ok(value)=>value,Err(error)=>return result(false,&format!("Cannot read module configuration snapshot: {error}"))};
-        let safe_config=config.lines().filter(|line|{
-            let line=line.trim();
-            line.is_empty()||line.starts_with('#')||line=="blacklist wl"||line=="blacklist 8821ce"
-        }).collect::<Vec<_>>().join("\n");
         if let Err(error)=privileged(&["/usr/bin/tee","/etc/modprobe.d/parch-dm-blacklist.conf"],Some(&safe_config)){
             return result(false,&format!("Driver packages were restored, but the managed module configuration was not: {error}"))
         }
@@ -670,6 +680,21 @@ mod tests {
     fn shared_packages_are_referenced_by_multiple_profiles() {
         assert!(PROFILES.iter().filter(|p|p.packages.contains(&"bluez")).count() >= 3);
         assert!(PROFILES.iter().filter(|p|p.packages.contains(&"mesa")).count() >= 2);
+    }
+
+    #[test]
+    fn privileged_package_requests_are_limited_to_managed_profiles() {
+        assert!(helper_operation(&["/usr/bin/pacman","-S","mesa"],None).is_ok());
+        assert!(helper_operation(&["/usr/bin/pacman","-S","bash"],None).is_err());
+        assert!(helper_operation(&["/usr/bin/pacman","-R","curl"],None).is_err());
+    }
+
+    #[test]
+    fn privileged_blacklist_writes_reject_unmanaged_directives() {
+        assert!(valid_managed_blacklist("# managed\nblacklist wl\nblacklist 8821ce\n"));
+        assert!(!valid_managed_blacklist("install wl /bin/false\n"));
+        assert!(!valid_managed_blacklist("blacklist nvidia\n"));
+        assert!(helper_operation(&["/usr/bin/tee","/etc/modprobe.d/parch-dm-blacklist.conf"],Some("blacklist nvidia")).is_err());
     }
 
     #[test]
