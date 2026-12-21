@@ -658,3 +658,9 @@ msgstr "بسته‌های اسکنر نصب شده‌اند"
 
 msgid "Scanner support"
 msgstr "پشتیبانی اسکنر"
+
+msgid "Revision: "
+msgstr "بازبینی: "
+
+msgid "Subsystem ID: "
+msgstr "شناسه زیرسیستم: "
