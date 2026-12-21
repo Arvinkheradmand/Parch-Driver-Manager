@@ -289,7 +289,7 @@ fn bus_devices(bus: &str, category: &str, root_path: &str) -> Vec<String> {
         let vendor = read(&path.join("vendor"));
         let device = read(&path.join("device"));
         let label = name.clone();
-        let detail = if modalias.is_empty() { name.clone() } else { modalias };
+        let detail = if modalias.is_empty() { name.clone() } else { modalias.clone() };
         let mut item = json_device(&format!("{bus}:{name}"), bus, category, &label, &detail, &driver, &vendor, &device, root_path);
         let prefix = item.trim_end_matches('}').to_owned();
         let candidates = if driver.is_empty() { candidate_modules_json(&modalias) } else { "[]".to_owned() };
