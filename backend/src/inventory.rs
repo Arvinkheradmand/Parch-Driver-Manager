@@ -1,6 +1,6 @@
 use std::{fs, path::{Path, PathBuf}};
 
-use super::{device_databases, hardware, quote};
+use super::{device_databases, hardware, host_command, quote};
 
 fn host_path(path: &str) -> PathBuf {
     if std::env::var_os("FLATPAK_ID").is_some() {
@@ -46,6 +46,21 @@ fn json_device(
         if device_id.is_empty() { "null".to_owned() } else { quote(device_id) },
         quote(source),
     )
+}
+
+
+fn candidate_modules_json(modalias: &str) -> String {
+    if modalias.is_empty() { return "[]".to_owned(); }
+    let output = host_command("modprobe", &["--resolve-alias", modalias]);
+    if !output.status.success() { return "[]".to_owned(); }
+    let mut modules: Vec<String> = Vec::new();
+    for module in String::from_utf8_lossy(&output.stdout).split_whitespace() {
+        if module.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+            && !modules.iter().any(|item| item == module) {
+            modules.push(module.to_owned());
+        }
+    }
+    format!("[{}]", modules.iter().map(|module| quote(module)).collect::<Vec<_>>().join(","))
 }
 
 fn cpu_devices() -> Vec<String> {
@@ -275,7 +290,12 @@ fn bus_devices(bus: &str, category: &str, root_path: &str) -> Vec<String> {
         let device = read(&path.join("device"));
         let label = name.clone();
         let detail = if modalias.is_empty() { name.clone() } else { modalias };
-        result.push(json_device(&format!("{bus}:{name}"), bus, category, &label, &detail, &driver, &vendor, &device, root_path));
+        let mut item = json_device(&format!("{bus}:{name}"), bus, category, &label, &detail, &driver, &vendor, &device, root_path);
+        if let Some(prefix) = item.strip_suffix('}') {
+            let candidates = if driver.is_empty() { candidate_modules_json(&modalias) } else { "[]".to_owned() };
+            item = format!("{prefix},\"modalias\":{},\"candidate_modules\":{candidates}}}", quote(&modalias));
+        }
+        result.push(item);
     }
     result
 }
