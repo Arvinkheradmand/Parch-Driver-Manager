@@ -31,7 +31,7 @@ struct AppState {
     std::string selected_backup;
     std::vector<Profile> profiles;
     std::vector<AdwActionRow*> sidebar_rows;
-    std::array<std::string,7> sidebar_subtitles;
+    std::array<std::string,9> sidebar_subtitles;
     bool busy{};
     bool refreshing{};
     bool refresh_pending{};
@@ -169,8 +169,6 @@ void refresh_hardware_databases(bool force){
             if(!node||!JSON_NODE_HOLDS_OBJECT(node)){
                 if(node)json_node_unref(node);
                 if(extended_node)json_node_unref(extended_node);
-                pdm_free_string(result->raw);
-                pdm_free_string(result->extended);
                 log_line(_("Hardware database update returned invalid data"));
                 toast(_("Unable to update hardware databases"));
                 delete result;
@@ -206,8 +204,6 @@ void refresh_hardware_databases(bool force){
             refresh_all();
             json_node_unref(node);
             if(extended_node)json_node_unref(extended_node);
-            pdm_free_string(result->raw);
-            pdm_free_string(result->extended);
             delete result;
             return G_SOURCE_REMOVE;
         },result,nullptr);
@@ -332,8 +328,8 @@ void profile_page(const char* category,const char* title,const char* description
         if(device_count)gtk_box_append(GTK_BOX(box),hw);
         else{
             GtkWidget* status=adw_status_page_new();
-            const char* status_title=category==std::string("GPU")?_("No GPU detected"):category==std::string("Network")?_("No Network devices detected"):category==std::string("Audio")?_("No Audio devices detected"):_("No Bluetooth devices detected");
-            const char* icon=category==std::string("GPU")?"computer-symbolic":category==std::string("Network")?"network-wireless-symbolic":category==std::string("Audio")?"audio-card-symbolic":"preferences-system-bluetooth-symbolic";
+            const char* status_title=category==std::string("GPU")?_("No GPU detected"):category==std::string("CPU")?_("No CPU detected"):category==std::string("Firmware")?_("No firmware devices detected"):category==std::string("Network")?_("No Network devices detected"):category==std::string("Audio")?_("No Audio devices detected"):_("No Bluetooth devices detected");
+            const char* icon=category==std::string("GPU")?"computer-symbolic":category==std::string("CPU")?"cpu-symbolic":category==std::string("Firmware")?"applications-system-symbolic":category==std::string("Network")?"network-wireless-symbolic":category==std::string("Audio")?"audio-card-symbolic":"preferences-system-bluetooth-symbolic";
             adw_status_page_set_title(ADW_STATUS_PAGE(status),status_title);
             adw_status_page_set_icon_name(ADW_STATUS_PAGE(status),icon);
             gtk_box_append(GTK_BOX(box),status);
@@ -562,16 +558,22 @@ void render_all(char* profiles_raw,char* snapshot_raw){
             if(cat=="Network")++networks;
             if(cat=="Bluetooth"&&(member(d,"service_active","")=="true"||member(d,"driver","")!=""))bluetooth_active=true;
         }
-        state.sidebar_subtitles[1]=std::to_string(networks)+" "+_("device(s)");
+        const bool cpu_microcode=std::any_of(state.profiles.begin(),state.profiles.end(),[](const Profile& p){return p.category=="CPU"&&p.fully_installed;});
+        state.sidebar_subtitles[1]=cpu_microcode?_("Microcode installed"):_("Microcode status");
+        const bool firmware_installed=std::any_of(state.profiles.begin(),state.profiles.end(),[](const Profile& p){return p.category=="Firmware"&&p.fully_installed;});
+        state.sidebar_subtitles[2]=firmware_installed?_("Firmware package installed"):_("Firmware package status");
+        state.sidebar_subtitles[3]=std::to_string(networks)+" "+_("device(s)");
         const bool audio_installed=std::any_of(state.profiles.begin(),state.profiles.end(),[](const Profile& p){return p.category=="Audio"&&p.fully_installed;});
-        state.sidebar_subtitles[2]=audio_installed?_("Installed"):_("Not installed");
+        state.sidebar_subtitles[4]=audio_installed?_("Installed"):_("Not installed");
         if(!bluetooth_active)bluetooth_active=std::any_of(state.profiles.begin(),state.profiles.end(),[](const Profile& p){return p.category=="Bluetooth"&&p.fully_installed;});
-        state.sidebar_subtitles[3]=bluetooth_active?_("Active"):_("Disabled");
-        state.sidebar_subtitles[4]=member(sys,"os","Parch GNU/Linux");
-        state.sidebar_subtitles[5]=_("Driver backups");
-        state.sidebar_subtitles[6]=_("Operation logs");
+        state.sidebar_subtitles[5]=bluetooth_active?_("Active"):_("Disabled");
+        state.sidebar_subtitles[6]=member(sys,"os","Parch GNU/Linux");
+        state.sidebar_subtitles[7]=_("Driver backups");
+        state.sidebar_subtitles[8]=_("Operation logs");
     }
     profile_page("GPU",_("GPU"),_("Graphics adapters detected by system prober"),root);
+    profile_page("CPU",_("CPU"),_("Processors and CPU microcode status"),root);
+    profile_page("Firmware",_("Firmware"),_("System firmware and firmware package status"),root);
     profile_page("Network",_("Network"),_("Network interfaces detected by system prober"),root);
     profile_page("Audio",_("Audio"),_("Audio cards and controllers detected"),root);
     profile_page("Bluetooth",_("Bluetooth"),_("Bluetooth controllers and USB adapters"),root);
@@ -580,7 +582,7 @@ void render_all(char* profiles_raw,char* snapshot_raw){
     backup_page();
     logs_page();
     update_sidebar();
-    const std::array<const char*,7> page_names{{_("GPU"),_("Network"),_("Audio"),_("Bluetooth"),_("System Info"),_("Backup"),_("Logs")}};
+    const std::array<const char*,9> page_names{{_("GPU"),_("CPU"),_("Firmware"),_("Network"),_("Audio"),_("Bluetooth"),_("System Info"),_("Backup"),_("Logs")}};
     guint selected_index=0;
     for(guint i=0;i<page_names.size();++i){if(selected==page_names[i]){selected_index=i;break;}}
     if(state.sidebar)gtk_list_box_select_row(state.sidebar,gtk_list_box_get_row_at_index(state.sidebar,static_cast<int>(selected_index)));
@@ -612,14 +614,14 @@ void refresh_all(){
         },result,nullptr);
     }).detach();
 }
-void select_page(GtkListBoxRow* row){if(!row||!ADW_IS_PREFERENCES_ROW(row))return;const char* name=adw_preferences_row_get_title(ADW_PREFERENCES_ROW(row));if(!name||!gtk_stack_get_child_by_name(state.stack,name))return;gtk_stack_set_visible_child_name(state.stack,name);const char* subtitle=_("Parch Driver Manager");if(g_str_equal(name,_("GPU")))subtitle=_("Graphics Drivers");else if(g_str_equal(name,_("Network")))subtitle=_("Network Interfaces");else if(g_str_equal(name,_("Audio")))subtitle=_("Audio Stack");else if(g_str_equal(name,_("Bluetooth")))subtitle=_("Bluetooth Services");else if(g_str_equal(name,_("System Info")))subtitle=_("Hardware and OS Details");else if(g_str_equal(name,_("Backup")))subtitle=_("Manage driver backups");else if(g_str_equal(name,_("Logs")))subtitle=_("Activity and Event Logs");adw_window_title_set_title(state.content_title,name);adw_window_title_set_subtitle(state.content_title,subtitle);if(adw_overlay_split_view_get_collapsed(state.split))adw_overlay_split_view_set_show_sidebar(state.split,FALSE);}
+void select_page(GtkListBoxRow* row){if(!row||!ADW_IS_PREFERENCES_ROW(row))return;const char* name=adw_preferences_row_get_title(ADW_PREFERENCES_ROW(row));if(!name||!gtk_stack_get_child_by_name(state.stack,name))return;gtk_stack_set_visible_child_name(state.stack,name);const char* subtitle=_("Parch Driver Manager");if(g_str_equal(name,_("GPU")))subtitle=_("Graphics Drivers");else if(g_str_equal(name,_("CPU")))subtitle=_("CPU Microcode");else if(g_str_equal(name,_("Firmware")))subtitle=_("Device Firmware");else if(g_str_equal(name,_("Network")))subtitle=_("Network Interfaces");else if(g_str_equal(name,_("Audio")))subtitle=_("Audio Stack");else if(g_str_equal(name,_("Bluetooth")))subtitle=_("Bluetooth Services");else if(g_str_equal(name,_("System Info")))subtitle=_("Hardware and OS Details");else if(g_str_equal(name,_("Backup")))subtitle=_("Manage driver backups");else if(g_str_equal(name,_("Logs")))subtitle=_("Activity and Event Logs");adw_window_title_set_title(state.content_title,name);adw_window_title_set_subtitle(state.content_title,subtitle);if(adw_overlay_split_view_get_collapsed(state.split))adw_overlay_split_view_set_show_sidebar(state.split,FALSE);}
 void build_sidebar(){
     state.sidebar=GTK_LIST_BOX(gtk_list_box_new());
     gtk_list_box_set_selection_mode(state.sidebar,GTK_SELECTION_SINGLE);
     gtk_widget_add_css_class(GTK_WIDGET(state.sidebar),"navigation-sidebar");
     gtk_widget_add_css_class(GTK_WIDGET(state.sidebar),"boxed-list");
     gtk_widget_set_vexpand(GTK_WIDGET(state.sidebar),TRUE);
-    const std::array<std::array<const char*,3>,7> pages{{{{_("GPU"),"video-display-symbolic",_("Graphics Drivers")}},{{_("Network"),"network-wireless-symbolic",_("Network Interfaces")}},{{_("Audio"),"audio-card-symbolic",_("Audio Stack")}},{{_("Bluetooth"),"bluetooth-symbolic",_("Bluetooth Services")}},{{_("System Info"),"preferences-system-symbolic",_("Hardware and OS Details")}},{{_("Backup"),"drive-harddisk-symbolic",_("Manage driver backups")}},{{_("Logs"),"text-x-generic-symbolic",_("Activity and Event Logs")}}}};
+    const std::array<std::array<const char*,3>,9> pages{{{{_("GPU"),"video-display-symbolic",_("Graphics Drivers")}},{{_("CPU"),"cpu-symbolic",_("CPU Microcode")}},{{_("Firmware"),"applications-system-symbolic",_("Device Firmware")}},{{_("Network"),"network-wireless-symbolic",_("Network Interfaces")}},{{_("Audio"),"audio-card-symbolic",_("Audio Stack")}},{{_("Bluetooth"),"bluetooth-symbolic",_("Bluetooth Services")}},{{_("System Info"),"preferences-system-symbolic",_("Hardware and OS Details")}},{{_("Backup"),"drive-harddisk-symbolic",_("Manage driver backups")}},{{_("Logs"),"text-x-generic-symbolic",_("Activity and Event Logs")}}}};
     state.sidebar_rows.clear();
     for(guint i=0;i<pages.size();++i){
         const auto& item=pages[i];
