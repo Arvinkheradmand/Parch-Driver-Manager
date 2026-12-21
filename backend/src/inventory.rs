@@ -190,9 +190,13 @@ fn parse_smbios_type17(data: &[u8]) -> Option<(String, String)> {
     } else if raw_size == 0x7fff {
         if formatted_len < 0x20 { return None; }
         let extended = read_u32(0x1c)?;
-        let megabytes = extended & 0x7fff_ffff;
-        if megabytes == 0 || megabytes == 0x7fff_ffff { return None; }
-        format!("{} GiB", megabytes as f64 / 1024.0)
+        let amount = extended & 0x7fff_ffff;
+        if amount == 0 || amount == 0x7fff_ffff { return None; }
+        if extended & 0x8000_0000 != 0 {
+            format!("{amount} KiB")
+        } else {
+            format!("{} GiB", amount as f64 / 1024.0)
+        }
     } else if raw_size & 0x8000 != 0 {
         format!("{} KiB", raw_size & 0x7fff)
     } else {
@@ -669,6 +673,11 @@ mod tests {
         extended[0x1c..0x20].copy_from_slice(&32768u32.to_le_bytes());
         let parsed = parse_smbios_type17(&extended).unwrap();
         assert!(parsed.1.contains("32 GiB"));
+
+        let mut extended_kib = type17_fixture(0x7fff);
+        extended_kib[0x1c..0x20].copy_from_slice(&0x8000_2000u32.to_le_bytes());
+        let parsed_kib = parse_smbios_type17(&extended_kib).unwrap();
+        assert!(parsed_kib.1.contains("8192 KiB"));
     }
 
     #[test]
