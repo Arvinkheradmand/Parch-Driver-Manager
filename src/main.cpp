@@ -396,7 +396,7 @@ void info_page(JsonObject* root){
         add_info_row(features,_("Detected GPU adapters"),member(sys,"gpu_count","0"));
         if(member(sys,"nvidia_present")=="true"){
             add_info_row(features,_("NVIDIA PRIME Offload"),member(sys,"prime_run_available")=="true"?_("Available: prime-run is installed"):_("Install the NVIDIA PRIME package to enable render offload"));
-        }else if(member(sys,"hybrid_graphics")=="true"){
+        }else if(member(sys,"multi_gpu")=="true"){
             add_info_row(features,_("GPU Render Offload"),_("Mesa DRI_PRIME support can select a secondary GPU per application"));
         }
         add_info_row(features,_("Secure Boot"),member(sys,"secure_boot")=="true"?_("Enabled"):_("Disabled"));
