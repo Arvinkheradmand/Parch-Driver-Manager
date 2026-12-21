@@ -724,6 +724,9 @@ fn validated_backup_path(root:&Path,candidate:&Path)->Result<PathBuf,String>{
     }
     Ok(canonical)
 }
+fn backup_schema_supported(metadata:&str)->bool{
+    metadata.starts_with("{\"schema_version\":2,")
+}
 fn backup_action(action:&str,path:&str)->String{
     let root=backup_dir();
     let canonical=match validated_backup_path(&root,Path::new(path)){
@@ -735,7 +738,7 @@ fn backup_action(action:&str,path:&str)->String{
         if let Err(error)=verify_backup_integrity(&canonical){return result(false,&error)}
         let metadata_path=canonical.join("metadata.json");
         let metadata=match fs::read_to_string(&metadata_path){Ok(value)=>value,Err(error)=>return result(false,&format!("Cannot read backup metadata: {error}"))};
-        if !metadata.starts_with("{\"schema_version\":2,"){return result(false,"Unsupported or invalid backup schema version")}
+        if !backup_schema_supported(&metadata){return result(false,"Unsupported or invalid backup schema version")}
         let manifest=canonical.join("pkglist.txt");
         let manifest_meta=match fs::symlink_metadata(&manifest){Ok(m)=>m,Err(e)=>return result(false,&e.to_string())};
         if manifest_meta.file_type().is_symlink()||!manifest_meta.is_file()||manifest_meta.len()>1024*1024{return result(false,"Invalid or oversized backup package manifest")};
@@ -940,6 +943,14 @@ mod tests {
         let plan=operation_plan_json("disable",id);
         assert!(plan.contains("\"ok\":true"));
         assert!(plan.contains("packages\":[]"));
+    }
+
+    #[test]
+    fn backup_schema_version_must_match_exactly() {
+        assert!(backup_schema_supported("{\"schema_version\":2,\"date\":\"today\"}"));
+        assert!(!backup_schema_supported("{\"schema_version\":20,\"date\":\"today\"}"));
+        assert!(!backup_schema_supported("{\"note\":\"schema_version 2\"}"));
+        assert!(!backup_schema_supported("{\"schema_version\":1,}"));
     }
 
     #[test]
