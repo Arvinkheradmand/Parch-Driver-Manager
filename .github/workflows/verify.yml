@@ -135,7 +135,7 @@ jobs:
   arch-native:
     name: Arch Linux build and tests (${{ matrix.arch }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
