@@ -229,6 +229,7 @@ fn system_json_from(raw:&str)->String {
     }else{"Unavailable".to_owned()};
     let kernel_log_output=host_command("journalctl",&["-k","-b","-p","warning..alert","--no-pager","-n","8","-o","short-monotonic"]);
     let kernel_log_summary=if kernel_log_output.status.success(){
+        // Keep the Cow alive while `lines` borrows from its text buffer.
         let kernel_log_text=String::from_utf8_lossy(&kernel_log_output.stdout);
         let lines=kernel_log_text.lines().map(str::trim).filter(|line|!line.is_empty()).collect::<Vec<_>>();
         if lines.is_empty(){"No kernel warnings or errors in this boot".to_owned()}else{lines.join(" | ").chars().take(1600).collect()}
