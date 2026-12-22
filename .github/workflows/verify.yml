@@ -7,6 +7,7 @@ on:
       - feature/unified-hardware-coverage
     paths:
       - .github/workflows/verify.yml
+      - backend/src/**
 
 permissions:
   contents: read
@@ -144,7 +145,7 @@ jobs:
             image: archlinux:base-devel
           - arch: aarch64
             platform: linux/arm64
-            image: heywoodlh/archlinux:latest
+            image: menci/archlinuxarm:base-devel
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
