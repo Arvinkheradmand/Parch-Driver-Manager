@@ -229,7 +229,8 @@ fn system_json_from(raw:&str)->String {
     }else{"Unavailable".to_owned()};
     let kernel_log_output=host_command("journalctl",&["-k","-b","-p","warning..alert","--no-pager","-n","8","-o","short-monotonic"]);
     let kernel_log_summary=if kernel_log_output.status.success(){
-        let lines=String::from_utf8_lossy(&kernel_log_output.stdout).lines().map(str::trim).filter(|line|!line.is_empty()).collect::<Vec<_>>();
+        let kernel_log_text=String::from_utf8_lossy(&kernel_log_output.stdout);
+        let lines=kernel_log_text.lines().map(str::trim).filter(|line|!line.is_empty()).collect::<Vec<_>>();
         if lines.is_empty(){"No kernel warnings or errors in this boot".to_owned()}else{lines.join(" | ").chars().take(1600).collect()}
     }else{"Kernel journal unavailable".to_owned()};
     format!("{{\"cpu\":{},\"memory\":{},\"hostname\":{},\"os\":{},\"kernel\":{},\"kernel_flavor\":{},\"session\":{},\"vendor\":{},\"model\":{},\"chassis\":{},\"secure_boot\":{},\"hybrid_graphics\":{},\"multi_gpu\":{},\"gpu_count\":{},\"nvidia_present\":{},\"prime_run_available\":{},\"kernel_headers\":{},\"dkms_status\":{},\"initramfs_tool\":{},\"fwupd_status\":{},\"networkmanager_service\":{},\"bluetooth_service\":{},\"cups_service\":{},\"loaded_modules\":{},\"kernel_log_summary\":{}}}",
@@ -954,7 +955,6 @@ mod tests {
         assert!(plan.contains("packages\":[]"));
     }
 
-    #[test]
     #[test]
     fn backup_schema_version_must_match_exactly() {
         assert!(backup_schema_supported("{\"schema_version\":2,\"date\":\"today\"}"));
