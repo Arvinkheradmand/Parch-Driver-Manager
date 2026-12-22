@@ -2,6 +2,11 @@ name: verify-complete-source
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feature/unified-hardware-coverage
+    paths:
+      - .github/workflows/verify.yml
 
 permissions:
   contents: read
@@ -127,23 +132,45 @@ jobs:
           done
 
   arch-native:
+    name: Arch Linux build and tests (${{ matrix.arch }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            platform: linux/amd64
+          - arch: aarch64
+            platform: linux/arm64
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
-      - name: Build and test with current Arch Linux packages
+
+      - name: Enable ARM emulation
+        if: matrix.arch == 'aarch64'
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+
+      - name: Build and test in official Arch Linux environment
+        env:
+          ARCH_PLATFORM: ${{ matrix.platform }}
+          EXPECTED_ARCH: ${{ matrix.arch }}
         run: |
-          docker run --rm \
+          docker run --rm --platform "$ARCH_PLATFORM" \
+            -e EXPECTED_ARCH="$EXPECTED_ARCH" \
             -v "$GITHUB_WORKSPACE:/workspace" \
             -w /workspace \
             archlinux:base-devel \
             bash -euo pipefail -c '
               pacman -Syu --noconfirm --needed cmake cargo gtk4 libadwaita json-glib gettext pkgconf
+              actual_arch="$(uname -m)"
+              test "$actual_arch" = "$EXPECTED_ARCH"
               cargo test --manifest-path backend/Cargo.toml --offline --all-targets
-              cmake -S . -B build-arch -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
-              cmake --build build-arch --parallel 2
-              DESTDIR=/tmp/pdm-arch-stage cmake --install build-arch
-              test -x /tmp/pdm-arch-stage/usr/bin/parch-driver-manager
-              test -x /tmp/pdm-arch-stage/usr/lib/parch-driver-manager/pdm-privileged-helper
+              cmake -S . -B "build-arch-$actual_arch" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+              cmake --build "build-arch-$actual_arch" --parallel 2
+              DESTDIR="/tmp/pdm-arch-stage-$actual_arch" cmake --install "build-arch-$actual_arch"
+              test -x "/tmp/pdm-arch-stage-$actual_arch/usr/bin/parch-driver-manager"
+              test -x "/tmp/pdm-arch-stage-$actual_arch/usr/lib/parch-driver-manager/pdm-privileged-helper"
             '
