@@ -141,8 +141,10 @@ jobs:
         include:
           - arch: x86_64
             platform: linux/amd64
+            image: archlinux:base-devel
           - arch: aarch64
             platform: linux/arm64
+            image: heywoodlh/archlinux:latest
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -157,14 +159,15 @@ jobs:
         env:
           ARCH_PLATFORM: ${{ matrix.platform }}
           EXPECTED_ARCH: ${{ matrix.arch }}
+          ARCH_IMAGE: ${{ matrix.image }}
         run: |
           docker run --rm --platform "$ARCH_PLATFORM" \
             -e EXPECTED_ARCH="$EXPECTED_ARCH" \
             -v "$GITHUB_WORKSPACE:/workspace" \
             -w /workspace \
-            archlinux:base-devel \
+            "$ARCH_IMAGE" \
             bash -euo pipefail -c '
-              pacman -Syu --noconfirm --needed cmake cargo gtk4 libadwaita json-glib gettext pkgconf
+              pacman -Syu --noconfirm --needed base-devel cmake cargo gtk4 libadwaita json-glib gettext pkgconf
               actual_arch="$(uname -m)"
               test "$actual_arch" = "$EXPECTED_ARCH"
               cargo test --manifest-path backend/Cargo.toml --offline --all-targets
