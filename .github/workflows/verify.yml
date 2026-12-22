@@ -168,7 +168,7 @@ jobs:
             -w /workspace \
             "$ARCH_IMAGE" \
             bash -euo pipefail -c '
-              pacman -Syu --noconfirm --needed base-devel cmake cargo gtk4 libadwaita json-glib gettext pkgconf
+              pacman -Syu --disable-sandbox --noconfirm --needed base-devel cmake cargo gtk4 libadwaita json-glib gettext pkgconf
               actual_arch="$(uname -m)"
               test "$actual_arch" = "$EXPECTED_ARCH"
               cargo test --manifest-path backend/Cargo.toml --offline --all-targets
